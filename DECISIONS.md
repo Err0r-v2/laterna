@@ -2017,9 +2017,11 @@ mêmes titres trois fois et mêlait deux intentions ; il reste une option.
 - **Bureau** : la rangée d'affiches qui pilotait la bannière a disparu. La bannière des nouveautés
   porte « Lire » et « Plus d'infos » et `‹ ——— ›` (`HeroBannerControls`) ; ← → y changent de titre, ↓
   redescend, ↑ va à la bascule. Le survol ou le focus d'une affiche y met son aperçu, **sans boutons**
-  (un clic sur l'affiche ouvre la fiche) et avec la pastille « ‹ À la une » (`HeroBackToSpotlight`)
-  qui ramène les nouveautés en fondu — atteinte aussi par ↑ depuis la première rangée
-  (`data-tv-escape-up="hero"`, avant la bascule), qui les ramène et met le focus sur « Lire ». Le logo
+  (un clic sur l'affiche ouvre la fiche) et avec les mêmes tirets `‹ ——— ›`, éteints
+  et à la même place (`HeroPager`) : en toucher un ramène les nouveautés en fondu, sur ce titre — atteints
+  aussi par ↑ depuis la première rangée (`data-tv-escape-up="hero"`, avant la bascule), qui les ramène et
+  met le focus sur « Lire ». Ils remplacent depuis le 27/12/2026 la pastille « ‹ À la une » posée au-dessus
+  du logo : un bouton retour dans le titre, pour un écran qu'on n'avait pas l'impression d'avoir quitté. Le logo
   ouvre la fiche.
 - Basculer de Films à Séries garde la position de chaque bannière : l'onglet caché n'est plus « hors
   de l'écran » (`heroOffscreen`), sa rotation est en pause.
@@ -2031,7 +2033,7 @@ en tête. Une copie du dépôt (une image `:alt`) aurait fait deux applications 
 
 **Porteurs.** `homeLayout.ts` (`continueHeroTitles`, `heroSource`, `continueTargets`,
 `spotlightRowItems`, `discoveryRowsFor`, `discoveryEyebrow`) ; `useHomeLayout.ts` ; `cinemaContinueLabel.ts` (`heroContinueFacts`) ;
-`CinemaHero.tsx` (`HeroBannerControls`, `HeroBackToSpotlight`, `HeroTitleLink`) ;
+`CinemaHero.tsx` (`HeroBannerControls`, `HeroPager`, `HeroTitleLink`) ;
 `CinemaBrowseAllButton`, `HeroContinueProgress` ; `useCarouselDrag` (`peek`, `loop`).
 
 **Appelants.** `CinemaClient` (bureau), `CinemaMobileClient` / `CinemaMobileHero` (téléphone).

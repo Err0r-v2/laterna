@@ -6,7 +6,7 @@ import { useT } from "@/components/TranslationProvider";
 import { genreLabel } from "@/lib/top10Label";
 import type { CinemaSeries } from "@/app/api/cinema/series/route";
 import { CinemaLogo } from "@/components/cinema/CinemaLogo";
-import { HeroOverview, HeroCastLine, HeroTitleLink, HeroBackToSpotlight } from "@/components/cinema/CinemaHero";
+import { HeroOverview, HeroCastLine, HeroTitleLink } from "@/components/cinema/CinemaHero";
 import { useHeroInfo } from "@/lib/useHeroInfo";
 
 // Series-typed mirror of CinemaHero — see its own doc comment (text-only passive preview, the
@@ -15,13 +15,14 @@ import { useHeroInfo } from "@/lib/useHeroInfo";
 export function CinemaSeriesHero({
   item,
   banner,
-  onBack,
+  pager,
   onOpen,
 }: {
   item: CinemaSeries;
   /** Les commandes de la bannière des nouveautés — voir CinemaHero. */
   banner?: React.ReactNode;
-  onBack?: () => void;
+  /** Les tirets sous l'aperçu d'une affiche — voir CinemaHero. */
+  pager?: React.ReactNode;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -33,7 +34,6 @@ export function CinemaSeriesHero({
     <div className="relative flex h-full max-w-2xl flex-col justify-end-safe gap-3 px-8 pb-10 sm:px-12">
       {/* La clé sur le titre seul, pas sur les commandes — voir CinemaHero. */}
       <div key={item.sonarrId} className="contents">
-      {onBack && <HeroBackToSpotlight onBack={onBack} />}
       <HeroTitleLink onOpen={onOpen} title={item.title}>
         {/* Le titre écrit tient la place d'un logo en échec, le temps qu'il réessaie (`useImageRetry`). */}
         {item.logoUrl ? (
@@ -59,7 +59,12 @@ export function CinemaSeriesHero({
       </div>
 
       {/* La distribution cède sa ligne aux commandes — voir CinemaHero. */}
-      {banner ?? <HeroCastLine key={`cast-${item.sonarrId}`} info={info} />}
+      {banner ?? (
+        <>
+          <HeroCastLine key={`cast-${item.sonarrId}`} info={info} />
+          {pager}
+        </>
+      )}
     </div>
   );
 }

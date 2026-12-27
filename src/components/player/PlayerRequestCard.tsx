@@ -16,10 +16,13 @@ const STATE_ICON: Record<PlayerRequestState, React.ElementType> = {
   failed: CircleAlert,
 };
 
+// « Disponible » et « Pas encore sorti » : à 10–15 %, leur voile laissait passer le titre que l'affiche porte
+// souvent en bas, et le mot s'y perdait (27/12/2026). La même teinte, assombrie et presque opaque — voir
+// `request-available` et `request-unreleased`, globals.css.
 const STATE_TONE: Record<PlayerRequestState, string> = {
-  unreleased: "bg-white/10 text-muted",
+  unreleased: "request-unreleased text-muted",
   processing: "bg-accent-500/20 text-accent-400",
-  available: "bg-success/15 text-success",
+  available: "request-available text-success",
   removed: "bg-white/10 text-muted",
   failed: "bg-danger/15 text-danger",
 };

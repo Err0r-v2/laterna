@@ -60,7 +60,7 @@ import { heroKindFor, type HeroFocus } from "@/lib/cinemaHeroKind";
 import { useTvGridNav } from "@/lib/useTvGridNav";
 import { usePlayback } from "@/components/PlaybackProvider";
 import { PosterImage } from "@/components/PosterImage";
-import { CinemaHero, HeroBannerControls } from "@/components/cinema/CinemaHero";
+import { CinemaHero, HeroBannerControls, HeroPager } from "@/components/cinema/CinemaHero";
 import { CinemaRow } from "@/components/cinema/CinemaRow";
 import { CinemaBrowseSheet } from "@/components/cinema/CinemaBrowseSheet";
 import { BROWSE_ALL, browseSheetKey } from "@/lib/cinemaBrowse";
@@ -733,19 +733,27 @@ export function CinemaClient() {
   const playMovieFromBanner = (item: CinemaMovie) =>
     playWhenFresh((feeds) => playback.play(movieStartFrom(feeds, item.jellyfinItemId, item.title)));
   /**
-   * « ‹ À la une » : l'aperçu d'une affiche cède la place aux nouveautés, en fondu (le titre se
-   * remonte, l'image de fond se fond). Atteinte au clavier, la pastille laisse le focus sur « Lire »,
-   * qui prend sa place.
+   * L'aperçu d'une affiche cède la place aux nouveautés, en fondu (le titre se remonte, l'image de
+   * fond se fond) : un tiret de `HeroPager`, sous l'aperçu. Atteint au clavier, il laisse le focus à
+   * « Lire ».
    */
   // Les deux aperçus s'effacent : sur l'onglet Films, survoler un épisode de Reprendre prête la
   // bannière à une série — le retour va aux nouveautés de l'onglet affiché, quelle que soit la sorte.
-  const backToSpotlight = () => {
+  const backToSpotlight = (index: number) => {
     const fromKeyboard = document.activeElement?.getAttribute("data-tv-escape-up") === "hero";
     setFocusedItem(null);
     setSeriesFocusedItem(null);
     setHeroFocus({ tab: mediaType, kind: mediaType });
+    if (mediaType === "movies") setMovieCarouselIndex(index);
+    else setSeriesCarouselIndex(index);
     if (fromKeyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tv-escape-up="hero"]')?.focus());
   };
+
+  // Les tirets de l'onglet affiché, même quand l'aperçu est de l'autre sorte. Un seul titre à la une a
+  // aussi son tiret ici : sans lui, plus rien ne ramènerait à la bannière.
+  const [pagerCount, pagerIndex] =
+    mediaType === "movies" ? [movieCarousel.length, movieCarouselIndex] : [seriesCarousel.length, seriesCarouselIndex];
+  const previewPager = pagerCount > 0 ? <HeroPager count={pagerCount} index={pagerIndex} onPick={backToSpotlight} /> : undefined;
 
   /**
    * Désigner un titre, et dire du même geste ce que la bannière doit montrer.
@@ -1373,9 +1381,9 @@ export function CinemaClient() {
                 <CinemaHero
                   item={heroItem}
                   onOpen={() => openDetail(heroItem)}
-                  // La bannière des nouveautés porte ses commandes ; l'aperçu d'une affiche, la
-                  // pastille qui y ramène (DECISIONS.md §52).
-                  onBack={focusedItem !== null ? backToSpotlight : undefined}
+                  // La bannière des nouveautés porte ses commandes ; l'aperçu d'une affiche, les
+                  // tirets qui y ramènent (DECISIONS.md §52).
+                  pager={previewPager}
                   banner={
                     focusedItem === null ? (
                       <HeroBannerControls
@@ -1398,7 +1406,7 @@ export function CinemaClient() {
                 <CinemaSeriesHero
                   item={seriesHeroItem}
                   onOpen={() => openSeriesDetail(seriesHeroItem)}
-                  onBack={seriesFocusedItem !== null || mediaType !== "series" ? backToSpotlight : undefined}
+                  pager={previewPager}
                   banner={
                     seriesFocusedItem === null ? (
                       <HeroBannerControls
