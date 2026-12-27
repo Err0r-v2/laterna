@@ -12,6 +12,7 @@ import { playbackDevice } from "@/lib/playbackDevice";
 import { recoverLostPosition } from "@/lib/lostStopPosition";
 import { takePrewarmSession } from "@/lib/prewarmSessions";
 import { forgetTranscode, sessionTranscodes } from "@/lib/transcodeBudget";
+import { forgetLighter } from "@/lib/lighterReadiness";
 
 export async function POST(req: NextRequest) {
   if (!config.player.enabled) {
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
     if (!takePrewarmSession(session.jfId, playSessionId, deviceId)) {
       return NextResponse.json({ error: "Préchauffage inconnu" }, { status: 404 });
     }
+    // Avant l'arrêt : l'entretien de la préparation (§209) relancerait sinon le ffmpeg qu'on tue.
+    forgetLighter(session.jfId, playSessionId);
     const ok = await jellyfin.stopTranscode(deviceId, playSessionId).then(
       () => true,
       () => false
@@ -98,6 +101,7 @@ export async function POST(req: NextRequest) {
   const response = await reportPlayback({ ...session, jfId }, "stop", itemId, positionTicks, () =>
     jellyfin.reportPlaybackStopped(jfId, itemId, jfToken, playSessionId, mediaSourceId, positionTicks, client, device)
   );
+  forgetLighter(jfId, playSessionId);
   await releaseTranscodes(jfId, playSessionId);
   return response;
 }

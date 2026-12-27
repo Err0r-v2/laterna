@@ -68,7 +68,14 @@ export interface SlowLinkHost {
   currentStep(): LighterStep | null;
   position(): number;
   seekSignal(signal: SeekSignal | null): void;
+  /** L'horloge de l'élément : avance-t-il encore ? (§209) */
+  clock?(): number | null;
 }
+
+/** Le film d'origine immobile depuis tant : il ne tient plus, on passe en version allégée même sans préparation. */
+export const RAW_FROZEN_MS = 10_000;
+/** Après deux échecs de préparation, film qui avance : rien de neuf pendant une minute. */
+export const PREPARE_REST_MS = 60_000;
 
 /**
  * L'écart toléré entre la position d'un préchauffage et celle qu'un saut attend : une seconde, le jeu des
@@ -87,6 +94,9 @@ const DEFERRED_SWITCH_MS = 60_000;
  * le palier recalculé, plus bas, l'emporte — le préchauffé recommencerait à saccader.
  */
 const HELD_STEP_SHARE = 2 / 3;
+
+/** Le navigateur se dit hors ligne : recharger la page donnerait un écran vide au lieu d'un film figé. */
+const offline = (): boolean => typeof navigator !== "undefined" && navigator.onLine === false;
 
 /** La page est-elle cachée ? Faux sans document (tests, rendu serveur). */
 function pageHidden(): boolean {
@@ -109,6 +119,11 @@ export class SlowLinkRunner {
   private earlyTimer: ReturnType<typeof setTimeout> | null = null;
   /** La bascule de saccades qui attend la reprise de la lecture — voir `deferSwitch`. */
   private deferTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** Le film d'origine surveillé pendant une préparation par le serveur — voir `watchRaw`. */
+  private rawTimer: ReturnType<typeof setInterval> | null = null;
+  private rawSince = 0;
+  private restUntil: number | null = null;
 
   /** L'hôte, tel qu'il est à son dernier rendu (posé par un effet). */
   attach(host: SlowLinkHost): void {
@@ -143,6 +158,44 @@ export class SlowLinkRunner {
     return this.playbackArmed;
   }
 
+  /**
+   * Tant que la version allégée n'est pas prête, l'original continue (§209) : une préparation en échec ne bascule que
+   * s'il est figé. Sinon, une minute de repos, puis la règle repart de rien. Avant, un échec basculait à l'aveugle —
+   * vers une séance que rien n'avait préparée, le 25/12/2026 sans jamais d'image.
+   */
+  private watchRaw(): void {
+    this.stopRawWatch();
+    let last: number | null = null;
+    this.rawSince = Date.now();
+    this.rawTimer = setInterval(() => {
+      try {
+        const host = this.host();
+        const at = host.clock?.() ?? null;
+        if (at !== last || host.paused() || pageHidden()) {
+          last = at;
+          this.rawSince = Date.now();
+        }
+        if (!this.held) return this.stopRawWatch();
+        if (this.held.prewarm.state !== "failed") return;
+        this.restUntil ??= Date.now() + PREPARE_REST_MS;
+        if (this.playbackArmed && this.rawFrozen()) return host.playbackDecision();
+        if (Date.now() >= this.restUntil) this.drop("préparation impossible, le film d'origine continue");
+      } catch {
+        this.stopRawWatch();
+      }
+    }, 1000);
+  }
+
+  private rawFrozen(): boolean {
+    return Date.now() - this.rawSince >= RAW_FROZEN_MS;
+  }
+
+  private stopRawWatch(): void {
+    if (this.rawTimer !== null) clearInterval(this.rawTimer);
+    this.rawTimer = null;
+    this.restUntil = null;
+  }
+
   private clearEarlyTimer(): void {
     if (this.earlyTimer !== null) clearTimeout(this.earlyTimer);
     this.earlyTimer = null;
@@ -170,7 +223,7 @@ export class SlowLinkRunner {
     this.deferTimer = setInterval(() => {
       try {
         const host = this.host();
-        if (host.paused() || pageHidden()) {
+        if (host.paused() || pageHidden() || offline()) {
           if (Date.now() - since < DEFERRED_SWITCH_MS) return;
           this.disarm();
           this.drop(`film en pause depuis ${DEFERRED_SWITCH_MS / 1000} s`);
@@ -199,6 +252,7 @@ export class SlowLinkRunner {
   /** Le préchauffage ne sert plus (une image, une fermeture) : arrêté chez Jellyfin, noté. */
   drop(why: string): void {
     this.disarm();
+    this.stopRawWatch();
     const held = this.held;
     if (!held) return;
     this.held = null;
@@ -230,6 +284,7 @@ export class SlowLinkRunner {
         if (this.held || host.over()) return;
         const prewarm = startPrewarm({ itemId: host.itemId, step: action.step, startSeconds: at, audioStreamIndex: host.audioStreamIndex() });
         this.held = { prewarm, cause };
+        if (prewarm.key !== undefined && cause === "lecture") this.watchRaw();
         // En pleine lecture sans déclenchement : le 2e blocage. Préchauffé d'avance, annulé si la règle
         // de bascule ne suit pas dans la minute — aucun transcodage tenu pour rien.
         const early = cause === "lecture" && !this.playbackArmed;
@@ -251,8 +306,11 @@ export class SlowLinkRunner {
         return;
       }
       if (action.kind === "switch") {
-        if (cause === "lecture" && (host.paused() || pageHidden())) return this.deferSwitch(log);
+        if (cause === "lecture" && (host.paused() || pageHidden() || offline())) return this.deferSwitch(log);
+        // Préparation en échec, film qui avance encore : il continue (`watchRaw`).
+        if (this.rawTimer !== null && this.held?.prewarm.state === "failed" && !this.rawFrozen()) return;
         const held = this.held;
+        this.stopRawWatch();
         this.held = null;
         this.clearEarlyTimer();
         this.disarm();
@@ -316,6 +374,7 @@ export class SlowLinkRunner {
   dispose(): void {
     this.clearEarlyTimer();
     this.disarm();
+    this.stopRawWatch();
     if (this.seekTimer !== null) clearInterval(this.seekTimer);
     this.seekTimer = null;
     this.seekAt = null;

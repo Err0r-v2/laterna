@@ -212,6 +212,7 @@ export function useNativeSlowLink({
       playbackDecision: () => playbackDecisionRef.current(),
       seekBlocked: () => !readyRef.current || !!runtimeError || !!networkLost || !!error || document.visibilityState === "hidden",
       paused: () => videoElRef.current?.paused === true,
+      clock: () => videoElRef.current?.currentTime ?? null,
       seekMeasure: (elapsedMs) => diagLinkMeasure(elapsedMs),
       needBps: () => needBpsRef.current,
       unstable: () => networkUnstable(),

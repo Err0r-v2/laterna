@@ -2160,6 +2160,7 @@
     "reconnecting": "Reconnecting…",
     "loadingTooLong": "This is taking too long. Try again.",
     "slowLink": {
+      "preparing": "Preparing the lighter version…",
       "hint": "Slow connection…",
       "failed": "Can't play: the connection is too slow.",
       "unstable": "Connection lost or unstable…",

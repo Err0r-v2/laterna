@@ -1954,6 +1954,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.75.0",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur iPhone, iPad et Safari, le passage en version allégée sur une connexion trop lente est plus rapide, et le film continue tant que cette version n'est pas prête.",
+        en: "On iPhone, iPad and Safari, switching to the lighter version on a slow connection is faster, and the film keeps playing until that version is ready.",
+        es: "En iPhone, iPad y Safari, el paso a la versión ligera con una conexión lenta es más rápido, y la película sigue hasta que esa versión está lista.",
+        de: "Auf iPhone, iPad und in Safari geht der Wechsel zur leichteren Version bei langsamer Verbindung schneller, und der Film läuft weiter, bis diese Version bereit ist.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

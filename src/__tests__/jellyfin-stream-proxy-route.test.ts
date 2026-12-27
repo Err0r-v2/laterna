@@ -479,3 +479,32 @@ describe("GET /api/jellyfin/stream — paramètres permis et transcodages par co
     expect(mockShareStreamAdmission).toHaveBeenCalledWith(share);
   });
 });
+
+// La bascule vers la version allégée (DECISIONS.md §209) : le départ écrit dans la liste, pour la page seulement.
+describe("la balise de départ d'une bascule", () => {
+  const url = `http://app/api/jellyfin/stream/${validId}/master.m3u8?DeviceId=d&PlaySessionId=bascule1`;
+  const master = async (file = "master.m3u8", cookie = true) => {
+    const { GET } = await import("@/app/api/jellyfin/stream/[itemId]/[...path]/route");
+    const req = fakeReq(url.replace("master.m3u8", file));
+    if (!cookie) (req as unknown as { cookies: { get: () => undefined } }).cookies.get = () => undefined;
+    return (await GET(req, { params: Promise.resolve({ itemId: validId, path: file.split("/") }) })).text();
+  };
+
+  it("posée au maître de cette séance, jamais à la variante ni à une autre séance", async () => {
+    const { ensureLighter, lighterRequests, resetLighterReadiness } = await import("@/lib/lighterReadiness");
+    const lists = async (u: string) =>
+      String(u).includes("master") ? upstream(200, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8\n", "application/vnd.apple.mpegurl")
+      : String(u).includes("main.m3u8") ? upstream(200, "#EXTM3U\n" + "#EXTINF:3,\nhls1/main/0.mp4\n".repeat(200), "application/vnd.apple.mpegurl")
+      : { ...upstream(200, "xx"), arrayBuffer: async () => new ArrayBuffer(2) };
+    mockFetch.mockImplementation(lists);
+    expect(await master()).not.toContain("EXT-X-START");
+    const target = { account: "jf-1", itemId: validId, playSessionId: "bascule1", deviceId: "d", mediaSourceId: validId, manifestUrl: new URL(url).pathname + new URL(url).search };
+    expect(await ensureLighter(target, 90, { reloaded: true })).toMatchObject({ state: "ready" });
+    expect(await master()).toContain("#EXT-X-START:TIME-OFFSET=90,PRECISE=YES");
+    expect(await master("main.m3u8")).not.toContain("EXT-X-START");
+    await master("hls1/main/30.mp4");
+    expect(lighterRequests("jf-1", "bascule1")).toMatchObject([{ kind: "master", status: 200 }, { kind: "variant" }, { kind: "segment", n: 30, bytes: 2, whole: true }]);
+    resetLighterReadiness();
+    expect(await master()).not.toContain("EXT-X-START");
+  });
+});

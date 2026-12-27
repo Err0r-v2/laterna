@@ -7,7 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("@/lib/codecSupport", () => ({ detectCodecSupport: async () => ({ video: { "mp4/hevc10": true }, audio: {} }) }));
 vi.mock("@/lib/webkitEngine", () => ({ playsHlsNatively: () => false }));
 
-import { PREWARM_CARRY_MS, cancelPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFits, forgetPrewarm, prewarmFields, prewarmStatusOf, segmentAt, startPrewarm, takePrewarm, type Prewarm } from "@/lib/lighterPrewarm";
+import { PREWARM_CARRY_MS, cancelPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFits, forgetPrewarm, prewarmFields, prewarmStatusOf, startPrewarm, takePrewarm, type Prewarm } from "@/lib/lighterPrewarm";
+import { segmentAt } from "@/lib/hlsLists";
 
 const START = {
   playSessionId: "ps-1",

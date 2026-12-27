@@ -2160,6 +2160,7 @@
     "reconnecting": "Reconnexion…",
     "loadingTooLong": "Le chargement prend trop de temps. Réessayez.",
     "slowLink": {
+      "preparing": "Préparation de la version allégée…",
       "hint": "Connexion lente…",
       "failed": "Lecture impossible : la connexion est trop lente.",
       "unstable": "Connexion perdue ou instable…",

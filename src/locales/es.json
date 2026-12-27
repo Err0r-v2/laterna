@@ -2160,6 +2160,7 @@
     "reconnecting": "Reconectando…",
     "loadingTooLong": "Esto está tardando demasiado. Inténtalo de nuevo.",
     "slowLink": {
+      "preparing": "Preparando la versión ligera…",
       "hint": "Conexión lenta…",
       "failed": "No se puede reproducir: la conexión es demasiado lenta.",
       "unstable": "Conexión perdida o inestable…",

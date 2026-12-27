@@ -16,8 +16,10 @@
 // bascule négocier elle-même, comme avant.
 
 import { detectCodecSupport } from "@/lib/codecSupport";
+import { firstVariant, segmentAt } from "@/lib/hlsLists";
 import { playsHlsNatively } from "@/lib/webkitEngine";
 import { touchHintHeaders } from "@/lib/deviceLabel";
+import { askReady, newReadyKey } from "@/lib/lighterReady";
 import type { LighterStep, PrewarmStatus, SwitchCause } from "@/lib/slowLinkPolicy";
 
 export type PrewarmState = "running" | "ready" | "failed" | "cancelled" | "used";
@@ -56,6 +58,13 @@ export interface Prewarm {
   abort: AbortController;
   /** Repris d'une page rechargée (`carryPrewarmAcrossReload`) : sa négociation a eu lieu avant le rechargement. */
   carried?: boolean;
+  /**
+   * Préparé par le serveur (§209) : la clé sous laquelle il tient la négociation et la production. Posée là où la
+   * bascule rechargera la page (HLS natif) ; ailleurs, le préchauffage par la page de toujours.
+   */
+  key?: string;
+  /** Le temps que Jellyfin a mis, vu du serveur : l'écart avec `readyMs` est ce que le lien a coûté. */
+  serverMs?: number;
 }
 
 let current: Prewarm | null = null;
@@ -64,45 +73,6 @@ let current: Prewarm | null = null;
 const RELOAD_CARRY_KEY = "cine:prewarm-carry";
 /** Au-delà, le transcodage préchauffé ne vaut plus la peine d'être repris : arrêté, renégocié. */
 export const PREWARM_CARRY_MS = 60_000;
-
-/** Une ligne `#EXT-X-STREAM-INF` et l'adresse qui la suit. */
-function firstVariant(master: string, base: string): { url: string; codecs: string | null; resolution: string | null } | null {
-  const lines = master.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue;
-    const next = lines.slice(i + 1).find((l) => l.trim() && !l.startsWith("#"));
-    if (!next) return null;
-    return {
-      url: new URL(next.trim(), base).href,
-      codecs: /CODECS="([^"]+)"/.exec(lines[i])?.[1] ?? null,
-      resolution: /RESOLUTION=([0-9x]+)/.exec(lines[i])?.[1] ?? null,
-    };
-  }
-  return null;
-}
-
-/** Le segment qui contient `seconds`, d'après les `#EXTINF` cumulés de la variante. */
-export function segmentAt(variant: string, base: string, seconds: number): { url: string; index: number; startsAt: number } | null {
-  let at = 0;
-  let index = 0;
-  let pending: number | null = null;
-  let last: { url: string; index: number; startsAt: number } | null = null;
-  for (const raw of variant.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line.startsWith("#EXTINF:")) {
-      pending = Number.parseFloat(line.slice(8));
-      continue;
-    }
-    if (!line || line.startsWith("#") || pending === null) continue;
-    const segment = { url: new URL(line, base).href, index, startsAt: at };
-    if (seconds < at + pending) return segment;
-    last = segment;
-    at += pending;
-    index += 1;
-    pending = null;
-  }
-  return last;
-}
 
 /** Ce qu'il faut d'un compteur de lien (`LinkMeter.open`, slowLink.ts) — facultatif. */
 interface MeterLike {
@@ -192,6 +162,11 @@ export function startPrewarm(options: {
   };
   const signal = prewarm.abort.signal;
   current = prewarm;
+  if (options.step && playsHlsNatively()) {
+    prewarm.key = newReadyKey();
+    void prepareOnServer(prewarm, options.step, settle);
+    return prewarm;
+  }
   void (async () => {
     try {
       const codecSupport = await detectCodecSupport();
@@ -241,6 +216,69 @@ export function startPrewarm(options: {
     }
   })();
   return prewarm;
+}
+
+/** Au-delà, la préparation est tenue pour perdue : le film d'origine continue. */
+const PREPARE_TOTAL_MS = 90_000;
+const PREPARE_RETRY_MS = 2_000;
+
+/**
+ * La préparation tenue par le serveur (§209) : la page ne télécharge plus ni liste ni segment sur le lien que le film
+ * d'origine occupe déjà (13 à 52 s mesurées en production, pour un segment que Jellyfin sort en 1 à 8 s). Deux échecs,
+ * et c'est fini : `SlowLinkRunner` laisse alors le film continuer. Ne lève jamais.
+ */
+async function prepareOnServer(prewarm: Prewarm, step: LighterStep, settle: (ok: boolean) => void): Promise<void> {
+  const { signal } = prewarm.abort;
+  const until = now() + PREPARE_TOTAL_MS;
+  const gone = () => prewarm.state === "cancelled";
+  let failures = 0;
+  try {
+    const body = {
+      itemId: prewarm.itemId,
+      maxBitrate: step.targetBps,
+      lighter: true,
+      audioStreamIndex: prewarm.audioStreamIndex,
+      startTicks: prewarm.startSeconds > 0 ? Math.floor(prewarm.startSeconds * 10_000_000) : undefined,
+      codecSupport: await detectCodecSupport(),
+      disableAudioCodecs: [],
+      forCast: false,
+      nativeHls: true,
+    };
+    while (!gone() && now() < until && failures < 2) {
+      const answer = await askReady(
+        body,
+        // D'abord une réponse courte : elle donne la séance, que l'abandon doit pouvoir refermer.
+        { key: prewarm.key as string, seconds: prewarm.startSeconds, waitMs: prewarm.data ? 25_000 : 1_500, held: prewarm.data },
+        // La première négociation n'est pas interrompue : sa réponse porte la séance à refermer.
+        prewarm.data ? signal : undefined
+      );
+      if (answer?.status === 200) prewarm.data = answer.data;
+      if (gone()) {
+        // Annulée avant que la séance soit connue : `cancelPrewarm` n'avait rien à refermer.
+        if (answer?.status === 200) void stopAtJellyfin(prewarm);
+        return settle(false);
+      }
+      const prepared = answer?.prepared;
+      if (prepared) prewarm.serverMs = prepared.serverMs;
+      if (prepared?.state === "ready") {
+        if (prepared.segment !== undefined) prewarm.segment = { index: prepared.segment, startsAt: prewarm.startSeconds };
+        return settleReady(prewarm, settle);
+      }
+      if (prepared?.state === "running") continue;
+      // Un refus net (droits, limite) ne changera pas dans deux secondes.
+      if (answer && answer.status >= 400 && answer.status < 500) break;
+      failures += 1;
+      // Une séance en échec est déjà refermée par le serveur : la suivante sera neuve.
+      if (prepared) prewarm.data = null;
+      if (failures < 2) await new Promise((resolve) => setTimeout(resolve, PREPARE_RETRY_MS));
+    }
+  } catch {
+    /* compté comme un échec, ci-dessous */
+  }
+  if (gone()) return settle(false);
+  if (prewarm.state === "running" || prewarm.state === "used") prewarm.state = "failed";
+  if (prewarm.data) void stopAtJellyfin(prewarm);
+  settle(false);
 }
 
 /**
@@ -334,7 +372,9 @@ export function carryPrewarmAcrossReload(itemId: string, nowMs = Date.now()): bo
   if (!prewarm || prewarm.itemId !== itemId) return false;
   // Un relais ordinaire (§93) ne se prépare jamais sur WebKit en HLS natif : s'il en restait un, il
   // ne passerait pas la page (la page suivante ne reprend qu'un palier allégé) — arrêté.
-  if (prewarm.state !== "ready" || !prewarm.data || prewarm.step === null) {
+  // Préparé par le serveur (§209) : la clé suffit, prêt ou pas — la page suivante rejoint la même préparation.
+  const joins = prewarm.key !== undefined && prewarm.state === "running";
+  if ((!joins && (prewarm.state !== "ready" || !prewarm.data)) || prewarm.step === null) {
     cancelPrewarm(prewarm);
     return false;
   }
@@ -351,6 +391,8 @@ export function carryPrewarmAcrossReload(itemId: string, nowMs = Date.now()): bo
         variant: prewarm.variant,
         readyMs: prewarm.readyAt !== null ? Math.round(prewarm.readyAt - prewarm.startedAt) : null,
         at: nowMs,
+        ...(prewarm.key ? { key: prewarm.key } : {}),
+        ...(prewarm.serverMs !== undefined ? { serverMs: prewarm.serverMs } : {}),
       })
     );
   } catch {
@@ -380,13 +422,16 @@ function takeCarriedPrewarm(itemId: string, nowMs = Date.now()): Prewarm | null 
       step?: LighterStep;
       startSeconds?: unknown;
       audioStreamIndex?: unknown;
-      data?: PrewarmedStart;
+      data?: PrewarmedStart | null;
+      key?: unknown;
+      serverMs?: unknown;
       segment?: Prewarm["segment"];
       variant?: Prewarm["variant"];
       readyMs?: unknown;
       at?: unknown;
     };
-    if (!saved.data || !saved.step || typeof saved.step.targetBps !== "number" || typeof saved.startSeconds !== "number") return null;
+    const key = typeof saved.key === "string" ? saved.key : undefined;
+    if ((!saved.data && !key) || !saved.step || typeof saved.step.targetBps !== "number" || typeof saved.startSeconds !== "number") return null;
     const prewarm: Prewarm = {
       itemId: String(saved.itemId),
       step: { targetBps: saved.step.targetBps, tier: saved.step.tier },
@@ -395,12 +440,14 @@ function takeCarriedPrewarm(itemId: string, nowMs = Date.now()): Prewarm | null 
       state: "ready",
       startedAt: 0,
       readyAt: typeof saved.readyMs === "number" ? saved.readyMs : null,
-      data: saved.data,
+      data: saved.data ?? null,
       segment: saved.segment ?? null,
       variant: saved.variant ?? null,
       ready: Promise.resolve(true),
       abort: new AbortController(),
       carried: true,
+      ...(key ? { key } : {}),
+      ...(typeof saved.serverMs === "number" ? { serverMs: saved.serverMs } : {}),
     };
     // Un autre titre, ou trop ancien : la séance qu'il tenait est refermée chez Jellyfin.
     if (prewarm.itemId !== itemId || typeof saved.at !== "number" || nowMs - saved.at > PREWARM_CARRY_MS || nowMs < saved.at) {
@@ -485,6 +532,7 @@ export function prewarmFields(prewarm: Prewarm | null): Record<string, string | 
     ...(prewarm.readyAt !== null ? { readyMs: Math.round(prewarm.readyAt - prewarm.startedAt) } : {}),
     ...(prewarm.segment ? { segment: prewarm.segment.index } : {}),
     ...(prewarm.carried ? { carried: 1 } : {}),
+    ...(prewarm.serverMs !== undefined ? { serverMs: prewarm.serverMs } : {}),
   };
 }
 

@@ -1,5 +1,9 @@
 "use client";
 
+import { LighterRepairs } from "@/lib/lighterRepair";
+import { assureStart, newReadyKey } from "@/lib/lighterReady";
+import { noteNativeHlsOpened } from "@/lib/nativeHlsOpened";
+import { useLighterRepair, type AssuredSession } from "@/components/player/server/useLighterRepair";
 import { OfflinePlayerHost } from "@/components/offline/OfflinePlayerHost";
 import { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
@@ -40,6 +44,7 @@ import {
   StutterWatch,
   mbps,
   measuredBps,
+  LIGHTER_FLOOR_BPS,
   decidePlayback,
   type LighterStep,
 } from "@/lib/slowLinkPolicy";
@@ -677,6 +682,11 @@ function ActivePlayer({
    * téléphone pendant le chargement (12/10/2026).
    */
   const [awaitingTap, setAwaitingTap] = useState(false);
+  /** Le serveur prépare la version allégée avant que Safari ne demande quoi que ce soit (§209). */
+  const [preparingLighter, setPreparingLighter] = useState(false);
+  const assuredRef = useRef<AssuredSession | null>(null);
+  const repairLighterRef = useRef<(code: number | null) => boolean>(() => false);
+  const lighterRepairs = useRef(new LighterRepairs());
   /** « Passage en vidéo allégée en raison d'une connexion lente. » — bref, en bas à gauche. */
   const [switchNotice, setSwitchNotice] = useState(
     () =>
@@ -1242,8 +1252,16 @@ function ActivePlayer({
         ? takePrewarm(itemId)
         : takeOrdinaryPrewarm(itemId, ordinaryUsable ? opts?.resumeAt : undefined, opts?.audioStreamIndex);
       let warmed: Prewarm | null = null;
+      /**
+       * La bascule rechargée sur WebKit (DECISIONS.md §209) : avant de donner l'adresse à Safari, le serveur fait
+       * exister les segments autour de la position, et pose lui-même le départ dans la liste (`EXT-X-START`) — plus de
+       * segment 0 demandé pour rien. Tient à la séance, pas au motif : une réparation repart par la même méthode.
+       */
+      const assured = nativeHls && step !== null && !castSession && !bench && session.reloadCarry?.direct !== undefined;
+      const heldSession = assuredRef.current;
+      assuredRef.current = null;
       if (warmedCandidate) {
-        if ((cap.step ? prewarmFits(warmedCandidate, cap.step, opts?.audioStreamIndex) : true) && (await warmedCandidate.ready) && warmedCandidate.data) warmed = warmedCandidate;
+        if ((cap.step ? prewarmFits(warmedCandidate, cap.step, opts?.audioStreamIndex) : true) && (await warmedCandidate.ready) && (warmedCandidate.data || (assured && warmedCandidate.key))) warmed = warmedCandidate;
         else discardTakenPrewarm(warmedCandidate);
         if (generation !== playbackGeneration.current) {
           if (warmed) discardTakenPrewarm(warmed);
@@ -1267,27 +1285,43 @@ function ActivePlayer({
         setReconnecting(false);
         setLoading(false);
       };
-      const res = warmed
+      const negotiation = () =>
+        negotiationBody({
+          itemId,
+          cap,
+          opts,
+          codecSupport,
+          disableAudioCodecs,
+          castSession,
+          castSubtitle: castSubtitleRef.current,
+          nativeHls,
+          bench,
+          scene: isSceneRef.current(),
+        });
+      const assuredKey = assured ? (opts?.lighterKey ?? warmed?.key ?? newReadyKey()) : "";
+      const assuredBody = assured ? negotiation() : {};
+      if (assured) setPreparingLighter(true);
+      const assurance = assured
+        ? await assureStart(
+            assuredBody,
+            { key: assuredKey, seconds: opts?.resumeAt ?? 0, held: heldSession?.key === assuredKey ? heldSession.data : warmed?.key === assuredKey ? warmed.data : null },
+            () => generation === playbackGeneration.current
+          )
+        : null;
+      if (assurance) {
+        if (generation === playbackGeneration.current) setPreparingLighter(false);
+        if (assurance.prepared) slowLogRef.current.note(`version allégée ${assurance.prepared.state === "ready" ? "prête" : "en cours"} (${assurance.prepared.serverMs} ms au serveur${assurance.prepared.hit ? ", déjà là" : ""})`);
+      }
+      const res = assurance
+        ? assurance.response
+        : warmed
         ? new Response(JSON.stringify(warmed.data), { status: 200, headers: { "Content-Type": "application/json" } })
         : await fetch("/api/jellyfin/playback/start", {
         method: "POST",
         // L'indice tactile : cette négociation annonce la séance à Jellyfin, sous le nom de
         // l'appareil — un iPad s'y nommerait « Mac » sans lui (`deviceLabel.ts`).
         headers: { "Content-Type": "application/json", ...touchHintHeaders() },
-        body: JSON.stringify(
-          negotiationBody({
-            itemId,
-            cap,
-            opts,
-            codecSupport,
-            disableAudioCodecs,
-            castSession,
-            castSubtitle: castSubtitleRef.current,
-            nativeHls,
-            bench,
-            scene: isSceneRef.current(),
-          })
-        ),
+        body: JSON.stringify(negotiation()),
       }).catch(() => null);
       if (!res) return negotiationLost();
       // Avant la lecture du corps, donc avant setNeedsReauth / setError : l'échec d'une
@@ -1388,7 +1422,8 @@ function ActivePlayer({
       classicNeedRef.current = typeof data.sourceBitrateBps === "number" && data.sourceBitrateBps > 0 ? data.sourceBitrateBps : null;
 
       // Un préchauffage n'a rien annoncé à Jellyfin (`prewarm: true`) : la séance l'annonce elle-même.
-      setPlaySession({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, ...(warmed ? { announce: true } : {}) });
+      setPlaySession({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, ...(warmed || assured ? { announce: true } : {}) });
+      if (assured && step) assuredRef.current = { key: assuredKey, body: assuredBody, data, generation, targetBps: step.targetBps, pictureAt: null, extended: false };
       /**
        * Les mêmes étiquettes que le lecteur natif, écrites par le même module.
        *
@@ -1464,7 +1499,9 @@ function ActivePlayer({
           }
           // Une marche qui se charge a trouvé le coupable : retenu pour le reste de cette ouverture
           // seulement (voir AUDIO_FALLBACK_RUNGS et `learnedExclusions`).
-          if (opts?.disableAudioCodecs?.length) {
+          if (assuredRef.current) assuredRef.current.pictureAt = resumeAt ?? 0;
+          // Une bascule rechargée n'apprend rien sur le son : sa réparation a pu réussir pour une tout autre raison.
+          if (opts?.disableAudioCodecs?.length && !assured) {
             learnedExclusions.current = [...new Set([...learnedExclusions.current, ...opts.disableAudioCodecs])];
             carryLearnedExclusions(itemId, learnedExclusions.current);
           }
@@ -1481,7 +1518,14 @@ function ActivePlayer({
               { once: true }
             );
             resumeSeekPendingRef.current = true;
-            video.currentTime = resumeAt;
+            // Au-delà de la fin, le film se terminerait aussitôt.
+            const wanted = assured && Number.isFinite(video.duration) ? Math.min(resumeAt, Math.max(0, video.duration - 10)) : resumeAt;
+            // Déjà au bon endroit (`EXT-X-START`) : un saut de plus ferait redemander à Safari six segments en arrière.
+            if (assured && Math.abs(video.currentTime - wanted) <= 0.25) {
+              resumeSeekPendingRef.current = false;
+              startup.resumePicture();
+              if (reloadDecidedAt !== null) reloadResumeRef.current = Date.now() - reloadDecidedAt;
+            } else video.currentTime = wanted;
           }
           // Ici et non en se passant de `play()` : la balise est en `autoPlay`, et hls.js n'appelle pas `play()`.
           if (arrivesPausedRef.current) video.pause();
@@ -1574,6 +1618,16 @@ function ActivePlayer({
           linkWatch.current = null;
           haltLoading();
           return;
+        }
+        const held = assuredRef.current;
+        if (held && held.generation === generation) {
+          // La production d'un gros film peut finir juste après : quinze secondes de plus, une fois, puis on répare.
+          if (!held.extended) {
+            held.extended = true;
+            loadWatchdog.current = setTimeout(fireWhenShown, 15_000);
+            return;
+          }
+          if (repairLighterRef.current(null)) return;
         }
         fireWatchdog();
       };
@@ -1687,7 +1741,8 @@ function ActivePlayer({
       // Safari (desktop + iOS) plays HLS natively — hls.js is only needed where
       // that's absent (Chrome/Firefox).
       if (nativeHls) {
-        const fragmented = !castSession && withStartFragment(sourceUrl, resumeAt) !== sourceUrl;
+        noteNativeHlsOpened();
+        const fragmented = !castSession && !assured && withStartFragment(sourceUrl, resumeAt) !== sourceUrl;
         if (fragmented) startup.resumeFragment();
         video.src = fragmented ? withStartFragment(sourceUrl, resumeAt) : sourceUrl;
         // Reassigning .src alone doesn't reliably tear down Safari's existing
@@ -1820,6 +1875,31 @@ function ActivePlayer({
   useEffect(() => {
     startPlaybackRef.current = startPlayback;
   }, [startPlayback]);
+  const noteSlow = useCallback((event: string) => slowLogRef.current.note(event), []);
+  const lowerToFloor = useCallback(() => {
+    const step = switchStepRef.current?.step;
+    switchStepRef.current = { itemId, step: { targetBps: LIGHTER_FLOOR_BPS, tier: (step?.tier ?? 0) + 1 } };
+  }, [itemId]);
+  const { repair, repairs } = useLighterRepair({
+    assuredRef,
+    playbackGeneration,
+    castActiveRef,
+    lastKnownTime,
+    lastPlaybackOpts,
+    startPlaybackRef,
+    logContext,
+    note: noteSlow,
+    lowerToFloor,
+    setReconnecting,
+    setLoading,
+    setError,
+    setNeedsReauth,
+    t,
+  });
+  useEffect(() => {
+    repairLighterRef.current = (code) => repair.current(code);
+    lighterRepairs.current = repairs.current;
+  }, [repair, repairs]);
 
   const changeAudio = useCallback(
     (id: number) => {
@@ -1913,6 +1993,7 @@ function ActivePlayer({
     // entier. Sans cela, l'échelle déjà épuisée qui a conduit à cet écran faisait retomber le
     // moindre nouvel échec directement dessus, sans un seul des essais de repli.
     nativeErrorRetryCount.current = 0;
+    lighterRepairs.current.reset();
     if (!slowLogRef.current.empty) slowLogRef.current.choose("réessayer", Date.now() - sessionStartedAtRef.current);
     runner.seekDone();
     const reopen = reopenRef.current;
@@ -2070,7 +2151,8 @@ function ActivePlayer({
     // Ou emportée par la page qu'un changement de piste vient de recharger (`changeAudio`, WebKit).
     const inheritedH264 = lastPlaybackOpts.current ? lastPlaybackOpts.current.videoH264Only === true : session.reloadCarry?.videoH264Only === true || mine?.videoH264Only === true;
 
-    const graceMs = fromReload ? 3000 : 0;
+    // Une page qui n'a ouvert aucun HLS natif n'a rien à faire libérer à iOS (§209, dix essais sur dix sans attente).
+    const graceMs = fromReload && !session.reloadCarry?.direct?.clean ? 3000 : 0;
     // Une position absente veut dire « demande au serveur », pas « du début » — voir
     // `resolveResumeAt`. Ce lecteur la lisait comme un zéro, et c'est lui qui s'ouvre quand le
     // compte a choisi le lecteur stable : sa séance repartait du début, puis ses rapports de
@@ -2551,6 +2633,7 @@ function ActivePlayer({
     startPlaybackRef,
     escalateToH264Ref,
     reloadCarryNow,
+    repairLighterRef,
     t,
   });
 
@@ -2768,6 +2851,8 @@ function ActivePlayer({
               ? t("player.slowLink.unstable")
               : loading && linkSignal.hint
               ? t("player.slowLink.hint")
+              : loading && preparingLighter
+              ? t("player.slowLink.preparing")
               : compatPrep
               ? t("player.compatPrep")
               : loading && loadingLong

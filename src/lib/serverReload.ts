@@ -22,6 +22,7 @@ import { readPlaybackQuality } from "@/lib/playbackQuality";
 import type { LighterStep } from "@/lib/slowLinkPolicy";
 import type { StableTakeover } from "@/lib/useStableFallback";
 import { sceneCarryOf } from "@/lib/sceneMode";
+import { nativeHlsOpened } from "@/lib/nativeHlsOpened";
 
 /** Le palier allégé de la séance rechargée : la cible, le palier, et s'il vient d'une vraie bascule. */
 export interface ReloadLighter extends LighterStep {
@@ -42,8 +43,9 @@ export interface ReloadCarry {
    * Un rechargement direct (bascule natif → serveur) : l'instant de la décision (`Date.now()`), d'où
    * `reloadGapMs` jusqu'à la première image ; `opening` : la bascule a eu lieu avant toute image (la
    * séance n'a pas de position exacte, le recul de reprise s'applique comme à une ouverture).
+   * `clean` : la page quittée n'a ouvert aucun HLS natif, la suivante n'attend pas qu'iOS le libère (§209).
    */
-  direct?: { decidedAt: number; opening: boolean };
+  direct?: { decidedAt: number; opening: boolean; clean?: true };
   /** Le sous-titre que le natif montrait (relais allégé), rallumé une fois — index Jellyfin, `null` : aucun. */
   subtitleStreamIndex?: number | null;
   /** L'instant de la bascule allégée, pour `switchGapMs`. */
@@ -147,7 +149,7 @@ export function directReloadIntent(
     attempt: 1,
     server: true,
     carry: {
-      direct: { decidedAt: now, opening: !takeover },
+      direct: { decidedAt: now, opening: !takeover, ...(nativeHlsOpened() ? {} : { clean: true as const }) },
       ...(takeover?.lighter ? { lighter: reloadLighterOf(takeover.lighter, true, takeover.resumeAt) } : {}),
       ...(takeover?.lighter && takeover.subtitleStreamIndex !== undefined ? { subtitleStreamIndex: takeover.subtitleStreamIndex } : {}),
       ...(takeover?.switchedAt !== undefined ? { switchedAt: takeover.switchedAt } : {}),
@@ -187,7 +189,7 @@ export function parseReloadIntent(raw: string): PlayerReloadIntent | null {
                     },
                   }
                 : {}),
-              ...(direct && typeof direct.decidedAt === "number" ? { direct: { decidedAt: direct.decidedAt, opening: direct.opening === true } } : {}),
+              ...(direct && typeof direct.decidedAt === "number" ? { direct: { decidedAt: direct.decidedAt, opening: direct.opening === true, ...(direct.clean === true ? { clean: true as const } : {}) } } : {}),
               ...(typeof carry.subtitleStreamIndex === "number" || carry.subtitleStreamIndex === null
                 ? { subtitleStreamIndex: carry.subtitleStreamIndex as number | null }
                 : {}),
