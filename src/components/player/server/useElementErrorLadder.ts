@@ -43,6 +43,7 @@ export function useElementErrorLadder({
   startPlaybackRef,
   escalateToH264Ref,
   reloadCarryNow,
+  repairLighterRef,
   t,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -65,6 +66,8 @@ export function useElementErrorLadder({
   startPlaybackRef: RefObject<(opts?: StartOpts) => Promise<void>>;
   escalateToH264Ref: RefObject<(trigger: string) => boolean>;
   reloadCarryNow: () => ReloadCarry;
+  /** Une bascule rechargée se répare d'après sa vraie cause, jamais par l'échelle du son (§209). */
+  repairLighterRef?: RefObject<(code: number | null) => boolean>;
   t: ReturnType<typeof useT>;
 }): void {
   useEffect(() => {
@@ -97,6 +100,7 @@ export function useElementErrorLadder({
         setCastInterrupted(true);
         return;
       }
+      if (repairLighterRef?.current(code ?? 4)) return;
       // Walks AUDIO_FALLBACK_RUNGS (see its comment for the why): rung 0 replays the identical
       // request (absorbs transient teardown races and learns nothing), each further rung
       // disables more audio codecs until the AAC-only rung guarantees a clean server-side audio

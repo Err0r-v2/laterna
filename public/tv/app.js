@@ -2135,8 +2135,9 @@
   function waitOver() {
     if (!flow || !flow.waitAt) return;
     const lasted = Date.now() - flow.waitAt;
-    if (flow.meter && dry(flow.meter.recent(30000))) {
-      const signal = flow.stutter.ended(Date.now(), lasted);
+    const recent = flow.meter && flow.meter.recent(30000);
+    if (recent && dry(recent)) {
+      const signal = flow.stutter.ended(Date.now(), lasted, window.LaternaLink.starved(recent, flow.need));
       if (signal === "switch") flow.due = true;
       else if (signal === "prewarm" && !flow.early) flow.early = Date.now();
     }

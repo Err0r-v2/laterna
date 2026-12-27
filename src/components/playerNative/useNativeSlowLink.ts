@@ -31,6 +31,7 @@ import {
   mbps,
   measuredBps,
 } from "@/lib/slowLinkPolicy";
+import { bufferedAhead } from "@/lib/playbackTimeline";
 import { networkUnstable, subscribeNetworkTrouble } from "@/lib/networkTrouble";
 import type { PlayerTrack } from "@/lib/webcodecs/playerTrack";
 import type { ExternalSubtitleSource } from "@/lib/webcodecs/externalSubtitles";
@@ -69,6 +70,8 @@ export function useNativeSlowLink({
   error,
   intendedPosition,
   ready,
+  moved,
+  startHeld,
   openedAt,
   measureEpoch,
   handleClose,
@@ -96,6 +99,8 @@ export function useNativeSlowLink({
   stallAtRef,
   mountedAtRef,
   offerStutterRef,
+  movedRef,
+  noteMoved,
 }: {
   itemId: string;
   tracks: { audio: PlayerTrack[]; subtitles: PlayerTrack[] };
@@ -116,6 +121,10 @@ export function useNativeSlowLink({
   error: string | null;
   intendedPosition: () => number;
   ready: boolean;
+  /** L'image a bougé, ou plus rien ne l'attend — « prêt » veut seulement dire lecteur construit. */
+  moved: boolean;
+  /** Prêt, mais `play()` attend la première image (`OpeningStartHold`) : en pause sans l'être. */
+  startHeld: boolean;
   openedAt: number;
   measureEpoch: number;
   handleClose: () => void;
@@ -143,6 +152,8 @@ export function useNativeSlowLink({
   stallAtRef: RefObject<number | null>;
   mountedAtRef: RefObject<number>;
   offerStutterRef: RefObject<(kind: "long" | "repeated") => void>;
+  movedRef: RefObject<boolean>;
+  noteMoved: (value: boolean) => void;
 }) {
   /**
    * Le relais d'une bascule en version allégée (§78) : une décision du lecteur, pas un échec (`lighter`,
@@ -212,6 +223,9 @@ export function useNativeSlowLink({
       playbackDecision: () => playbackDecisionRef.current(),
       seekBlocked: () => !readyRef.current || !!runtimeError || !!networkLost || !!error || document.visibilityState === "hidden",
       paused: () => videoElRef.current?.paused === true,
+      clock: () => videoElRef.current?.currentTime ?? null,
+      stalledSince: () => stallAtRef.current,
+      ahead: () => (videoElRef.current ? bufferedAhead(videoElRef.current) : null),
       seekMeasure: (elapsedMs) => diagLinkMeasure(elapsedMs),
       needBps: () => needBpsRef.current,
       unstable: () => networkUnstable(),
@@ -220,11 +234,11 @@ export function useNativeSlowLink({
       position: () => intendedPosition(),
       seekSignal: setSeekSignal,
     } satisfies SlowLinkHost);
-  }, [runner, itemId, slowLog, tracks.audio, info?.audio, currentAudio, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, videoElRef, wantedAudioRef]);
-  // La première image du natif : le préchauffage d'ouverture ne sert plus. Et au démontage, rien d'orphelin.
+  }, [runner, itemId, slowLog, tracks.audio, info?.audio, currentAudio, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, stallAtRef, videoElRef, wantedAudioRef]);
+  // La première image qui bouge : le préchauffage d'ouverture ne sert plus à ouvrir. Et au démontage, rien d'orphelin.
   useEffect(() => {
-    if (ready && runner.held?.cause === "ouverture") runner.drop("image du lecteur natif");
-  }, [ready, runner]);
+    if (moved) runner.openingPicture();
+  }, [moved, runner]);
   useEffect(
     () => () => {
       runner.drop("lecteur fermé");
@@ -303,17 +317,21 @@ export function useNativeSlowLink({
   /**
    * Le lien, lu chaque seconde pendant l'ouverture (DECISIONS.md §78, `decideOpening`) : l'indice
    * « Connexion lente… » ; en « Automatique », le préchauffage dès 8 s et la bascule à 10 s (très lente)
-   * ou 20 s (moyenne) si l'image n'est toujours pas là. La première image retire tout et arrête le
-   * préchauffage. Chaque étape va au fil `slowLink`, sans ligne de plus. Rien pendant une coupure, sous
+   * ou 20 s (moyenne) si l'image n'est toujours pas là. « Là », c'est en mouvement : un lecteur construit n'a encore rien
+   * montré. La première image retire tout. Chaque étape va au fil `slowLink`, sans ligne de plus. Rien pendant une coupure, sous
    * une erreur, ou page cachée. Sur un bon lien : une lecture du compteur par seconde, rien d'autre.
    */
   useEffect(() => {
-    if (ready || runtimeError || networkLost || error) return;
+    if (moved || runtimeError || networkLost || error) return;
     let hinted = false;
     const id = setInterval(() => {
       // L'image vient d'arriver, avant que cet effet ne s'arrête au rendu suivant : plus rien à décider
       // — une bascule ici aurait remplacé un film qui joue.
-      if (readyRef.current || pictureAtRef.current > openedAt) return;
+      if (movedRef.current) return;
+      const built = readyRef.current;
+      // Construit et en pause — rouvert en pause, lecture refusée sans geste, pause du spectateur : aucune image n'est
+      // attendue, et le temps qui passe n'accuse pas le lien. La suite est aux règles de la pleine lecture.
+      if (built && !startHeld && videoElRef.current?.paused !== false) return noteMoved(true);
       const meter = openingMeterRef.current;
       // Page cachée : aucune mesure ne vaut (§78) — elle reprendra de zéro au retour.
       if (!meter || document.visibilityState === "hidden") return;
@@ -325,7 +343,9 @@ export function useNativeSlowLink({
       }
       // Avant le délai du renoncement : celui-ci reste au minuteur d'abandon, comme avant.
       const elapsed = Math.min(Date.now() - Math.max(openedAt, measureEpoch), GIVE_UP_AFTER_MS - 1);
-      const advice = decideAndRun(measure, elapsed, positionRef.current);
+      const position = built ? intendedPosition() : positionRef.current;
+      runner.openingAt(position);
+      const advice = decideAndRun(measure, elapsed, position);
       if (advice.hint !== hinted) {
         slowLog.noteAt(advice.hint ? "indice" : "indice retiré", Date.now() - openedAt, advice.recvBps, advice.needBps);
         hinted = advice.hint;
@@ -333,15 +353,15 @@ export function useNativeSlowLink({
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [ready, runtimeError, networkLost, error, openedAt, measureEpoch, slowLog, decideAndRun, openingMeterRef, pictureAtRef, positionRef, readyRef, setSlowSignal]);
+  }, [moved, startHeld, runtimeError, networkLost, error, openedAt, measureEpoch, slowLog, runner, decideAndRun, intendedPosition, noteMoved, movedRef, openingMeterRef, positionRef, readyRef, videoElRef, setSlowSignal]);
 
   /** La première image après que la lenteur a fait paraître quelque chose : notée au fil (§78). */
   const pictureNotedRef = useRef(false);
   useEffect(() => {
-    if (!ready || pictureNotedRef.current || slowLog.empty) return;
+    if (!moved || pictureNotedRef.current || slowLog.empty) return;
     pictureNotedRef.current = true;
     slowLog.noteAt("image", Date.now() - openedAt);
-  }, [ready, slowLog, openedAt]);
+  }, [moved, slowLog, openedAt]);
 
   /**
    * « Connexion perdue ou instable… » (§78) : des tentatives échouent (`networkTrouble`). Dit sous la
@@ -391,7 +411,7 @@ export function useNativeSlowLink({
    */
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === "hidden" || readyRef.current) return;
+      if (document.visibilityState === "hidden" || movedRef.current) return;
       setMeasureEpoch(Date.now());
       // Ce qu'on disait d'après la mesure d'avant le départ ne vaut plus : on repart de rien.
       setSlowSignal((current) => ({ ...current, hint: false }));
@@ -399,7 +419,7 @@ export function useNativeSlowLink({
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [slowLog, mountedAtRef, readyRef, setMeasureEpoch, setSlowSignal]);
+  }, [slowLog, mountedAtRef, movedRef, setMeasureEpoch, setSlowSignal]);
 
   return { closeFromScreen };
 }

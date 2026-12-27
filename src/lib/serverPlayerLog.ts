@@ -51,6 +51,8 @@ export type ServerStartWhy =
   | "cast-reload"
   /** Un échelon de l'échelle de repli audio, après une erreur de l'élément. */
   | "ladder"
+  /** Une bascule en version allégée réparée d'après ce que le relais a vu (`lighterRepair.ts`, §209). */
+  | "repair"
   /** La bascule automatique sur la version allégée, sur une connexion trop lente (§78) : débit abaissé. */
   | "lighter"
   /** L'inverse, pendant le film : le lien est revenu, un meilleur palier ou l'original (`linkClimb.ts`). */
@@ -67,6 +69,7 @@ export const SERVER_START_WHY_LABELS: Record<ServerStartWhy, string> = {
   "cast-relaunch": "relance de la diffusion",
   "cast-reload": "relance de la diffusion (page rechargée)",
   ladder: "relance après erreur",
+  repair: "réparation de la version allégée",
   lighter: "bascule en version allégée",
   climb: "remontée en qualité",
 };
@@ -82,14 +85,14 @@ export function isServerRestart(why: unknown): boolean {
 
 /** Une relance qui suit une panne, et non un geste du spectateur. */
 export function isServerFailureRestart(why: unknown): boolean {
-  return why === "ladder" || why === "retry-reload";
+  return why === "ladder" || why === "repair" || why === "retry-reload";
 }
 
 /** Le libellé d'un `why` de départ, ou `null` pour une ligne d'avant le 10/10/2026. */
 export function serverStartWhyLabel(why: unknown, rung?: unknown): string | null {
   if (!isStartWhy(why)) return null;
   const label = SERVER_START_WHY_LABELS[why];
-  return why === "ladder" && typeof rung === "number" ? `${label} (essai ${rung})` : label;
+  return (why === "ladder" || why === "repair") && typeof rung === "number" ? `${label} (essai ${rung})` : label;
 }
 
 /** Ce qui a provoqué une négociation, porté par sa ligne `start`. */

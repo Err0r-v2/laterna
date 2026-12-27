@@ -3474,6 +3474,37 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 600_000, tier: 1 } }));
   });
 
+  // « Prêt » veut dire lecteur construit. Le 27/12/2026 (4G), il l'était à 10 s, l'image est venue à 23,7 : entre les deux,
+  // la préparation était jetée et plus rien ne regardait le lien.
+  it("lecteur construit mais aucune image : la surveillance continue, et la bascule part", async () => {
+    serverFallback = true;
+    swr = { data: slowInfo(), error: undefined };
+    Object.defineProperty(HTMLMediaElement.prototype, "paused", { value: false, configurable: true });
+    try {
+      let open: (value: unknown) => void = () => {};
+      await openOver(40_000, 9, () => new Promise((resolve) => (open = resolve)));
+      await act(async () => open({ path: "remux", start: async () => remux, discard: vi.fn() }));
+      expect(prewarms).toHaveLength(1);
+      expect(cancelPrewarmSpy).not.toHaveBeenCalled();
+      await act(async () => prewarms[0].settle(true));
+      await more(40_000, 3);
+      expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: expect.objectContaining({ tier: 1 }) }));
+    } finally {
+      Reflect.deleteProperty(HTMLMediaElement.prototype, "paused");
+    }
+  });
+
+  it("rouvert en pause, ou lecture refusée sans geste : le temps qui passe n'accuse pas le lien", async () => {
+    serverFallback = true;
+    swr = { data: slowInfo(), error: undefined };
+    let open: (value: unknown) => void = () => {};
+    await openOver(40_000, 5, () => new Promise((resolve) => (open = resolve)));
+    await act(async () => open({ path: "remux", start: async () => remux, discard: vi.fn() }));
+    await more(40_000, 40);
+    expect(prewarms).toHaveLength(0);
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
   it("la première image arrive : le préchauffage est annulé (transcodage arrêté), le film part en natif", async () => {
     serverFallback = true;
     swr = { data: slowInfo(), error: undefined };
@@ -3482,6 +3513,7 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(prewarms).toHaveLength(1);
     await act(async () => open({ path: "remux", start: async () => remux, discard: vi.fn() }));
     await untilSettled(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
+    await act(async () => void fireEvent(document.querySelector("video")!, new Event("playing")));
     expect(cancelPrewarmSpy).toHaveBeenCalledWith(prewarms[0].prewarm);
     act(() => prewarms[0].settle(true));
     await act(async () => void vi.advanceTimersByTime(40_000));
@@ -3658,16 +3690,15 @@ describe("pendant la lecture : les saccades (§78)", () => {
     expect(onFallback).not.toHaveBeenCalled();
   });
 
-  it("le 2e blocage de plus d'1 s, réseau : le préchauffage, sans bascule ; le 3e : la bascule sur le préchauffage déjà prêt", async () => {
+  it("le 1er blocage de plus d'1 s, réseau : le préchauffage, sans bascule ; le 3e : la bascule sur le préchauffage déjà prêt", async () => {
     const element = await playing();
     diagMock.link = slowLinkNow;
     diagMock.waitEnded = { verdict: "réseau", ms: 1500 };
     await stall(element, 1500);
     await act(async () => void fireEvent(element, new Event("playing")));
-    expect(prewarms).toHaveLength(0);
+    expect(prewarms).toHaveLength(1);
     await stall(element, 1500);
     await act(async () => void fireEvent(element, new Event("playing")));
-    expect(prewarms).toHaveLength(1);
     // Prêt : il attend la règle de bascule.
     await act(async () => prewarms[0].settle(true));
     expect(onFallback).not.toHaveBeenCalled();
@@ -3678,7 +3709,28 @@ describe("pendant la lecture : les saccades (§78)", () => {
     expect(onFallback).toHaveBeenCalledWith("connexion trop lente (saccades, version allégée demandée)", expect.objectContaining({ lighter: expect.objectContaining({ tier: 1 }) }));
   });
 
-  it("le 2e blocage sans 3e dans la minute : le préchauffage est annulé, aucune bascule", async () => {
+  it("sous 60 % du besoin : préparée dès la 1re seconde du 1er blocage, basculée au 2e — sauf si le film a repris de l'avance", async () => {
+    const element = await playing();
+    diagMock.link = { bytes: 200_000 * 20, receivingMs: 20_000 };
+    diagMock.currentWait = { verdict: "réseau", ms: 1000 };
+    await stall(element, 1050);
+    expect(prewarms).toHaveLength(1);
+    await act(async () => prewarms[0].settle(true));
+    await act(async () => void fireEvent(element, new Event("playing")));
+    expect(onFallback).not.toHaveBeenCalled();
+    let ahead = 9;
+    Object.defineProperty(element, "buffered", { configurable: true, get: () => ({ length: 1, start: () => 0, end: () => element.currentTime + ahead }) });
+    await stall(element, 1050);
+    expect(onFallback).not.toHaveBeenCalled();
+    ahead = 5;
+    await act(async () => void vi.advanceTimersByTime(1_500));
+    expect(onFallback).not.toHaveBeenCalled();
+    ahead = 3;
+    await act(async () => void vi.advanceTimersByTime(1_500));
+    expect(onFallback).toHaveBeenCalledTimes(1);
+  });
+
+  it("des blocages sans la règle de bascule dans la minute : le préchauffage est annulé, aucune bascule", async () => {
     const element = await playing();
     diagMock.link = slowLinkNow;
     diagMock.waitEnded = { verdict: "réseau", ms: 1500 };
@@ -3751,7 +3803,7 @@ describe("pendant la lecture : les saccades (§78)", () => {
     diagMock.currentWait = { verdict: "réseau", ms: 5000 };
     diagMock.link = slowLinkNow;
     await act(async () => void fireEvent(element, new Event("waiting")));
-    await act(async () => void vi.advanceTimersByTime(2_000));
+    await act(async () => void vi.advanceTimersByTime(900));
     cleanup();
     await act(async () => void vi.advanceTimersByTime(6_000));
     expect(prewarms).toHaveLength(0);

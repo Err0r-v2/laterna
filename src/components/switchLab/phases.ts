@@ -1,3 +1,4 @@
+import { noteNativeHlsOpened } from "@/lib/nativeHlsOpened";
 import { releaseHlsElement, withStartFragment } from "@/components/player/server/serverElement";
 import { negotiationBody } from "@/components/player/server/negotiationBody";
 import { detectCodecSupport } from "@/lib/codecSupport";
@@ -201,6 +202,7 @@ export async function playServer(
     });
     video.muted = true;
     result.sourceMs = since();
+    noteNativeHlsOpened();
     video.src = startsByTag(variant) ? url : withStartFragment(url, plan.at);
     video.load();
     video.play().catch((error: unknown) => {

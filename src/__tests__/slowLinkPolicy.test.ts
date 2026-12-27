@@ -14,6 +14,7 @@ import {
   nextLighter,
   openingAdvice,
   playbackLinkSlow,
+  playbackLinkStarved,
 } from "@/lib/slowLinkPolicy";
 
 // Ce que le lecteur fait quand le lien ne porte pas le film (DECISIONS.md §78) — les règles de Victor
@@ -104,7 +105,7 @@ describe("la décision (une seule machine pour les deux lecteurs)", () => {
     expect(decidePlayback({ triggered: true, auto: true, prewarm: "none", currentStep: { targetBps: LIGHTER_FLOOR_BPS, tier: 3 }, ...reading })).toEqual({ kind: "none" });
   });
 
-  it("le 2e blocage (`early`) préchauffe sans jamais basculer : un préchauffage prêt attend la règle de bascule", () => {
+  it("le 1er blocage (`early`) préchauffe sans jamais basculer : un préchauffage prêt attend la règle de bascule", () => {
     const reading = { recvBps: 2_000_000, needBps: NEED };
     expect(decidePlayback({ triggered: false, early: true, auto: true, prewarm: "none", currentStep: null, ...reading })).toEqual({ kind: "prewarm", step: { targetBps: 1_500_000, tier: 1 } });
     expect(decidePlayback({ triggered: false, auto: true, prewarm: "ready", currentStep: null, ...reading })).toEqual({ kind: "none" });
@@ -194,16 +195,24 @@ describe("B — les saccades en pleine lecture", () => {
     expect(sparse.waitEnded(200_000, 2000, true)).toBe(false);
   });
 
-  it("le palier intermédiaire : le 2e blocage préchauffe, le 3e bascule — dans la même fenêtre de 3 min", () => {
+  it("le palier intermédiaire : le 1er blocage préchauffe, le 3e bascule — dans la même fenêtre de 3 min", () => {
     const watch = new StutterWatch();
-    expect(watch.waitEndedSignal(0, 1500, true)).toBe("none");
     expect(watch.waitEndedSignal(5_000, 1500, false)).toBe("none");
     expect(watch.waitEndedSignal(10_000, 1500, true)).toBe("prewarm");
+    expect(watch.waitEndedSignal(15_000, 1500, true)).toBe("none");
     expect(watch.waitEndedSignal(20_000, 1500, true)).toBe("switch");
-    expect(watch.waitEndedSignal(30_000, 1500, true)).toBe("none");
-    const sparse = new StutterWatch();
-    sparse.waitEndedSignal(0, 2000, true);
-    expect(sparse.waitEndedSignal(200_000, 2000, true)).toBe("none");
+    expect(watch.waitEndedSignal(30_000, 1500, true)).toBe("prewarm");
+    expect(watch.waitEndedSignal(300_000, 1500, true)).toBe("prewarm");
+  });
+
+  // 27/12/2026 : sous 60 % du besoin, 30 séances sur 33 finissaient par basculer après leur 2e blocage.
+  it("sous 60 % du besoin, le 2e blocage bascule ; jamais le 1er", () => {
+    const watch = new StutterWatch();
+    expect(watch.waitEndedSignal(0, 1500, true, true)).toBe("prewarm");
+    expect(watch.waitEndedSignal(10_000, 1500, true, true)).toBe("switch");
+    expect(playbackLinkStarved(at((NEED * 0.59) / 8, 10), NEED)).toBe(true);
+    expect(playbackLinkStarved(at((NEED * 0.61) / 8, 10), NEED)).toBe(false);
+    expect(playbackLinkStarved({ bytes: 0, receivingMs: 0 }, NEED)).toBe(false);
   });
 
   it("le débit mesuré sous le besoin, prouvé (2 s de réception, 256 Kio) ; rien reçu n'est pas une lenteur", () => {

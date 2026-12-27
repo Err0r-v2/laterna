@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { castMasterPlaylist } from "@/lib/castMaster";
-import { segmentAt } from "@/lib/lighterPrewarm";
+import { segmentAt } from "@/lib/hlsLists";
 import { LinkMeter, slowLinkVerdict, type LinkMeasure } from "@/lib/slowLink";
-import { LinkRecovery, nextLighter, openingAdvice, playbackLinkSlow, StutterWatch, type LighterStep } from "@/lib/slowLinkPolicy";
+import { LinkRecovery, nextLighter, openingAdvice, playbackLinkSlow, playbackLinkStarved, StutterWatch, type LighterStep } from "@/lib/slowLinkPolicy";
 
 /**
  * La TV ne peut pas importer les règles du réseau (§78) : son moteur date de 2017 et sa page n'est pas
@@ -17,7 +17,8 @@ interface Link {
   opening(measure: LinkMeasure, need: number, elapsed: number, cut: boolean): { hint: boolean; prewarm: boolean; switchNow: boolean };
   proven(measure: LinkMeasure, need: number): boolean;
   slow(measure: LinkMeasure, need: number): boolean;
-  stutter(): { ended(now: number, ms: number): string };
+  starved(measure: LinkMeasure, need: number): boolean;
+  stutter(): { ended(now: number, ms: number, weak?: boolean): string };
   recovery(): { check(now: number, measure: LinkMeasure, need: number): boolean };
   segmentAt(list: string, base: string, seconds: number): string | null;
   tidy(text: string, vision: boolean): string;
@@ -43,14 +44,17 @@ describe("le réseau sur la TV suit les règles du site", () => {
     for (const measure of measures) for (const need of needs) {
       expect(link.proven(measure, need)).toBe(slowLinkVerdict(measure, need) !== null);
       expect(link.slow(measure, need)).toBe(playbackLinkSlow(measure, need));
+      expect(link.starved(measure, need)).toBe(playbackLinkStarved(measure, need));
       for (const elapsed of [4000, 8000, 10_000, 20_000]) for (const cut of [true, false]) {
         const { hint, prewarm, switchNow } = openingAdvice(measure, need, elapsed, cut);
         expect(plain(link.opening(measure, need, elapsed, cut))).toEqual({ hint, prewarm, switchNow });
       }
     }
-    const tv = link.stutter(), web = new StutterWatch();
-    for (const [now, ms] of [[0, 900], [1000, 1500], [60_000, 2000], [70_000, 3000], [80_000, 1200], [400_000, 1200], [410_000, 1200], [420_000, 1200]])
-      expect(tv.ended(now, ms)).toBe(web.waitEndedSignal(now, ms, true));
+    for (const weak of [false, true]) {
+      const tv = link.stutter(), web = new StutterWatch();
+      for (const [now, ms] of [[0, 900], [1000, 1500], [60_000, 2000], [70_000, 3000], [80_000, 1200], [400_000, 1200], [410_000, 1200], [420_000, 1200]])
+        expect(tv.ended(now, ms, weak)).toBe(web.waitEndedSignal(now, ms, true, weak));
+    }
   });
 
   it("mesure le même débit pour des requêtes parallèles", () => {

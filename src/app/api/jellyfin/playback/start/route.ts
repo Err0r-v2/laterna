@@ -30,6 +30,9 @@ import { transcodeTargetBps } from "@/lib/slowLink";
 import { lighterAudioBps } from "@/lib/slowLinkPolicy";
 import { castSubtitleStream, parseCastSubtitle } from "@/lib/castSubtitle";
 import { subtitleSyncByIndex } from "@/lib/subtitleSync/store";
+import type { SessionPayload } from "@/lib/auth";
+import { dropLighter, ensureLighter, lighterRequests } from "@/lib/lighterReadiness";
+import { forgetStart, joinStart, readyRequestOf, sessionOf, startCancelled, type ReadyRequest } from "@/lib/lighterStarts";
 
 // Both "no Jellyfin identity in session" and "Jellyfin rejected our stored
 // token" boil down to the same user-facing action: log back in with Jellyfin
@@ -145,6 +148,65 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => null);
+  const ready = readyRequestOf(body);
+  if (ready) return startWhenReady(req, session, body, ready);
+  return startPlayback(req, session, body);
+}
+
+/**
+ * La bascule vers la version allégée (DECISIONS.md §209) : la négociation, puis la version allégée produite autour de
+ * la position **par le serveur**, avant de répondre. Même route que la lecture : une route de plus aurait été refusée
+ * aux comptes ordinaires et inconnue des liens de partage.
+ *
+ * Rejouable : la même clé rejoint la même négociation ; une séance donnée n'est que vérifiée, ou replacée.
+ */
+async function startWhenReady(req: NextRequest, session: SessionPayload, body: Record<string, unknown>, ready: ReadyRequest): Promise<NextResponse> {
+  const itemId = body.itemId;
+  if (!isJellyfinId(itemId)) return NextResponse.json({ error: "itemId invalide" }, { status: 400 });
+  const refused = (await shareRefusal(session, itemId)) ?? shareStreamRefusal(session);
+  if (refused) return refused;
+  const account = session.jfId as string;
+  // Relevé avant de réparer : la réparation repart d'une page blanche.
+  const requests = ready.playSessionId ? lighterRequests(account, ready.playSessionId) : [];
+  const startKey = `${itemId}\n${ready.key}`;
+  const joined = await joinStart(account, startKey, async () => {
+    const res = await startPlayback(req, session, { ...body, prewarm: true, lighter: true });
+    return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+  });
+  const { data } = joined;
+  if (joined.status !== 200) return NextResponse.json(data, { status: joined.status });
+  const { playSessionId, deviceId, mediaSourceId } = sessionOf(data);
+  // Un fichier que Jellyfin sert tel quel : rien à produire, l'adresse suffit.
+  if (data.isDirectPlay === true) return NextResponse.json({ ...data, prepared: { state: "ready", serverMs: 0 } });
+  if (startCancelled(account, startKey)) {
+    forgetStart(account, startKey);
+    await dropLighter(account, playSessionId, deviceId);
+    return NextResponse.json({ playSessionId, prepared: { state: "failed", serverMs: 0, cause: "abandonnée" } });
+  }
+  const prepared = await ensureLighter(
+    { account, itemId, playSessionId, mediaSourceId: mediaSourceId || itemId, deviceId, manifestUrl: String(data.manifestUrl ?? "") },
+    ready.seconds,
+    { reloaded: ready.reloaded, limitMs: ready.waitMs }
+  );
+  if (prepared.state === "failed") {
+    // Une préparation perdue se refait entière : la prochaine demande renégocie au lieu de rejoindre un échec.
+    forgetStart(account, startKey);
+    await dropLighter(account, playSessionId);
+  } else if (ready.reloaded && session.jti) {
+    // C'est désormais la lecture de cet appareil pour ce titre : celle d'avant s'arrête, une réparation n'en empile pas.
+    const replaced = replaceServerTranscode(account, session.jti, itemId, { deviceId, playSessionId });
+    if (replaced) await dropLighter(account, replaced.playSessionId, replaced.deviceId);
+  }
+  return NextResponse.json({
+    ...(playSessionId && playSessionId === ready.playSessionId ? {} : data),
+    playSessionId,
+    prepared,
+    ...(requests.length ? { requests } : {}),
+  });
+}
+
+async function startPlayback(req: NextRequest, session: SessionPayload, body: Record<string, any> | null): Promise<NextResponse> {
+  if (!session.jfId || !session.jfToken) return reauthRequired();
   const itemId = body?.itemId as string | undefined;
   const maxBitrate = Number(body?.maxBitrate) || 8_000_000;
   const audioStreamIndex = body?.audioStreamIndex as number | undefined;

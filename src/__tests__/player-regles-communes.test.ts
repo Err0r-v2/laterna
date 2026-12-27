@@ -241,15 +241,47 @@ describe("StallSignals (§115, saccades — §78)", () => {
     expect(onSwitch).not.toHaveBeenCalled();
   });
 
-  it("le 2e blocage de plus d'une seconde préchauffe, le 3e bascule ; le réseau seulement", () => {
+  it("compté dès sa première seconde, une seule fois ; annulé avant, jamais", () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const { onSwitch, onPrewarm, stalls } = setup();
+    stalls.started(() => true);
+    vi.advanceTimersByTime(900);
+    stalls.cancel();
+    vi.advanceTimersByTime(10_000);
+    expect(onPrewarm).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) {
+      stalls.started(() => true);
+      vi.advanceTimersByTime(1000);
+      expect(onPrewarm).toHaveBeenCalledTimes(1);
+      expect(onSwitch).toHaveBeenCalledTimes(i === 2 ? 1 : 0);
+      vi.advanceTimersByTime(1000);
+      stalls.ended(Date.now(), wait(2000));
+      expect(onSwitch).toHaveBeenCalledTimes(i === 2 ? 1 : 0);
+    }
+  });
+
+  it("un lien à la peine : la bascule au 2e blocage", () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const onSwitch = vi.fn();
+    const stutter = new StutterWatch();
+    const stalls = new StallSignals(() => stutter, { onSwitch, onPrewarm: vi.fn() }, () => true);
+    stalls.ended(Date.now(), wait(2000));
+    expect(onSwitch).not.toHaveBeenCalled();
+    stalls.started(() => true);
+    vi.advanceTimersByTime(1000);
+    expect(onSwitch).toHaveBeenCalledWith("repeated");
+  });
+
+  it("le 1er blocage de plus d'une seconde préchauffe, le 3e bascule ; le réseau seulement", () => {
     vi.useFakeTimers({ now: 1_000_000 });
     const { onSwitch, onPrewarm, stalls } = setup();
     stalls.ended(Date.now(), wait(2000, false));
     stalls.ended(Date.now(), wait(500));
-    stalls.ended(Date.now(), wait(2000));
     expect(onPrewarm).not.toHaveBeenCalled();
-    stalls.ended(Date.now() + 1000, wait(2000));
+    stalls.ended(Date.now(), wait(2000));
     expect(onPrewarm).toHaveBeenCalledTimes(1);
+    stalls.ended(Date.now() + 1000, wait(2000));
+    expect(onSwitch).not.toHaveBeenCalled();
     stalls.ended(Date.now() + 2000, wait(2000));
     expect(onSwitch).toHaveBeenCalledWith("repeated");
   });

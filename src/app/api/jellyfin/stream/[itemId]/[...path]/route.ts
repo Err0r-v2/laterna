@@ -37,6 +37,7 @@ import { errorBody } from "@/lib/apiErrorCodes";
 import { lengthHeader, upstreamLengthHeader } from "@/lib/responseFraming";
 import { labRunOf, noteLabRequest } from "@/lib/switchLab/relay";
 import { withStartTag } from "@/lib/switchLab/startTag";
+import { lighterStartFor, noteLighterStream } from "@/lib/lighterReadiness";
 
 // Root cause found live via temporary request logging: right after a fresh remux job starts
 // (e.g. on an audio-track switch, which always requests a brand new PlaySessionId/ffmpeg job),
@@ -268,6 +269,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       playSessionId,
     };
     if (!admitTranscode(account, job)) {
+      if (req.cookies.get(SESSION_COOKIE)) noteLighterStream(account, playSessionId, shape.kind, path[path.length - 1])?.end(429, 0, false);
       if (shouldLogRefusal(account)) logError("stream.transcode-limit", "Transcodages simultanés refusés pour ce compte", { account, itemId });
       return NextResponse.json(errorBody("Trop de lectures transcodées en même temps sur ce compte", "transcode-limit"), { status: 429 });
     }
@@ -276,6 +278,12 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
   // Un essai du labo de bascule (administrateur, DECISIONS.md §207) ; `null` pour toute lecture ordinaire.
   const lab = transcode ? labRunOf(query.params.get("playsessionid"), itemId) : null;
   const labAnswered = lab ? noteLabRequest(lab, shape, path) : null;
+  /**
+   * Une bascule vers la version allégée (DECISIONS.md §209) : la page seulement, reconnue à son cookie. Un téléviseur
+   * reçoit la même adresse signée ; la balise de départ l'y ferait commencer à la position de la bascule.
+   */
+  const lighterId = transcode && req.cookies.get(SESSION_COOKIE) ? query.params.get("playsessionid") : null;
+  const lighterSeen = lighterId ? noteLighterStream(account, lighterId, shape.kind, path[path.length - 1]) : null;
 
   try {
     // Root cause found live: Safari issues a speculative byte-Range request for the manifest
@@ -315,6 +323,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     }
     labAnswered?.(res.status);
     if (!res.ok || !res.body) {
+      lighterSeen?.end(res.status, 0, false);
       // The one log kept from the debugging era: an upstream failure that survived the retry
       // budget is a genuine ops signal (Jellyfin down, dead session), and it's low-volume.
       console.warn("[stream proxy] upstream failed after retries", restPath, res.status);
@@ -387,7 +396,9 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       const withPass = castPass
         ? withCastPass(castMasterPlaylist(rewritten), itemId, req.nextUrl.searchParams.get(CAST_TOKEN_PARAM) ?? "")
         : rewritten;
-      const listed = lab && shape.kind === "master" ? withStartTag(withPass, lab.startAt) : withPass;
+      const startAt = shape.kind !== "master" ? null : lab ? lab.startAt : lighterStartFor(account, lighterId);
+      const listed = withStartTag(withPass, startAt);
+      lighterSeen?.end(res.status, text.length, true);
       const buf = Buffer.from(withoutAdminKey(listed), "utf-8");
 
       // Playlists are ALWAYS served whole, with Range requests deliberately ignored (a plain 200
@@ -474,11 +485,12 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     // (chasse aux bugs du 11/10/2026).
     // Ni un essai du labo : il ne doit laisser aucune position chez Jellyfin.
     if (pass && !lab && !req.cookies.get(SESSION_COOKIE)) castProgressRelay().noteCastSegment({ jfId: pass.jfId, user: pass.user, itemId, restPath, search: req.nextUrl.searchParams });
-    return new NextResponse(res.body, {
+    return new NextResponse(lighterSeen ? lighterSeen.watch(res.body, res.status) : res.body, {
       headers: { "Content-Type": contentType, "Cache-Control": "private, max-age=21600, immutable" },
     });
   } catch {
     labAnswered?.(0);
+    lighterSeen?.end(0, 0, false);
     return new NextResponse(null, { status: 502 });
   }
 }

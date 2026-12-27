@@ -4296,7 +4296,7 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
 - *Saut* — un saut fait en lecture et resté 10 s sans image suit les règles de l'ouverture, mesurées depuis
   le saut ; un saut fait en pause, jamais. Suivi seulement tant qu'un saut attend (armé sur `seeking`,
   arrêté à l'image ou sur `seeked` en pause) : aucun minuteur permanent.
-- *En lecture* (`StutterWatch`) — un blocage visible de plus de 5 s, ou le 3e de plus d'1 s en 3 min (la
+- *En lecture* (`StutterWatch` ; compte et préparation avancés le 27/12/2026, voir §209) — un blocage visible de plus de 5 s, ou le 3e de plus d'1 s en 3 min (la
   fenêtre du budget de reconstructions), classés *réseau* (`playbackDiagnosis` ; serveur : tampon vide au
   début de l'attente) sous un débit mesuré inférieur au besoin. Jamais calcul/décodeur, jamais une attente
   de saut. Préchauffage à la position courante, bascule dès qu'il est prêt, à la position d'alors (la même
@@ -11807,7 +11807,7 @@ simulations du lab dans WebKit.
 ## 207. Le labo de bascule : partir au bon endroit, et ne pas attendre (27/12/2026)
 
 **Règle.** Deux idées pour raccourcir le passage en version allégée sur iPhone (§78) ne se jugent que dans le labo
-(`/labo-bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. La production ne change pas.
+(`/labo-bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
 - **A** : `EXT-X-START:TIME-OFFSET=…,PRECISE=YES` dans la liste maître (`withStartTag`) au lieu de `#t=`. Le saut exact au
   `loadeddata` **reste** : une reprise atterrit à la seconde.
 - **B** : pas d'attente de 3 s dans la page rechargée. Cette attente a été écrite pour une page qui quittait un **HLS
@@ -11872,7 +11872,54 @@ et DVB ne sont pas lus.
 `ImageSubtitleLayer.test.tsx`, et « §208 » dans `ExperimentalPlayerHost`, `PlayerHost-connexion-lente`, `castSubtitle`,
 `player-account-panel`.
 
-## 209. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
+## 209. La bascule allégée sur WebKit : le serveur prépare, vérifie et répare (27/12/2026)
+
+**Règle.** Pour une bascule qui recharge la page (HLS natif, §78), une seule question, posée au serveur : « la version allégée
+existe-t-elle autour de cette position ? » (`ensureLighter`, `lighterReadiness.ts`). Elle sert trois fois : préparer pendant que
+l'original joue, vérifier dans la page rechargée **avant** de donner l'adresse à Safari, réparer après une erreur. Elle est
+rejouable : une clé choisie par la page (`lighterReady.ts`, elle passe le rechargement) rejoint la même négociation
+(`lighterStarts.ts`) et la même production — jamais deux ffmpeg pour une bascule.
+
+- **Tant que ce n'est pas prêt, l'original continue.** Deux échecs : une minute de repos (`SlowLinkRunner.watchRaw`). La bascule
+  sans préparation n'a lieu que si l'image est figée depuis 10 s. Jamais de rechargement hors ligne.
+- **La préparation de l'ouverture survit à la première image** (`openingPicture`), une minute ; et une demande restée sans aucune
+  réponse sous un film figé recharge au bout de 10 s : le lien est mort, recharger le libère (essai 4G du 27/12/2026).
+- **Le segment d'abord, l'en-tête ensuite.** L'en-tête demandé avant tout segment lance ffmpeg au début du film.
+- **Huit segments avant la position** : un vrai saut de Safari redemande 5 à 6 segments avant sa cible (7 sur 7), et un segment
+  d'avant le départ relance ffmpeg. Jamais plus de 24 s : au-delà, Jellyfin relance aussi.
+- **Le départ est dans la liste** (`EXT-X-START`, `lighterStartFor`), plus dans l'adresse : posé 20 s, pour une requête à cookie
+  seulement — un téléviseur reçoit la même adresse et partirait à la position de la bascule.
+- **Les 3 s d'attente au montage** ne valent que si la page quittée a ouvert un HLS natif (`nativeHlsOpened.ts`, `direct.clean`).
+- **Le saut exact** reste, sauf si l'horloge est déjà à moins de 0,25 s.
+- **Une erreur se classe, puis se répare** (`lighterRepair.ts`, `useLighterRepair.ts`), d'après ce que le relais a servi
+  (`noteLighterStream`). Trois réparations, 45 s ; le compteur ne repart qu'après 30 s de film. L'échelle du son n'est pas
+  appelée pour ces séances : elle renégociait, revenait à `#t=`, et retenait un codec innocent.
+
+- **Un déclenchement plus tôt, à seuils égaux** (27/12/2026, sur 97 bascules et 2 541 ouvertures du journal) :
+  - l'ouverture se surveille jusqu'à l'image *qui bouge* (`moved`), plus jusqu'au lecteur construit : 14 s sans aucune règle sur un
+    essai réel, jusqu'à 33 au journal. Construit et en pause (rouvert en pause, geste refusé), rien n'est attendu ;
+  - un blocage compte à sa première seconde (`StallSignals`), et le **1er** prépare (`STALLS_TO_PREWARM`) ;
+  - sous 60 % du besoin (`playbackLinkStarved`), le **2e** bascule : 30 séances sur 33 y venaient de toute façon ;
+  - « figé depuis dix secondes » se compte depuis le début du blocage (`stalledSince`) ;
+  - film rétabli (8 s d'avance), la bascule attend qu'elle retombe sous 4 s, une minute au plus (`holdWhileComfortable`).
+  Écartés : relever les parts de 25 et 50 % (le débit d'ouverture vaut la moitié de celui d'après, médiane de 30 séances).
+
+**Pourquoi.** La préparation par le téléphone passait deux listes et un segment d'un mégaoctet sur le lien que le film occupait
+déjà : prête en 13 à 52 s, première image en 8 à 19 s sur 28 bascules réelles, deux sans image (25/12/2026, dont une à
+l'aveugle après un échec). Labo sur iPhone, 29 essais : l'ancienne méthode 5 sur 7 (7 à 15 s), A et B ensemble 10 sur 10 (1 à
+1,5 s, une fois 4 s). Les trois échecs passaient tous par le segment 0.
+
+**Mesuré contre Jellyfin 12.4.** En-tête et segment ensemble : ffmpeg au début du film 17 fois sur 40. Segment d'abord : 0 sur 57.
+Sans demande pendant 60 s, la séance est tuée et ses fichiers effacés : d'où l'entretien, et l'arrêt par nous après
+`ABANDON_MS`. Un remux de 74 Go met 5,6 s à s'ouvrir (analyse de ffmpeg, réglage global de Jellyfin) : incompressible d'ici.
+
+**Voulu.** Même route que la lecture : une route de plus serait refusée aux comptes ordinaires et aux liens de partage.
+hls.js, le changement de piste et l'ouverture directe au lecteur serveur gardent leur chemin.
+
+**Tests.** `lighterReadiness`, `lighterRepair`, « §209 » dans `rechargement-direct-webkit`, `slowLinkRunner`,
+`jellyfin-stream-proxy-route`, `jellyfin-playback-start-route`.
+
+## 210. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 
 **Règle.** `/tv.html` demande le fichier d'origine : HEVC 10 bits copié, 4K et HDR compris, dès que le moteur de la TV
 dit le décoder (`isTypeSupported`, jamais le modèle). La première version plafonnait au H.264 1080p par prudence ;
@@ -11898,7 +11945,7 @@ page n'est pas compilée et vise Chromium 63. `watchLink`, `prepare`, `descend`,
   s'arrête avant le premier segment : aucun film Dolby Vision ne se serait lancé.
 - *Lecture directe* (MP4) : la balise vidéo cache ses requêtes, le débit se déduit de la croissance du tampon.
 
-## 210. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
+## 211. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
 
 **L'app** (`tizen/`, un `.wgt` à charger soi-même) ne contient que l'écran d'adresse. L'interface reste servie par le serveur
 (`/tv.html?app`) : même origine que les API, donc le cookie de session et les refus d'écriture d'un autre site ne changent

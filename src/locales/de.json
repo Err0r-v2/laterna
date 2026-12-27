@@ -2160,6 +2160,7 @@
     "reconnecting": "Verbindung wird wiederhergestellt…",
     "loadingTooLong": "Das dauert zu lange. Bitte erneut versuchen.",
     "slowLink": {
+      "preparing": "Leichtere Version wird vorbereitet…",
       "hint": "Langsame Verbindung…",
       "failed": "Wiedergabe nicht möglich: Die Verbindung ist zu langsam.",
       "unstable": "Verbindung verloren oder instabil…",
@@ -4707,6 +4708,25 @@
       "torrents": "{n} Torrent|{n} Torrents",
       "requestedBy": "angefragt von {who}"
     }
+  },
+  "mseLab": {
+    "title": "Labor: Qualität wechseln ohne Neuladen",
+    "intro": "Der Film wechselt zu einem leichteren Video, dann zu einem noch leichteren und zurück zum Original, ohne dass die Seite neu lädt. Drei Arten werden nacheinander ausprobiert. In Ihrem Konto wird nichts vermerkt.",
+    "how": "Unter 3 Minuten, mit Ton. Lassen Sie den Bildschirm an und die Seite im Vordergrund; die Messwerte werden automatisch gespeichert.",
+    "run": "Test starten",
+    "opening": "Normale Wiedergabe vor dem Wechsel…",
+    "m_fresh": "1 · Kurze Unterbrechung",
+    "m_picture": "2 · Ohne Unterbrechung, nur das Bild wechselt",
+    "m_sound": "3 · Ohne Unterbrechung, Bild und Ton wechseln",
+    "to_high": "Zum leichteren Video",
+    "to_low": "Zum leichtesten",
+    "to_original": "Zurück zum Original",
+    "cut": ": {n} s ohne neues Bild",
+    "skipped": "Nicht getestet: Die vorgesehene Zeit war abgelaufen.",
+    "e_timeout": "kein Bild in der vorgesehenen Zeit",
+    "e_direct": "dieser Film braucht keine leichtere Version",
+    "e_hidden": "die Seite blieb nicht im Vordergrund",
+    "e_stop": "angehalten"
   },
   "switchLab": {
     "open": "Wechsel-Labor",

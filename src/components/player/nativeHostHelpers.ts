@@ -171,7 +171,7 @@ export function syncFacts(
  * better failure than one that opens on a track chosen by a rule that did not hold.
  */
 export function jellyfinAudioIndex(
-  fileTracks: PlayerTrack[],
+  fileTracks: Pick<PlayerTrack, "number">[],
   jellyfinTracks: DirectPlayInfo["audio"] | undefined,
   trackNumber: number
 ): number | undefined {

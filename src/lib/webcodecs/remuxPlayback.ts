@@ -127,6 +127,8 @@ export type PathProbe = {
   path: "remux";
   start: (video: HTMLVideoElement) => Promise<RemuxPlayback>;
   chosen: ChosenPath;
+  /** La piste son retenue pour cette ouverture (numéro du conteneur) ; `null` sans son. */
+  audioTrackNumber: number | null;
   discard: () => void;
   /*
    * Il y avait aussi un chemin « direct » : un MP4 remis tel quel à `<video>`. Retiré le
@@ -364,6 +366,7 @@ async function probeOpened(source: ByteSource, options: RemuxPlaybackOptions, li
   return {
     path: "remux",
     chosen,
+    audioTrackNumber: audioTrack?.number ?? null,
     start: (video) => RemuxPlayback.start(video, source, file, videoTrack, audioTrack, chosen, options),
     // For a caller that asked and then changed its mind: the remuxer holds the software decoder
     // and the encoder, and the source holds the connection.

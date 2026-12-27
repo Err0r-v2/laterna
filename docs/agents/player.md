@@ -259,3 +259,7 @@ segment** alone makes Jellyfin start ffmpeg at the beginning of the film; any se
   each track in its best form (default), or `perTrack: false` for per-file unification — an
   option passed to `Remuxer.open` (`RemuxOptions`, with the HDR light cap), never a module
   setting, so two live pipelines cannot read each other's. See DOC-TECH "Audio delivery".
+
+- **The lighter switch on WebKit goes through the server** (DECISIONS §209): prepare, verify after the reload, repair, all by
+  `ensureLighter`. Never request the init segment before a media segment (it starts ffmpeg at zero), never fall back to `#t=` or
+  to the audio ladder for such a session, and never hand Safari the address before the server has answered.

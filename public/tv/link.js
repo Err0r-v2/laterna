@@ -99,17 +99,21 @@
   const proven = (measure, need) => need > 0 && measure.receivingMs >= 10000 && measure.bytes >= PROOF && rate(measure) < need / 2;
   const slow = (measure, need) => need > 0 && measure.receivingMs >= 2000 && measure.bytes >= PROOF && rate(measure) < need;
 
-  // Trois blocages de plus d'une seconde en trois minutes. Au deuxième, on prépare sans basculer.
+  // Nettement sous le besoin : 60 %, avec les mêmes preuves.
+  const starved = (measure, need) => slow(measure, need * 0.6);
+
+  // Trois blocages de plus d'une seconde en trois minutes, ou deux si le lien est à la peine (`weak`). Dès le premier,
+  // on prépare sans basculer.
   function stutter() {
     let waits = [];
     return {
       reset() { waits = []; },
-      ended(now, ms) {
+      ended(now, ms, weak) {
         if (!(ms > 1000)) return "none";
         waits = waits.filter(at => now - at < 180000);
         waits.push(now);
-        if (waits.length === 2) return "prewarm";
-        if (waits.length < 3) return "none";
+        if (waits.length === 1) return "prewarm";
+        if (waits.length < (weak ? 2 : 3)) return "none";
         waits = [];
         return "switch";
       }
@@ -203,5 +207,5 @@
     return bytes * 8000 / Math.max(1, Date.now() - started);
   }
 
-  root.LaternaLink = { meter, rate, next, opening, proven, slow, stutter, recovery, segmentAt, tidy, warm };
+  root.LaternaLink = { meter, rate, next, opening, proven, slow, starved, stutter, recovery, segmentAt, tidy, warm };
 })(typeof window === "undefined" ? globalThis : window);

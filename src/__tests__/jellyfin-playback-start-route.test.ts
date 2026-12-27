@@ -818,3 +818,29 @@ describe("POST /api/jellyfin/playback/start — jeton de Jellyfin", () => {
     expect(body.castUrl).toMatch(/\/master\.m3u8\?DeviceId=x&PlaySessionId=play-1&/);
   });
 });
+
+// La bascule vers la version allégée (DECISIONS.md §209) : la même route, rejouable, qui répond une fois produit.
+describe("démarrer quand c'est prêt", () => {
+  it("la même clé : une seule négociation ; la page qui tient déjà la séance ne reçoit que son état", async () => {
+    mockVerifySessionFull.mockResolvedValue({ u: "victor", jfId: "jf-9", jfToken: "tok", jti: "jeton" });
+    mockJellyfin.getPlaybackInfo.mockResolvedValue({
+      PlaySessionId: "bascule9",
+      MediaSources: [{ Id: "src-1", TranscodingUrl: `/videos/${validId}/master.m3u8?DeviceId=x&MediaSourceId=src-1&PlaySessionId=bascule9`, MediaStreams: [] }],
+    });
+    vi.stubGlobal("fetch", vi.fn(async (u: string) =>
+      new Response(String(u).includes("master") ? "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8\n" : String(u).includes("main.m3u8") ? "#EXTM3U\n" + "#EXTINF:3,\nhls1/main/0.mp4\n".repeat(200) : "xx")));
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    const ask = async (ready: Record<string, unknown>) => (await POST(fakeReq({ itemId: validId, maxBitrate: 1_500_000, ready: { key: "cle-de-test", seconds: 90, ...ready } }))).json();
+    const [first, twin] = await Promise.all([ask({}), ask({})]);
+    expect(first).toMatchObject({ playSessionId: "bascule9", prepared: { state: "ready", segment: 30 } });
+    expect(first.manifestUrl).toContain("PlaySessionId=bascule9");
+    expect(twin.playSessionId).toBe("bascule9");
+    const again = await ask({ reloaded: true, playSessionId: "bascule9" });
+    expect(again).toMatchObject({ playSessionId: "bascule9", prepared: { state: "ready" } });
+    expect(again.manifestUrl).toBeUndefined();
+    expect(mockJellyfin.getPlaybackInfo).toHaveBeenCalledTimes(1);
+    // Une préparation n'est pas une lecture : rien d'annoncé à Jellyfin.
+    expect(mockJellyfin.reportPlaybackStart).not.toHaveBeenCalled();
+    (await import("@/lib/lighterReadiness")).resetLighterReadiness();
+  });
+});

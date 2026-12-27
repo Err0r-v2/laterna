@@ -97,9 +97,9 @@ describe("une seule façon de lire le catalogue dans le cache", () => {
       const p = join(dir, f);
       return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : [];
     });
-  // Les deux écrans qui *tiennent* le catalogue à jour — ils le demandent au montage, c'est leur rôle. Et le labo de
-  // bascule (DECISIONS §207) : une page à part, où aucun des deux n'est monté pour l'avoir demandé.
-  const OWNERS = ["CinemaClient.tsx", "CinemaMobileClient.tsx", "switchLab/SwitchLab.tsx"];
+  // Les deux écrans qui *tiennent* le catalogue à jour — ils le demandent au montage, c'est leur rôle. Et les labos de
+  // bascule (DECISIONS §207, `/labo-mse`) : des pages à part, où aucun des deux n'est monté pour l'avoir demandé.
+  const OWNERS = ["CinemaClient.tsx", "CinemaMobileClient.tsx", "switchLab/SwitchLab.tsx", "mseLab/MseLab.tsx"];
 
   it("tout autre lecteur passe `cacheOnlyOptions`, et personne ne les recopie", () => {
     const offenders: string[] = [];

@@ -1954,6 +1954,45 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.75.0",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur iPhone, iPad et Safari, le passage en version allégée sur une connexion trop lente est plus rapide, et le film continue tant que cette version n'est pas prête.",
+        en: "On iPhone, iPad and Safari, switching to the lighter version on a slow connection is faster, and the film keeps playing until that version is ready.",
+        es: "En iPhone, iPad y Safari, el paso a la versión ligera con una conexión lenta es más rápido, y la película sigue hasta que esa versión está lista.",
+        de: "Auf iPhone, iPad und in Safari geht der Wechsel zur leichteren Version bei langsamer Verbindung schneller, und der Film läuft weiter, bis diese Version bereit ist.",
+      },
+    ],
+  },
+  {
+    page: "10.73",
+    version: "10.75.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur iPhone, iPad et Safari, une connexion très faible dès l'ouverture d'un film passe plus vite à la version allégée.",
+        en: "On iPhone, iPad and Safari, a very weak connection at the start of a film switches to the lighter version sooner.",
+        es: "En iPhone, iPad y Safari, una conexión muy débil al abrir una película pasa antes a la versión ligera.",
+        de: "Auf iPhone, iPad und in Safari wechselt eine sehr schwache Verbindung beim Start eines Films schneller zur leichteren Version.",
+      },
+    ],
+  },
+  {
+    page: "10.73",
+    version: "10.76.0",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur une connexion trop lente, la version allégée se prépare dès le premier arrêt de l'image et arrive plus tôt. Si le film reprend de l'avance, il reste en qualité d'origine.",
+        en: "On a connection that is too slow, the lighter version is prepared from the first time the picture stops and arrives sooner. If the film catches up, it stays in original quality.",
+        es: "Con una conexión demasiado lenta, la versión ligera se prepara desde la primera parada de la imagen y llega antes. Si la película recupera ventaja, sigue en calidad original.",
+        de: "Bei zu langsamer Verbindung wird die leichtere Version schon beim ersten Stocken des Bildes vorbereitet und kommt früher. Holt der Film wieder auf, bleibt er in Originalqualität.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

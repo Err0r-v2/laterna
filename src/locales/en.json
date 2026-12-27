@@ -2160,6 +2160,7 @@
     "reconnecting": "Reconnecting…",
     "loadingTooLong": "This is taking too long. Try again.",
     "slowLink": {
+      "preparing": "Preparing the lighter version…",
       "hint": "Slow connection…",
       "failed": "Can't play: the connection is too slow.",
       "unstable": "Connection lost or unstable…",
@@ -4707,6 +4708,25 @@
       "torrents": "{n} torrent|{n} torrents",
       "requestedBy": "requested by {who}"
     }
+  },
+  "mseLab": {
+    "title": "Lab: change quality without reloading",
+    "intro": "The film switches to a lighter video, then an even lighter one, then back to the original, without the page reloading. Three ways are tried in a row. Nothing is recorded on your account.",
+    "how": "Under 3 minutes, with sound. Keep the screen on and the page in front of you; the measurements save themselves.",
+    "run": "Start the test",
+    "opening": "Normal playback before the switch…",
+    "m_fresh": "1 · Short cut",
+    "m_picture": "2 · No cut, only the picture changes",
+    "m_sound": "3 · No cut, picture and sound change",
+    "to_high": "To the lighter video",
+    "to_low": "To the lightest",
+    "to_original": "Back to the original",
+    "cut": ": {n} s without a new picture",
+    "skipped": "Not tried: the planned time was up.",
+    "e_timeout": "no picture in time",
+    "e_direct": "this film does not need a lighter version",
+    "e_hidden": "the page did not stay on screen",
+    "e_stop": "stopped"
   },
   "switchLab": {
     "open": "Switch lab",
