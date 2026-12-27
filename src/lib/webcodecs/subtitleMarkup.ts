@@ -169,6 +169,9 @@ export const TEXT_SUBTITLE_CODECS = new Set(["S_TEXT/UTF8", "S_TEXT/ASCII", "S_T
 /** Une piste d'images (Blu-ray, DVD, télévision) : ce que Jellyfin ne tient pas pour du texte. */
 export const isImageSubtitleCodec = (codecId: string): boolean => /^S_(HDMV\/PGS|VOBSUB|DVBSUB|IMAGE\/)/.test(codecId);
 
+/** Celles que le lecteur sait dessiner, quand l'essai est allumé (DECISIONS.md §208) : le Blu-ray seulement. */
+export const isPgsCodec = (codecId: string): boolean => codecId === "S_HDMV/PGS";
+
 /**
  * Le texte affichable d'un bloc de sous-titre.
  *

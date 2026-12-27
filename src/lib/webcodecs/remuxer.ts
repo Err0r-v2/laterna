@@ -13,7 +13,7 @@
 import { aacPlan, parseAacConfig, type AacPlan } from "./aacConfig";
 import { effectivePceAnswer, notePceDecision, primePceProbe, resetPceCopyState } from "./aacPceProbe";
 import { deriveDurations, assignDecodeTimes } from "./decodeOrder";
-import { subtitleText, TEXT_SUBTITLE_CODECS, type SubtitleCue } from "./subtitleMarkup";
+import { isPgsCodec, subtitleText, TEXT_SUBTITLE_CODECS, type SubtitleCue } from "./subtitleMarkup";
 import { av1CodecString, joinBytes, strayUnits, avcCodecString, hevcCodecString, isRandomAccessPoint, isRaslPicture, nalLengthSize, dolbyVisionCodecString, withCappedLightLevels } from "./codecConfig";
 import type { MatroskaFile, MatroskaTrack, MediaSample, TrackColour } from "./matroska";
 import { clusterOffsetForTime, cueTimeAfter, cueTimeAtOrBefore } from "./matroska";
@@ -333,6 +333,8 @@ export interface RemuxOptions {
    * traitement des voix ait les échantillons entre les mains.
    */
   dialogue?: DialogueMode;
+  /** Reçoit au passage les blocs des sous-titres en images (DECISIONS.md §208) — absent : ils sont sautés, comme avant. */
+  imageBlocks?: (sample: MediaSample) => void;
 }
 
 /** Ce que les fonctions de plan lisent des options : la livraison, et le traitement des voix. */
@@ -815,6 +817,7 @@ export class Remuxer {
    */
   private audioEndUs: number | null = null;
   private subtitleNumbersCache: Map<number, MatroskaTrack> | null = null;
+  private imageNumbersCache: Set<number> | null = null;
   /** Where the segment being built actually starts, on the file's clock. */
   private segmentStartUs = 0;
   /** A seek the transcoder still owes, deferred until that start is known. */
@@ -880,7 +883,7 @@ export class Remuxer {
      */
     private readonly dolbyVisionCodec: string | null = null,
     /** Les options de son ouverture, à lui seul — voir `RemuxOptions`. */
-    private readonly settings: { perTrack: boolean; lightCapNits: number | null; dialogue: DialogueMode } = {
+    private readonly settings: { perTrack: boolean; lightCapNits: number | null; dialogue: DialogueMode; imageBlocks?: RemuxOptions["imageBlocks"] } = {
       perTrack: DEFAULT_PER_TRACK,
       lightCapNits: null,
       dialogue: "off",
@@ -934,7 +937,7 @@ export class Remuxer {
     startSeconds = 0,
     options: RemuxOptions = {}
   ): Promise<Remuxer> {
-    const settings = { perTrack: perTrackOf(options), lightCapNits: options.lightCapNits ?? null, dialogue: options.dialogue ?? ("off" as DialogueMode) };
+    const settings = { perTrack: perTrackOf(options), lightCapNits: options.lightCapNits ?? null, dialogue: options.dialogue ?? ("off" as DialogueMode), ...(options.imageBlocks ? { imageBlocks: options.imageBlocks } : {}) };
     if (!remuxableVideo(videoTrack)) throw new Error(`Vidéo non remultiplexable : ${videoTrack.codecId}`);
     if (audioTrack && !playableAudio(audioTrack)) throw new Error(`Audio non remultiplexable : ${audioTrack.codecId}`);
 
@@ -1129,6 +1132,11 @@ export class Remuxer {
     return this.file.tracks.filter(
       (t) => t.type === "subtitle" && t.isEnabled && TEXT_SUBTITLE_CODECS.has(t.codecId)
     );
+  }
+
+  /** Les pistes d'images que l'essai sait dessiner (DECISIONS.md §208). */
+  imageSubtitleTracks(): MatroskaTrack[] {
+    return this.file.tracks.filter((t) => t.type === "subtitle" && t.isEnabled && isPgsCodec(t.codecId));
   }
 
   audioTracks(): MatroskaTrack[] {
@@ -1419,6 +1427,8 @@ export class Remuxer {
         this.soundMissing = false;
       } else if (this.subtitleNumbers.has(sample.trackNumber)) {
         this.pendingSubtitles.push(sample);
+      } else if (this.settings.imageBlocks && this.imageNumbers.has(sample.trackNumber)) {
+        this.settings.imageBlocks(sample);
       }
     }
 
@@ -1456,6 +1466,10 @@ export class Remuxer {
       this.subtitleNumbersCache = new Map(this.subtitleTracks().map((t) => [t.number, t]));
     }
     return this.subtitleNumbersCache;
+  }
+
+  private get imageNumbers(): Set<number> {
+    return (this.imageNumbersCache ??= new Set(this.imageSubtitleTracks().map((t) => t.number)));
   }
 
   private buildSubtitles(): TrackedCue[] {
