@@ -771,6 +771,8 @@ function ActivePlayer({
   }, [session]);
   /** Une génération de sous-titres était en cours au passage en allégée : dit brièvement (§78). */
   const [subtitleGenNotice, setSubtitleGenNotice] = useState(() => takeoverFor(takeover, session)?.subtitleGenerating === true);
+  /** Un sous-titre en images était affiché : il ne suit pas ici (essai, §208). */
+  const [imageSubtitleNotice, setImageSubtitleNotice] = useState(() => takeoverFor(takeover, session)?.imageSubtitle === true);
   // True once loading/reconnecting has been ongoing for >3s — drives the "still loading, don't
   // close the player" reassurance line for heavy flows (a 4K track switch can legitimately take
   // 15-20s across the grace delay, codec ladder and reload escalation).
@@ -1935,6 +1937,11 @@ function ActivePlayer({
     return () => clearTimeout(id);
   }, [subtitleGenNotice]);
   useEffect(() => {
+    if (!imageSubtitleNotice) return;
+    const id = setTimeout(() => setImageSubtitleNotice(false), 6000);
+    return () => clearTimeout(id);
+  }, [imageSubtitleNotice]);
+  useEffect(() => {
     if (!switchNotice) return;
     const id = setTimeout(() => setSwitchNotice(false), 5000);
     return () => clearTimeout(id);
@@ -2774,8 +2781,8 @@ function ActivePlayer({
       {/* Jamais sur l'écran d'erreur ni sur celui de la reconnexion : une négociation allégée refusée
           laissait « Passage en vidéo allégée… » posé sur « Quitter · Réessayer », et « Touchez Lecture »
           y désignait un bouton que l'écran venait de cacher (chasse aux défauts du 13/10/2026). */}
-      {!isMini && !error && !needsReauth && (switchNotice || subtitleGenNotice || awaitingTap) && (
-        <LighterNotices awaitingTap={awaitingTap} switchNotice={switchNotice} subtitleGenNotice={subtitleGenNotice} chromeEdges={chromeEdges} />
+      {!isMini && !error && !needsReauth && (switchNotice || subtitleGenNotice || imageSubtitleNotice || awaitingTap) && (
+        <LighterNotices awaitingTap={awaitingTap} switchNotice={switchNotice} subtitleGenNotice={subtitleGenNotice} imageSubtitleNotice={imageSubtitleNotice} chromeEdges={chromeEdges} />
       )}
       {!isMini && (
         <PlayerControls
@@ -2798,7 +2805,7 @@ function ActivePlayer({
           hidden={!!error || needsReauth}
           loading={loading}
           openingQuiet={introCovering}
-          onChromeEdges={switchNotice || subtitleGenNotice || awaitingTap || dualSubtitles.active ? setChromeEdges : undefined}
+          onChromeEdges={switchNotice || subtitleGenNotice || imageSubtitleNotice || awaitingTap || dualSubtitles.active ? setChromeEdges : undefined}
           introSkip={introSkip}
           recapSkip={recapSkip}
           creditsStart={creditsStart}

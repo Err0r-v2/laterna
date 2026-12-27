@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRevealAfterFrame } from "@/lib/useRevealAfterFrame";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cueLookupTime, subSyncLogField } from "@/lib/subtitleSync";
@@ -132,6 +133,7 @@ import { useNativeBenchBridge } from "@/components/playerNative/useNativeBenchBr
 import { useNativeSessionRecord } from "@/components/playerNative/useNativeSessionRecord";
 import { useNativeSlowLink } from "@/components/playerNative/useNativeSlowLink";
 import { useNativeSubtitleLanes } from "@/components/playerNative/useNativeSubtitleLanes";
+import { useImageSubtitles } from "@/components/playerNative/useImageSubtitles";
 import { useNativeSubtitleGeneration } from "@/components/playerNative/useNativeSubtitleGeneration";
 import { isWebKitEngine } from "@/lib/webkitEngine";
 import { rebuildAfterReturn, useNativeRecovery } from "@/components/playerNative/useNativeRecovery";
@@ -176,6 +178,9 @@ const OPENING_SPINNER_GRACE_MS = 1200;
  */
 const WORD_AFTER_MS = 3000;
 const STILL_WORKING_AFTER_MS = 8000;
+
+/** Chargé quand une piste en images est choisie, jamais avant (essai, DECISIONS.md §208). */
+const ImageSubtitleLayer = dynamic(() => import("@/components/playerNative/ImageSubtitleLayer").then((m) => m.ImageSubtitleLayer), { ssr: false });
 
 /** And before a wait stops being slow and starts being a fault worth reporting. */
 const STUCK_AFTER_MS = 20000;
@@ -824,6 +829,9 @@ export function ExperimentalPlayerHost({
     readyRef,
   });
 
+  /** L'essai « sous-titres en images » (DECISIONS.md §208) : éteint, tout ici est vide et ne change jamais. */
+  const { feed: imageFeed, tracks: imageTracks, isImage: isImageSubtitle, opened: imageSubtitlesOpened } = useImageSubtitles(remuxRef);
+
   // Reset for every attempt, not fixed at the mount. A rebuild lowers `ready`, and measured from
   // the mount the wait was instantly minutes long — so a rebuild that takes half a second
   // announced itself as "still working", which is a spinner lying about what it knows.
@@ -1178,8 +1186,8 @@ export function ExperimentalPlayerHost({
   // Puis les générations en cours, en entrées temporaires (DECISIONS.md §70).
   const generationView = useMemo(() => generationMenu(generationState, externals, locale, t), [generationState, externals, locale, t]);
   const subtitleChoices = useMemo(
-    () => [...tracks.subtitles, ...externals.map(externalToPlayerTrack), ...generationView.entries.map((entry) => entry.track)],
-    [tracks.subtitles, externals, generationView]
+    () => [...tracks.subtitles, ...imageTracks, ...externals.map(externalToPlayerTrack), ...generationView.entries.map((entry) => entry.track)],
+    [tracks.subtitles, imageTracks, externals, generationView]
   );
   const subtitleOrigins = useMemo(() => {
     const origins = new Map<number, "generating" | "generated">();
@@ -1194,8 +1202,8 @@ export function ExperimentalPlayerHost({
     [subtitleChoices]
   );
   const subtitleDetails = useMemo(
-    () => new Map(generationView.entries.map((entry) => [entry.track.number, entry.detail])),
-    [generationView]
+    () => new Map([...imageTracks.map((track) => [track.number, t("player.trackLabel.images")] as const), ...generationView.entries.map((entry) => [entry.track.number, entry.detail] as const)]),
+    [imageTracks, generationView, t]
   );
 
   const { requestGeneration, requestSecondGeneration } = useNativeSubtitleGeneration({
@@ -1258,13 +1266,15 @@ export function ExperimentalPlayerHost({
   );
   /** Le sous-titre montré est-il une génération en cours ? Jellyfin ne la connaît pas encore. */
   const subtitleGenerating = isGeneratingTrack(currentSubtitle) || generationView.entries.some((e) => e.track.number === currentSubtitle);
+  /** Une piste en images ne suit ni au lecteur serveur ni sur une télévision : rien n'est demandé à sa place, et c'est dit (§208). */
+  const imageChosen = isImageSubtitle(currentSubtitle);
   /** Le relais vers le lecteur serveur : avec le sous-titre, comme la version allégée (24/12/2026). */
   const takeoverNow = useCallback(
     (): StableTakeover => {
       const index = subtitleGenerating ? null : jellyfinSubtitleIndex(currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals);
-      return { ...placeNow(), ...(index !== null ? { subtitleStreamIndex: index } : {}) };
+      return { ...placeNow(), ...(index !== null ? { subtitleStreamIndex: index } : {}), ...(imageChosen ? { subtitleStreamIndex: null, imageSubtitle: true } : {}) };
     },
-    [placeNow, subtitleGenerating, currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals]
+    [placeNow, imageChosen, subtitleGenerating, currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals]
   );
   /**
    * Le relais d'une diffusion, le même pour AirPlay et le Chromecast : le sous-titre montré ici part dans
@@ -1273,8 +1283,8 @@ export function ExperimentalPlayerHost({
    */
   const castTakeover = useCallback((): StableTakeover => {
     const castSubtitle = castSubtitleOf(currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals, subtitleGenerating);
-    return { ...placeNow(), cast: true, ...(castSubtitle ? { castSubtitle } : {}) };
-  }, [placeNow, subtitleGenerating, currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals]);
+    return { ...placeNow(), cast: true, ...(castSubtitle ? { castSubtitle } : {}), ...(imageChosen ? { imageSubtitle: true } : {}) };
+  }, [placeNow, imageChosen, subtitleGenerating, currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals]);
   useEffect(() => {
     takeoverNowRef.current = takeoverNow;
   }, [takeoverNow]);
@@ -1377,13 +1387,13 @@ export function ExperimentalPlayerHost({
     if (path !== "remux") return null;
     const audio = tracks.audio.find((track) => track.number === currentAudio) ?? null;
     return pickReplaySubtitle({
-      tracks: subtitleChoices.filter((track) => !isGeneratingTrack(track.number)).map((track) => ({ ...track, id: track.number, text: true })),
+      tracks: subtitleChoices.filter((track) => !isGeneratingTrack(track.number)).map((track) => ({ ...track, id: track.number, text: !isImageSubtitle(track.number) })),
       current: currentSubtitle,
       second: secondSubtitle,
       audioLanguage: audio ? trackLanguage(audio) : null,
       accountLanguages: [playbackState?.preferences?.subtitleLanguage, locale],
     });
-  }, [path, tracks.audio, currentAudio, subtitleChoices, currentSubtitle, secondSubtitle, playbackState, locale]);
+  }, [path, tracks.audio, currentAudio, subtitleChoices, isImageSubtitle, currentSubtitle, secondSubtitle, playbackState, locale]);
   const replaySubtitle = useMemo(
     () => ({ track: () => replayTrack, show: (id: number | null) => showReplay(id, externalsRef.current) }),
     [replayTrack, showReplay]
@@ -2115,6 +2125,7 @@ export function ExperimentalPlayerHost({
       setPath("remux");
       announceStart("remux", "remultiplexage → lecteur natif");
       setTracks({ audio: playback.audioTracks, subtitles: playback.subtitleTracks });
+      imageSubtitlesOpened(playback);
       // Une question annexe, posée sur le chemin du démarrage : elle ne doit jamais en devenir la
       // panne (CLAUDE.md). Sans réponse, le menu ne dit simplement rien de la piste.
       try {
@@ -2505,6 +2516,7 @@ export function ExperimentalPlayerHost({
       audioTrackNumber: wantedAudioRef.current,
       // « Améliorer les dialogues », lu à cette ouverture — absent tant qu'il est désactivé.
       ...(openedDialogue !== "off" ? { dialogue: openedDialogue } : {}),
+      ...(imageFeed ? { imageBlocks: imageFeed.push } : {}),
       // Reconstruit pour un changement de piste pendant une pause : rien ne doit le relancer, ni
       // ce composant (voir startRemux) ni la garde de démarrage de la source.
       startPaused: lifecycle.keepPaused,
@@ -2708,9 +2720,10 @@ export function ExperimentalPlayerHost({
   // fixés pour toute la vie de ce lecteur — sa clé est `itemId:openId` (voir PlayerHost). Même
   // chose pour `watched`, créé une fois au montage (`useState`) et jamais remplacé (la réserve lit
   // le temps regardé, 28/09/2026). `stutter` et `runner` aussi (§78) : créés une fois au montage.
+  // `imageFeed` et `imageSubtitlesOpened` (§208) de même : l'essai est lu une fois au montage.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch]);
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened]);
 
   useNativeRecovery({
     path,
@@ -3073,6 +3086,18 @@ export function ExperimentalPlayerHost({
           chromeEdges={chromeEdges}
         />
       )}
+      {imageFeed && imageChosen && currentSubtitle !== null && !isMini && (
+        <ImageSubtitleLayer
+          feed={imageFeed}
+          track={currentSubtitle}
+          offset={subtitleOffset}
+          size={subtitleStyle.size}
+          hidden={subtitle !== null}
+          chromeEdges={chromeEdges}
+          videoRef={videoElRef}
+          remuxRef={remuxRef}
+        />
+      )}
 
       {/* A network cut is not a fault to report, it is a wait to sit through — so it gets its own
           screen rather than the error one. The film is not lost: the position, the language and
@@ -3260,13 +3285,19 @@ export function ExperimentalPlayerHost({
               // Comme la piste audio : à l'instant, pas au battement suivant.
               reportPositionNow();
               const wasDual = secondWantedRef.current !== null;
+              // Une image est seule à l'écran (§208) : le second s'éteint, sans rien retenir de ce choix.
+              if (isImageSubtitle(id)) {
+                if (wasDual) clearSecond();
+                chooseSubtitle(id, externals);
+                return;
+              }
               chooseSubtitle(id, externals);
               // En mode deux sous-titres, le principal fait partie du choix retenu (§87).
               if (wasDual) rememberDual(trackOfSubtitle(wantedSubtitleRef.current), trackOfSubtitle(secondWantedRef.current));
             }}
             replaySubtitle={replaySubtitle}
             secondSubtitle={
-              path === "remux"
+              path === "remux" && !imageChosen
                 ? ({
                     currentId: secondSubtitle,
                     onChange: (id) => {
@@ -3275,13 +3306,14 @@ export function ExperimentalPlayerHost({
                     },
                     // Une seule génération dessinée à la fois : le principal en affiche une, le second
                     // ne peut ni en prendre une autre, ni en lancer une.
-                    ...(isGeneratingTrack(currentSubtitle)
+                    ...(isGeneratingTrack(currentSubtitle) || imageTracks.length > 0
                       ? {
                           tracks: subtitleChoices
-                            .filter((track) => !isGeneratingTrack(track.number))
+                            .filter((track) => !(isGeneratingTrack(currentSubtitle) && isGeneratingTrack(track.number)) && !isImageSubtitle(track.number))
                             .map((track) => ({ id: track.number, label: subtitleLabels.get(track.number) ?? String(track.number) })),
                         }
-                      : session.bench || generationView.targets.length === 0
+                      : {}),
+                    ...(isGeneratingTrack(currentSubtitle) || session.bench || generationView.targets.length === 0
                         ? {}
                         : {
                             generation: {

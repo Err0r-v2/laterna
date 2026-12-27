@@ -2627,7 +2627,13 @@
       "sdh": "Hörgeschädigte",
       "external": "extern",
       "generated": "generiert",
-      "generating": "wird erstellt…"
+      "generating": "wird erstellt…",
+      "images": "Bilder"
+    },
+    "imageSubtitles": {
+      "turnOn": "Bild-Untertitel einschalten",
+      "turnOff": "Bild-Untertitel ausschalten",
+      "notHere": "Bild-Untertitel sind hier nicht verfügbar."
     },
     "onboarding": {
       "skip": "Überspringen",

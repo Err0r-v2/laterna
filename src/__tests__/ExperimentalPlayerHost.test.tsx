@@ -4220,3 +4220,120 @@ describe("chasse du 24/12/2026", () => {
     }
   });
 });
+
+// L'essai « sous-titres en images » (DECISIONS.md §208), vu de l'hôte.
+describe("les sous-titres en images", () => {
+  const IMAGE = { number: 9, codecId: "S_HDMV/PGS", language: "fre", name: null, isDefault: true, isForced: true };
+  const imageSubtitles = vi.fn(() => ({
+    tracks: [IMAGE],
+    file: { timestampScaleNs: 1_000_000, durationSeconds: 100, tracks: [], cues: [], segmentDataStart: 0, segmentEnd: 1, firstClusterOffset: 0 },
+    source: { size: 1, read: async () => new Uint8Array(0), close() {} },
+  }));
+  const controls = () => screen.getByTestId("controls").dataset;
+  const layer = () => document.querySelector("[data-image-subtitles]");
+  const imageRow = () => document.querySelector<HTMLButtonElement>("button[data-detail='images']");
+  const open = async (role: "admin" | "user" = "admin") => {
+    me = { data: { role }, error: undefined };
+    const view = mount();
+    await untilSettled(() => expect(controls().loading).toBe("false"));
+    return view;
+  };
+
+  beforeEach(() => {
+    imageSubtitles.mockClear();
+    window.localStorage.setItem("cine:image-subtitles", "1");
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    remux = fakeRemux({ imageSubtitles, presentationDelay: 0 });
+  });
+  afterEach(() => window.localStorage.removeItem("cine:image-subtitles"));
+
+  it("éteint : rien n'est demandé au pipeline, rien au menu", async () => {
+    window.localStorage.removeItem("cine:image-subtitles");
+    await open();
+    expect(probes[0]).not.toHaveProperty("imageBlocks");
+    expect(imageSubtitles).not.toHaveBeenCalled();
+    expect(imageRow()).toBeNull();
+  });
+
+  it("un compte ordinaire ne les voit pas, même sur un appareil où l'essai est allumé", async () => {
+    await open("user");
+    expect(imageRow()).toBeNull();
+  });
+
+  it("allumé : au menu, dites en images, jamais choisies d'office", async () => {
+    viewerState = { resumeSeconds: 0, preferences: { audioLanguage: null, subtitleLanguage: "fra", subtitleMode: "Always" } };
+    await open();
+    expect(probes[0]).toHaveProperty("imageBlocks");
+    expect(imageRow()).toBeTruthy();
+    expect(controls().currentSubtitle).not.toBe("9");
+    expect(layer()).toBeNull();
+  });
+
+  it("choisie : son calque s'affiche, le second sous-titre s'éteint, une piste de texte l'enlève", async () => {
+    await open();
+    await act(async () => void fireEvent.click(imageRow()!));
+    expect(controls().currentSubtitle).toBe("9");
+    await waitFor(() => expect(layer()).toBeTruthy());
+    expect(screen.queryByText("st2:aucun")).toBeNull();
+    await act(async () => void fireEvent.click(screen.getByText("st:aucun")));
+    expect(layer()).toBeNull();
+    await act(async () => void fireEvent.click(document.querySelector<HTMLButtonElement>("button[data-detail='images']")!));
+    await waitFor(() => expect(layer()).toBeTruthy());
+    const text = screen.getAllByText(/^st:Français/).find((row) => row.dataset.detail !== "images")!;
+    await act(async () => void fireEvent.click(text));
+    expect(layer()).toBeNull();
+  });
+
+  it("jamais proposée comme second sous-titre, et rien de retenu de ce choix", async () => {
+    window.localStorage.removeItem("cine:dual-subtitles");
+    remux = fakeRemux({
+      imageSubtitles,
+      presentationDelay: 0,
+      subtitleTracks: [
+        { number: 5, codecId: "S_TEXT/UTF8", language: "fre", name: null, isDefault: false, isForced: false },
+        { number: 6, codecId: "S_TEXT/UTF8", language: "eng", name: null, isDefault: false, isForced: false },
+      ],
+    });
+    await open();
+    const text = screen.getAllByText(/^st:Français/).find((row) => row.dataset.detail !== "images")!;
+    await act(async () => void fireEvent.click(text));
+    expect(screen.queryAllByText(/^st2:Français/)).toEqual([]);
+    await act(async () => void fireEvent.click(screen.getByText(/^st2:Anglais/)));
+    const kept = window.localStorage.getItem("cine:dual-subtitles");
+    await act(async () => void fireEvent.click(imageRow()!));
+    expect(controls().currentSecond).toBe("");
+    expect(window.localStorage.getItem("cine:dual-subtitles")).toBe(kept);
+    window.localStorage.removeItem("cine:dual-subtitles");
+  });
+
+  it("gardée après un changement de piste audio, qui reconstruit le lecteur", async () => {
+    await open();
+    await act(async () => void fireEvent.click(imageRow()!));
+    const rebuilt = rebuildOn(2);
+    Object.assign(rebuilt, { imageSubtitles, presentationDelay: 0 });
+    await act(async () => void fireEvent.click(screen.getByText(/^audio:Anglais/)));
+    await untilSettled(() => expect(probes).toHaveLength(2));
+    await untilSettled(() => expect(controls().loading).toBe("false"));
+    expect(controls().currentSubtitle).toBe("9");
+    expect(layer()).toBeTruthy();
+    expect(imageSubtitles.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("un pipeline qui ne sait pas répondre laisse jouer le film", async () => {
+    remux = fakeRemux({ imageSubtitles: () => { throw new Error("rien"); } });
+    await open();
+    expect(imageRow()).toBeNull();
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it("le lecteur serveur l'apprend, sans aucun numéro de piste", async () => {
+    remux = fakeRemux({ imageSubtitles, presentationDelay: 0, canCarryAudio: vi.fn((id: number) => id === 1) });
+    swr = { data: info({ embeddedSubtitleIndexes: [3] }), error: undefined };
+    serverFallback = true;
+    await open();
+    await act(async () => void fireEvent.click(imageRow()!));
+    await act(async () => void fireEvent.click(screen.getByText(/^audio:Anglais/)));
+    await untilSettled(() => expect(onFallback).toHaveBeenCalled());
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ subtitleStreamIndex: null, imageSubtitle: true });
+  });
+});

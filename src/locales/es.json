@@ -2627,7 +2627,13 @@
       "sdh": "Sordos",
       "external": "externo",
       "generated": "generado",
-      "generating": "generando…"
+      "generating": "generando…",
+      "images": "imágenes"
+    },
+    "imageSubtitles": {
+      "turnOn": "Activar los subtítulos en imágenes",
+      "turnOff": "Desactivar los subtítulos en imágenes",
+      "notHere": "Los subtítulos en imágenes no están disponibles aquí."
     },
     "onboarding": {
       "skip": "Omitir",

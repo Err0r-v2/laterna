@@ -160,6 +160,11 @@ describe("Remuxer track selection", () => {
     expect(numbers).not.toContain(PGS.number);
   });
 
+  it("lists image tracks apart, never among the text ones (§208)", async () => {
+    const remuxer = await open();
+    expect(remuxer.imageSubtitleTracks().map((t) => t.number)).toEqual([PGS.number]);
+  });
+
   it("offers the styled formats it can strip to text, alongside plain ones", async () => {
     const remuxer = await open();
     const numbers = remuxer.subtitleTracks().map((t) => t.number);

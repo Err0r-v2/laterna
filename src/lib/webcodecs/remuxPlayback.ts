@@ -13,7 +13,7 @@ import { NO_INDEX_REACH_SECONDS, reachable } from "./seekArrival";
 import { playerWarning, type PlayerWarning } from "./playerWarning";
 import { HttpByteSource, type ByteSource, type DiskChunks, type HeldBytes } from "./byteSource";
 import { fromMatroskaTrack, type PlayerTrack } from "./playerTrack";
-import { keptRangeAt, type MatroskaFile, type MatroskaTrack } from "./matroska";
+import { keptRangeAt, type MatroskaFile, type MatroskaTrack, type MediaSample } from "./matroska";
 import { forgetMediaHeader, mediaHeaderKey, openMediaFile } from "./mediaFile";
 import { MseSource, type RecoveryFacts, type UnreadableZoneEvent } from "./mseSource";
 import { choosePlaybackPath, NATIVE_PATH, type ChosenPath } from "./pathSelector";
@@ -111,6 +111,8 @@ export interface RemuxPlaybackOptions {
    * démarrage raté et le relançait d'elle-même — relevé sur iPhone le 21/09/2026.
    */
   startPaused?: boolean;
+  /** Voir `RemuxOptions.imageBlocks` — absent tant que l'essai des sous-titres en images est éteint. */
+  imageBlocks?: (sample: MediaSample) => void;
 }
 
 /**
@@ -353,6 +355,7 @@ async function probeOpened(source: ByteSource, options: RemuxPlaybackOptions, li
     remux: {
       lightCapNits: lightCap,
       ...(options.dialogue && options.dialogue !== "off" ? { dialogue: options.dialogue } : {}),
+      ...(options.imageBlocks ? { imageBlocks: options.imageBlocks } : {}),
     },
   });
 
@@ -519,6 +522,14 @@ export class RemuxPlayback {
     // choisi (`jellyfinSubtitleIndex`). Compter aussi les images le perdait dès que Jellyfin les taisait.
     const all = this.file.tracks.filter((t) => t.type === "subtitle" && !isImageSubtitleCodec(t.codecId));
     return this.remuxer.subtitleTracks().map((t) => ({ ...fromMatroskaTrack(t), containerRank: { rank: all.indexOf(t), of: all.length } }));
+  }
+
+  /**
+   * Les sous-titres en images de ce fichier, à part des autres (DECISIONS.md §208) : `subtitleTracks` sert le
+   * choix automatique, qui ne doit pas les voir. Et de quoi relire un de leurs blocs.
+   */
+  imageSubtitles(): { tracks: PlayerTrack[]; file: MatroskaFile; source: ByteSource } {
+    return { tracks: this.remuxer.imageSubtitleTracks().map(fromMatroskaTrack), file: this.file, source: this.source };
   }
 
   get currentAudioTrack(): number | null {
