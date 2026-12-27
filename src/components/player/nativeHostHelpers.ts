@@ -187,9 +187,10 @@ export function jellyfinAudioIndex(
  * celles que Jellyfin liste dans le même ordre (comme `jellyfinAudioIndex`). `null` : aucun sous-titre,
  * ou un qu'on ne sait pas nommer — mieux vaut pas de sous-titre qu'un sous-titre dans une autre langue.
  *
- * Le rang est celui du fichier entier (`PlayerTrack.containerRank`), pas celui du menu : le menu ne
- * montre que les pistes texte, Jellyfin les compte toutes. Avec un PGS à côté du SRT, les deux nombres
- * différaient toujours : recalage ignoré, sous-titre perdu en version allégée et en AirPlay (24/12/2026).
+ * Le rang est celui parmi les pistes de texte du fichier (`PlayerTrack.containerRank`), et la route ne donne
+ * que les index de texte. Compter les images d'un côté ou de l'autre a cassé deux fois : Jellyfin les liste
+ * ou les tait selon la bibliothèque (`AllowEmbeddedSubtitles`). Avec un PGS à côté du SRT, les deux nombres
+ * différaient alors : recalage ignoré, sous-titre perdu en version allégée et en AirPlay (24 et 27/12/2026).
  */
 export function jellyfinSubtitleIndex(
   current: number | null,

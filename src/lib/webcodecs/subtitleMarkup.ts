@@ -166,6 +166,9 @@ export interface SubtitleCue {
  */
 export const TEXT_SUBTITLE_CODECS = new Set(["S_TEXT/UTF8", "S_TEXT/ASCII", "S_TEXT/ASS", "S_TEXT/SSA"]);
 
+/** Une piste d'images (Blu-ray, DVD, télévision) : ce que Jellyfin ne tient pas pour du texte. */
+export const isImageSubtitleCodec = (codecId: string): boolean => /^S_(HDMV\/PGS|VOBSUB|DVBSUB|IMAGE\/)/.test(codecId);
+
 /**
  * Le texte affichable d'un bloc de sous-titre.
  *

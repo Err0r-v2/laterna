@@ -99,7 +99,7 @@ export interface DirectPlayInfo {
   } | null;
   audio: DirectPlayAudioTrack[];
   /**
-   * Les index Jellyfin des sous-titres du conteneur, dans l'ordre du fichier — pour que la version
+   * Les index Jellyfin des sous-titres **texte** du conteneur, dans l'ordre du fichier — pour que la version
    * allégée (DECISIONS.md §78) garde le sous-titre choisi, comme `audio` garde la piste.
    */
   embeddedSubtitleIndexes?: number[];
@@ -375,7 +375,10 @@ export async function GET(req: NextRequest, props: { params: Promise<{ itemId: s
         isDefault: s.IsDefault ?? false,
         profile: s.Profile ?? null,
       })),
-    embeddedSubtitleIndexes: streams.filter((s) => s.Type === "Subtitle" && !s.IsExternal).map((s) => s.Index),
+    // Texte seulement : une bibliothèque réglée sur « texte seul » (`AllowText`) ne liste pas les images, une autre si.
+    embeddedSubtitleIndexes: streams
+      .filter((s) => s.Type === "Subtitle" && !s.IsExternal && s.IsTextSubtitleStream !== false)
+      .map((s) => s.Index),
     lighterAllowed: config.player.serverFallback && transcodingAllowed,
     originalLanguage,
     refusedReason,

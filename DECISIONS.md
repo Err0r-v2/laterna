@@ -5835,9 +5835,12 @@ piste) : c'est une décision de comportement, pas un nettoyage.
 plus seulement la version allégée, emporte le sous-titre choisi (`subtitleStreamIndex`) et la position voulue,
 saut en chargement compris ; celui pris dès l'ouverture pour une piste son non portée (`startRemux`) emporte
 aussi le sous-titre. Jamais sur une diffusion, qui a son propre champ (§64). L'index Jellyfin d'un sous-titre du
-conteneur se cherche par son rang parmi **toutes** les pistes de sous-titres du fichier, images et désactivées
-comprises (`PlayerTrack.containerRank`), jamais par son rang au menu. Tests : `castSubtitle.test.ts`,
-`webcodecs-remuxPlayback.test.ts`.
+conteneur se cherche par son rang parmi les pistes de sous-titres **de texte** du fichier, désactivées comprises
+(`PlayerTrack.containerRank`), jamais par son rang au menu ; la route `direct` ne donne que les index de texte.
+**Les images ne comptent d'aucun côté** (27/12/2026) : Jellyfin les liste ou les tait selon le réglage
+`AllowEmbeddedSubtitles` de la bibliothèque. Les compter dans le fichier (10.72.0) perdait le sous-titre des
+389 films mêlant images et texte d'une bibliothèque « texte seul ». Tests : `castSubtitle.test.ts`,
+`webcodecs-remuxPlayback.test.ts`, `jellyfin-direct-route.test.ts`.
 
 **Décidé le 14/10/2026** (Victor).
 

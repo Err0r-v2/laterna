@@ -81,7 +81,7 @@ describe("castSubtitleOf — le sous-titre que montre le lecteur natif", () => {
     expect(castSubtitleOf(900, fileTracks, [4, 5], externals, false)).toEqual({ index: 7, language: "eng", forced: false });
   });
   it("avec une piste en images à côté : le rang du fichier entier, que Jellyfin compte aussi (24/12/2026)", () => {
-    // PGS, SRT, PGS, SRT : le menu ne montre que les deux SRT.
+    // Texte non affiché, SRT, texte non affiché, SRT : le menu ne montre que les deux SRT.
     const shown = fileTracks.slice(0, 2).map((track, i) => ({ ...track, containerRank: { rank: 1 + 2 * i, of: 4 } }));
     expect(jellyfinSubtitleIndex(shown[1].number, shown, [4, 5, 6, 7], [])).toBe(7);
     // Les deux listes ne comptent pas pareil : rien de deviné.

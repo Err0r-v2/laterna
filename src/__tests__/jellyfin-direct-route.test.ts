@@ -347,6 +347,20 @@ describe("sous-titres posés à côté du film", () => {
     expect(body.externalSubtitles[0].url).toContain("&external=1");
   });
 
+  it("ne donne que les index de texte du conteneur, que Jellyfin liste ou taise les images (27/12/2026)", async () => {
+    mockGetSources.mockResolvedValue(
+      mediaSource({
+        subtitles: [
+          { Type: "Subtitle", Index: 0, IsExternal: true, IsTextSubtitleStream: true },
+          { Type: "Subtitle", Index: 3, IsExternal: false, IsTextSubtitleStream: false },
+          { Type: "Subtitle", Index: 4, IsExternal: false, IsTextSubtitleStream: true },
+          { Type: "Subtitle", Index: 5, IsExternal: false },
+        ],
+      })
+    );
+    expect((await (await get()).json()).embeddedSubtitleIndexes).toEqual([4, 5]);
+  });
+
   it("laisse de côté celles qui sont dans le fichier, et celles qui sont des images", async () => {
     // An embedded track is already found by whatever opens the file; an image subtitle has no
     // text to fetch, and offering one would produce an empty line for the whole film.

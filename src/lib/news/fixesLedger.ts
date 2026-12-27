@@ -1941,6 +1941,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.73.2",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Le sous-titre choisi reste affiché quand la vidéo passe en version allégée ou part vers un téléviseur en AirPlay.",
+        en: "The subtitles you chose stay on when the video switches to the lighter version or goes to a TV over AirPlay.",
+        es: "Los subtítulos elegidos se mantienen cuando el vídeo pasa a la versión ligera o se envía a un televisor por AirPlay.",
+        de: "Die gewählten Untertitel bleiben eingeblendet, wenn das Video zur leichteren Version wechselt oder per AirPlay an einen Fernseher geht.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

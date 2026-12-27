@@ -96,14 +96,15 @@ describe("changer de piste sur un fichier sans index", () => {
   });
 });
 
-// 24/12/2026 : Jellyfin compte aussi les pistes en images et désactivées, que le menu ne montre pas.
+// 27/12/2026 : Jellyfin liste ou tait les pistes en images selon la bibliothèque ; seul le texte se compte.
 describe("le rang d'un sous-titre", () => {
-  it("se compte sur toutes les pistes du fichier", async () => {
+  it("se compte sur les pistes de texte du fichier, jamais sur les images", async () => {
     const { playback, remuxer } = await start(0, true);
     const PGS = track({ number: 6, type: "subtitle", codecId: "S_HDMV/PGS" });
     const SRT = track({ number: 7, type: "subtitle", codecId: "S_TEXT/UTF8" });
     const before = FILE.tracks;
-    FILE.tracks = [...before, PGS, SRT];
+    const VTT = track({ number: 8, type: "subtitle", codecId: "S_TEXT/WEBVTT" });
+    FILE.tracks = [...before, PGS, VTT, { ...PGS, number: 9 }, SRT];
     remuxer.subtitleTracks = (() => [SRT]) as never;
     try {
       expect(playback.subtitleTracks).toMatchObject([{ number: 7, containerRank: { rank: 1, of: 2 } }]);

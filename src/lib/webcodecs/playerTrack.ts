@@ -38,9 +38,10 @@ export interface PlayerTrack {
    */
   delivered?: { channels: number; copied: boolean };
   /**
-   * Le rang d'une piste de sous-titres parmi **toutes** celles du conteneur — images et pistes
-   * désactivées comprises, que `subtitleTracks` ne montre pas — et leur nombre. Jellyfin, lui, les
-   * liste toutes : c'est ce qui permet de retrouver son index (`jellyfinSubtitleIndex`).
+   * Le rang d'une piste de sous-titres parmi celles **de texte** du conteneur — désactivées et formats
+   * non affichés compris, que `subtitleTracks` ne montre pas — et leur nombre : c'est ce qui permet de
+   * retrouver son index chez Jellyfin (`jellyfinSubtitleIndex`). Les images n'y comptent pas : selon le
+   * réglage de la bibliothèque, Jellyfin les liste ou les tait (27/12/2026).
    */
   containerRank?: { rank: number; of: number };
 }

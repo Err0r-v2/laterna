@@ -23,7 +23,7 @@ import { Remuxer, playableAudio, deliveredAudio, primeAudioDelivery, audioDelive
 import { chooseAudioTrack, isAudioDescription, isCommentary, type TrackPreferences } from "@/lib/trackPreferences";
 import { trace, traceReset } from "./trace";
 import { diagMedia } from "./playbackDiagnosis";
-import { simultaneousText } from "./subtitleMarkup";
+import { isImageSubtitleCodec, simultaneousText } from "./subtitleMarkup";
 
 /** L'attente maximale des octets gardés sur l'appareil, à l'ouverture — voir `RemuxPlaybackOptions.disk`. */
 const DISK_WAIT_MS = 150;
@@ -515,9 +515,9 @@ export class RemuxPlayback {
   }
 
   get subtitleTracks(): PlayerTrack[] {
-    // Avec leur rang dans le fichier entier : un PGS à côté d'un SRT décalait le compte, et l'index
-    // Jellyfin du sous-titre choisi restait introuvable (24/12/2026, `jellyfinSubtitleIndex`).
-    const all = this.file.tracks.filter((t) => t.type === "subtitle");
+    // Avec leur rang parmi les pistes de texte du fichier, pour retrouver l'index Jellyfin du sous-titre
+    // choisi (`jellyfinSubtitleIndex`). Compter aussi les images le perdait dès que Jellyfin les taisait.
+    const all = this.file.tracks.filter((t) => t.type === "subtitle" && !isImageSubtitleCodec(t.codecId));
     return this.remuxer.subtitleTracks().map((t) => ({ ...fromMatroskaTrack(t), containerRank: { rank: all.indexOf(t), of: all.length } }));
   }
 
