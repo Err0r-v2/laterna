@@ -2627,7 +2627,13 @@
       "sdh": "Hearing impaired",
       "external": "external",
       "generated": "generated",
-      "generating": "generating…"
+      "generating": "generating…",
+      "images": "images"
+    },
+    "imageSubtitles": {
+      "turnOn": "Turn on image subtitles",
+      "turnOff": "Turn off image subtitles",
+      "notHere": "Image subtitles are not available here."
     },
     "onboarding": {
       "skip": "Skip",

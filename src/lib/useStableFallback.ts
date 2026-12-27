@@ -89,6 +89,8 @@ export interface StableTakeover {
   castSubtitle?: CastSubtitle;
   /** Une génération de sous-titres était en cours au passage : le lecteur serveur le dit, brièvement. */
   subtitleGenerating?: boolean;
+  /** Un sous-titre en images était affiché (essai, DECISIONS.md §208) : il ne suit pas, et c'est dit brièvement. */
+  imageSubtitle?: boolean;
   /** L'instant de la bascule (`Date.now()`) : le lecteur serveur mesure l'interruption jusqu'à son image. */
   switchedAt?: number;
   /**

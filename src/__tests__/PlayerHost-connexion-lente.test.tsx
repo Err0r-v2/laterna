@@ -594,6 +594,21 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     }
   });
 
+  it("un sous-titre en images ne suit pas : aucun n'est allumé, et c'est dit brièvement (§208)", async () => {
+    reponse.subtitleTracks = [{ index: 7, language: "fre", title: null, isDefault: true, url: "/sous-titre" }];
+    try {
+      switchedTo({ targetBps: 1_500_000, tier: 1 }, { resumeAt: 600, subtitleStreamIndex: null, imageSubtitle: true });
+      await mounted();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      expect(document.querySelector("[data-image-subtitle-notice]")?.textContent).toBe("player.imageSubtitles.notHere");
+      expect(document.querySelector("[data-testid=commandes]")!.getAttribute("data-subtitle")).not.toBe("7");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(6500)));
+      expect(document.querySelector("[data-image-subtitle-notice]")).toBeNull();
+    } finally {
+      reponse.subtitleTracks = [];
+    }
+  });
+
   it("un relais ordinaire aussi rallume le sous-titre du lecteur natif (24/12/2026)", async () => {
     reponse.subtitleTracks = [{ index: 7, language: "fre", title: null, isDefault: false, url: "/sous-titre" }];
     handed = ["film"];

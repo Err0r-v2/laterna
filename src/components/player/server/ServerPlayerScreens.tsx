@@ -139,11 +139,13 @@ export function LighterNotices({
   awaitingTap,
   switchNotice,
   subtitleGenNotice,
+  imageSubtitleNotice,
   chromeEdges,
 }: {
   awaitingTap: boolean;
   switchNotice: boolean;
   subtitleGenNotice: boolean;
+  imageSubtitleNotice: boolean;
   chromeEdges: ChromeEdges | null;
 }) {
   const t = useT();
@@ -171,6 +173,11 @@ export function LighterNotices({
       {subtitleGenNotice && (
         <p data-subtitle-gen-notice="" className="nav-glass animate-fade-in rounded-2xl px-3 py-2 text-xs leading-snug text-white">
           {t("player.slowLink.subtitlesGenerating")}
+        </p>
+      )}
+      {imageSubtitleNotice && (
+        <p data-image-subtitle-notice="" className="nav-glass animate-fade-in rounded-2xl px-3 py-2 text-xs leading-snug text-white">
+          {t("player.imageSubtitles.notHere")}
         </p>
       )}
     </div>

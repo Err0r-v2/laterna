@@ -125,3 +125,11 @@ describe("generationMenu — une génération obsolète (24/12/2026)", () => {
     expect(menu("paused").targets).toEqual([]);
   });
 });
+
+describe("une piste en images choisie (§208)", () => {
+  it("n'a d'index ni pour le lecteur serveur ni pour une télévision", () => {
+    const text = { number: 4, codecId: "S_TEXT/UTF8", language: "fre", name: null, isDefault: false, isForced: false } as PlayerTrack;
+    expect(jellyfinSubtitleIndex(9, [text], [2], [])).toBeNull();
+    expect(castSubtitleOf(9, [text], [2], [], false)).toBeUndefined();
+  });
+});

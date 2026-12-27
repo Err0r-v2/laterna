@@ -2627,7 +2627,13 @@
       "sdh": "Malentendants",
       "external": "externe",
       "generated": "généré",
-      "generating": "génération…"
+      "generating": "génération…",
+      "images": "images"
+    },
+    "imageSubtitles": {
+      "turnOn": "Activer les sous-titres en images",
+      "turnOff": "Couper les sous-titres en images",
+      "notHere": "Les sous-titres en images ne sont pas disponibles ici."
     },
     "onboarding": {
       "skip": "Passer",
