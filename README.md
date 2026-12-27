@@ -70,6 +70,8 @@ design.
   search by description, « Previously » on a series, questions about a title) use your own
   Anthropic, OpenAI or Google key, under one monthly ceiling. All of it is off by default.
 
+**Samsung Q90R (experimental)** · Open `/tv.html` in the TV browser for the lightweight French interface. [Setup and remote controls](docs/LATERNA-TV.md).
+
 ## A look around
 
 <table>

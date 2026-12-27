@@ -11871,3 +11871,46 @@ et DVB ne sont pas lus.
 **Tests.** `pgs-decode`, `pgs-blocks`, `pgs-place`, `pgs-fichier` (images fabriquées, `fixtures/pgsSynthetic.ts`),
 `ImageSubtitleLayer.test.tsx`, et « §208 » dans `ExperimentalPlayerHost`, `PlayerHost-connexion-lente`, `castSubtitle`,
 `player-account-panel`.
+
+## 209. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
+
+**Règle.** `/tv.html` demande le fichier d'origine : HEVC 10 bits copié, 4K et HDR compris, dès que le moteur de la TV
+dit le décoder (`isTypeSupported`, jamais le modèle). La première version plafonnait au H.264 1080p par prudence ;
+refusé le 27/12/2026 (« pas de compromis de qualité, exactement comme le web »).
+
+- Une réponse `Transcode` à cette demande n'est pas jouée telle quelle : Jellyfin réencoderait de la 4K en 4K. Elle est
+  renégociée en version allégée à 20 Mbit/s, donc 1080p SDR (`betterWay`).
+- La connexion lente suit §78 : mêmes seuils, même préchauffage, même palier, même mémoire de deux minutes, même
+  réglage « Qualité » sous la même clé (`cine:quality:<compte>`).
+- Refus du décodeur : le même flux une fois s'il jouait déjà, puis sans Dolby, puis H.264 seul.
+
+**Porteur.** `public/tv/link.js`, réécriture de `slowLink.ts`, `slowLinkPolicy.ts`, `segmentAt` et `castMasterPlaylist` : la
+page n'est pas compilée et vise Chromium 63. `watchLink`, `prepare`, `descend`, `climb` dans `public/tv/app.js`.
+**Tests.** `laterna-tv-reseau.test.ts` passe les mêmes mesures aux deux versions.
+
+**Différent exprès.**
+- *La TV remonte en cours de film.* §78 garde la version allégée jusqu'à la fin ; sur un grand écran, une faiblesse de
+  trente secondes condamnait deux heures en 1080p. Remontée après au moins une minute, si la capacité tient 110 % dix
+  secondes **et** si un vrai morceau de l'original arrive à 130 % de son débit. Le délai double à chaque rechute, dix
+  minutes au plus.
+- *La liste maître est nettoyée côté TV* (`tidy`) : les secours SDR, comme en diffusion, et `SUPPLEMENTAL-CODECS` sur une TV
+  sans Dolby Vision. La version légère d'hls.js 1.7.5 appelle dessus `getUnsupportedResult`, absent de cette version, et
+  s'arrête avant le premier segment : aucun film Dolby Vision ne se serait lancé.
+- *Lecture directe* (MP4) : la balise vidéo cache ses requêtes, le débit se déduit de la croissance du tampon.
+
+## 210. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
+
+**L'app** (`tizen/`, un `.wgt` à charger soi-même) ne contient que l'écran d'adresse. L'interface reste servie par le serveur
+(`/tv.html?app`) : même origine que les API, donc le cookie de session et les refus d'écriture d'un autre site ne changent
+pas, et rien à réinstaller à chaque version. Embarquer l'interface, comme Jellyfin, demanderait un jeton et du CORS.
+Les API de Tizen n'existent que dans la page locale : les touches y sont réservées avant de partir, et l'interface revient
+dans l'historique, d'un cran pour changer d'adresse, de deux pour fermer. La présence du serveur se vérifie par une
+image (`/tv/mark.svg`), seule lecture permise d'une origine à l'autre.
+
+**Les images derrière la connexion** tournent, tirées du Top 10 et des ajouts récents. §199 tient toujours : le serveur ne donne
+rien de la bibliothèque sans session. C'est la TV qui garde quatre films et quatre séries de la dernière séance ouverte sur
+elle (`keepWall`, IndexedDB `cine-tv`), donc déjà filtrés pour ce compte. Ils restent visibles après déconnexion, sur cette TV
+seulement. Premier lancement : l'image de l'administrateur, sinon une salle de cinéma (`salle.webp`, calculée pour l'app, aucun droit à
+demander).
+
+**Tests.** `laterna-tv-app.test.ts` : adresses essayées selon la saisie, logo public.

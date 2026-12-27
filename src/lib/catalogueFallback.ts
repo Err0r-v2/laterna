@@ -1,3 +1,4 @@
+import { tvCatalogue, type TvCatalogueInput } from "@/lib/tvCatalogue";
 import { gunzipSync } from "node:zlib";
 import { cachedJson, preparedJson, preparedUnkept, respondPrepared, type Prepared } from "@/lib/cachedJson";
 import { kvCacheDb } from "@/lib/db";
@@ -74,7 +75,7 @@ function remember(kind: CatalogueKind, locale: Locale, account: string, prepared
  */
 export function catalogueResponse(
   req: Request,
-  opts: { kind: CatalogueKind; locale: Locale; jfId: string | null; cacheKey: string; payload: object },
+  opts: { kind: CatalogueKind; locale: Locale; jfId: string | null; cacheKey: string; payload: TvCatalogueInput },
   now = Date.now()
 ): Response {
   const prepared = preparedJson(opts.cacheKey, opts.payload);
@@ -88,7 +89,9 @@ export function catalogueResponse(
     const flags: CatalogueOutageFlags = { jellyfinDown: true };
     return cachedJson(req, `${opts.cacheKey}:down`, { ...opts.payload, ...flags });
   }
-  return respondPrepared(req, prepared);
+  // Le cache de secours reste complet, même si seule la télé s'est connectée.
+  const tv = new URL(req.url).searchParams.get("view") === "tv";
+  return respondPrepared(req, tv ? tvCatalogue(prepared, opts.payload, opts.locale) : prepared);
 }
 
 /**

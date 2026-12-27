@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laterna</title>
+  <link rel="preload" href="tv/outfit-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="tv/outfit-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="tv/outfit-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="tv/outfit-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tv/style.css">
+</head>
+<body class="start">
+  <img id="splash" src="tv/icon.svg" alt="Laterna">
+  <div id="art"></div>
+  <form hidden novalidate>
+    <h1>Laterna</h1>
+    <p>L’adresse que vous ouvrez sur votre ordinateur</p>
+    <input type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cinema.exemple.fr" aria-label="Adresse de Laterna">
+    <button>Continuer</button>
+    <div id="note" role="alert"></div>
+  </form>
+  <script src="main.js"></script>
+</body>
+</html>

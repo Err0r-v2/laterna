@@ -27,6 +27,25 @@ beforeEach(() => {
 });
 
 describe("catalogueFallback", () => {
+  it("allège le catalogue TV sans altérer la copie du web ni celle de secours", async () => {
+    const data = { ...payload([1]), items: [
+      { radarrId: 1, title: "Test", genres: ["Adventure", "Genre inconnu"], posterTextlessUrl: "grand-visuel", quality: { resolution: 2160, dynamicRange: "DV" as const } },
+    ] };
+    const opts = { kind: "movies" as const, locale: "fr" as const, jfId: account, cacheKey: `tv-${n}`, payload: data };
+    const tv = new Request(req().url + "?view=tv");
+    const result = catalogueResponse(tv, opts);
+    const compact = await result.json();
+    expect(compact.items).toEqual([{ radarrId: 1, title: "Test", genres: ["Aventure", "Genre inconnu"], quality: ["4K", "Dolby Vision"] }]);
+    expect(compact.rows).toBeUndefined();
+    const etag = result.headers.get("etag")!;
+    expect(catalogueResponse(new Request(tv.url, { headers: { "if-none-match": etag } }), opts).status).toBe(304);
+    const full = catalogueResponse(req(), opts);
+    expect(full.headers.get("etag")).not.toBe(etag);
+    expect(await full.json()).toEqual(data);
+    const backup = await catalogueFallbackResponse(req(), "movies", "fr", outage);
+    expect(await backup!.json()).toMatchObject(data);
+  });
+
   it("resert au même compte son dernier catalogue, marqué périmé — et rien à un autre compte", async () => {
     const alice = account;
     await catalogueResponse(req(), { kind: "movies", locale: "fr", jfId: alice, cacheKey: `k-${n}`, payload: payload([1, 2]) }).json();

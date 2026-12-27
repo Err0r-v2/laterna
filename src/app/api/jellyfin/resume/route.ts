@@ -72,6 +72,7 @@ async function getResume(req: NextRequest) {
 
     return {
       id: item.Id,
+      seriesId: item.Type === "Episode" ? item.SeriesId : undefined,
       name: item.Type === "Episode" && item.SeriesName ? item.SeriesName : item.Name,
       subtitle:
         item.Type === "Episode"

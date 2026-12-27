@@ -57,6 +57,8 @@ const FINGERPRINTS: Record<number, string> = {
   16: "c282a58b4385be61",
   // 24/12/2026 : « Ma liste » dit que les demandes n'ont pas pu être lues (`requestsUnavailable`).
   17: "a3471430027b13ff",
+  // 27/12/2026 : `seriesId` sur « Reprendre », pour l'interface TV (un épisode retrouve sa série).
+  18: "8e638acf3e189911",
 };
 
 /** Les déclarations qui décrivent ce qui est gardé, par fichier. */

@@ -73,6 +73,24 @@ describe("GET /api/jellyfin/image", () => {
     expect(res.headers.get("cache-control")).toContain("immutable");
   });
 
+  it("limite le fond des vignettes TV à 342 px", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(new Response(new Uint8Array([1])));
+    const { GET } = await import("@/app/api/jellyfin/image/route");
+    await GET(req(`itemId=${ITEM}&kind=backdrop-small`));
+    const called = String(fetchSpy.mock.calls[0][0]);
+    expect(called).toContain("/Images/Backdrop/0?");
+    expect(called).toContain("maxWidth=342");
+  });
+
+  it("demande une image principale de 780 px pour un épisode sélectionné", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(new Response(new Uint8Array([1])));
+    const { GET } = await import("@/app/api/jellyfin/image/route");
+    await GET(req(`itemId=${ITEM}&kind=tile`));
+    const called = String(fetchSpy.mock.calls[0][0]);
+    expect(called).toContain("/Images/Primary?");
+    expect(called).toContain("maxWidth=780");
+  });
+
   it("sans `kind`, l'affiche reste l'image principale à 300 px", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(new Response(new Uint8Array([1]), { headers: { "Content-Type": "image/jpeg" } }));
     const { GET } = await import("@/app/api/jellyfin/image/route");

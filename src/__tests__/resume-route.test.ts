@@ -107,7 +107,7 @@ describe("GET /api/jellyfin/resume", () => {
     const { GET } = await import("@/app/api/jellyfin/resume/route");
     const body = await (await GET(fakeReq())).json();
     expect(mockJellyfin.getItemProviderIds).not.toHaveBeenCalled();
-    expect(body.items[0]).toMatchObject({ cinemaHref: "/sonarr/22", name: "Shōgun", subtitle: "S01E03 · Anjin" });
+    expect(body.items[0]).toMatchObject({ seriesId: "series-1", cinemaHref: "/sonarr/22", name: "Shōgun", subtitle: "S01E03 · Anjin" });
   });
 
   // *La casa de papel* : une série que Jellyfin a seule a sa fiche (identifiant réservé, §89).

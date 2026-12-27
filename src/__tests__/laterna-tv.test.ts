@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { isPublicPath } from "@/lib/publicPaths";
+import { GET } from "@/app/tv/hls.js/route";
+
+describe("Laterna TV", () => {
+  it("ouvre l'interface et le lecteur sans ouvrir les données", async () => {
+    for (const path of ["/tv.html", "/tv/app.js", "/tv/link.js", "/tv/style.css", "/tv/hls.js"]) {
+      expect(isPublicPath(path)).toBe(true);
+    }
+    for (const path of ["/api/cinema/movies", "/api/jellyfin/resume", "/api/jellyfin/playback/start"]) {
+      expect(isPublicPath(path)).toBe(false);
+    }
+    const script = await GET();
+    expect(script.headers.get("content-type")).toContain("javascript");
+    expect(await script.text()).toContain("Hls");
+  });
+
+  it("borne les affiches et revient à la sélection avec Retour Samsung", async () => {
+    const items = Array.from({ length: 5000 }, (_, i) => ({
+      title: "Film " + i, jellyfinItemId: String(i), radarrId: i,
+    }));
+    let delayed = false;
+    const fetcher = vi.fn(async (url: string) => {
+      if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
+      if (url === "/api/jellyfin/resume") return Response.json({ items: items.slice(0, 3).map((item, index) => ({ id: item.jellyfinItemId, name: item.title, type: "Movie", positionTicks: 1e7 * index })) });
+      if (url === "/api/cinema/movies?view=tv") return Response.json({ items });
+      if (url === "/api/cinema/series?view=tv") return Response.json({ items: [{ title: "Série", jellyfinItemId: "s", sonarrId: 1 }] });
+      if (url.startsWith("/api/cinema/progress/")) return Response.json({ known: false });
+      if (delayed && url.endsWith("/start")) await new Promise(resolve => setTimeout(resolve, 2000));
+      if (url === "/api/jellyfin/playback/start") return Response.json({
+        playSessionId: "session", mediaSourceId: "source", playbackInfo: { playMethod: "DirectPlay" },
+        manifestUrl: "/demo.mp4", isDirectPlay: true,
+      });
+      if (url.startsWith("/api/jellyfin/playback/")) return Response.json({ ok: true });
+      throw new Error(url);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    vi.useFakeTimers();
+    try {
+      const html = readFileSync("public/tv.html", "utf8");
+      document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+      window.eval(readFileSync("public/tv/app.js", "utf8"));
+      await vi.advanceTimersByTimeAsync(500);
+      const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode }));
+      expect(document.activeElement?.textContent).toContain("Lecture");
+      // Films : tous les titres dans la première rangée.
+      document.querySelectorAll<HTMLElement>("nav button")[2].click();
+      await vi.advanceTimersByTimeAsync(0);
+      // Pas de bandeau hors de l'accueil : la sélection arrive droit sur la première affiche.
+      expect(document.querySelector("main")).toHaveClass("browse");
+      expect(document.activeElement?.textContent).toBe("Film 0");
+      for (let i = 0; i < 17; i++) press(39);
+      expect(document.querySelectorAll("#rails img")).toHaveLength(5);
+      expect(document.querySelectorAll(".row button.selected")).toHaveLength(1);
+      expect(document.activeElement).toHaveClass("selected");
+      expect(document.activeElement?.textContent).toBe("Film 17");
+      press(13);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(document.querySelector("#name h1")?.textContent).toBe("Film 17");
+      press(10009);
+      expect(document.activeElement?.textContent).toBe("Film 17");
+      // Changer de page ne redemande rien : compte, deux catalogues, reprises, suite, Ma liste. Plus la fiche.
+      expect(fetcher).toHaveBeenCalledTimes(7);
+      const video = document.querySelector("video")!;
+      const play = vi.spyOn(video, "play").mockResolvedValue();
+      vi.spyOn(video, "load").mockImplementation(() => {});
+      Object.defineProperty(video, "readyState", { value: 4 });
+      Object.defineProperty(video, "duration", { value: 10140 });
+      press(13);
+      await vi.advanceTimersByTimeAsync(100);
+      press(13);
+      await vi.advanceTimersByTimeAsync(100);
+      // Du bouton à la première image : le rond seul, puis la barre arrive avec l'image.
+      expect(document.querySelector<HTMLElement>("#waiting")!.hidden).toBe(false);
+      video.dispatchEvent(new Event("playing"));
+      expect(document.querySelector<HTMLElement>("#waiting")!.hidden).toBe(true);
+      expect(document.querySelector("#elapsed")).toHaveTextContent("0:00");
+      expect(document.querySelector("#timecode")).toHaveTextContent("2:49:00");
+      video.dispatchEvent(new Event("pause"));
+      await vi.advanceTimersByTimeAsync(19999);
+      expect(video).not.toHaveClass("idle");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(video).toHaveClass("idle");
+      expect(document.querySelector("#controls")).toHaveAttribute("hidden");
+      press(39);
+      expect(video).not.toHaveClass("idle");
+      expect(video.currentTime).toBe(0);
+      await vi.advanceTimersByTimeAsync(20000);
+      // Le premier OK lève le voile, le second reprend.
+      press(13);
+      expect(play).toHaveBeenCalledTimes(1);
+      expect(video).not.toHaveClass("idle");
+      press(13);
+      expect(play).toHaveBeenCalledTimes(2);
+      const seek = vi.spyOn(video, "currentTime", "set");
+      for (let i = 0; i < 6; i++) {
+        press(39);
+        await vi.advanceTimersByTimeAsync(60);
+      }
+      expect(seek).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(seek).toHaveBeenCalledExactlyOnceWith(100);
+      press(10009);
+      expect(document.querySelector("aside")).toHaveAttribute("hidden");
+      // Retour pendant la négociation. La réponse tardive doit libérer le flux.
+      delayed = true;
+      press(13);
+      await vi.advanceTimersByTimeAsync(500);
+      // Le rond dit déjà l'attente : pas de texte en plus.
+      expect(document.querySelector<HTMLElement>("#waiting")!.hidden).toBe(false);
+      expect(document.querySelector("#status")).toBeEmptyDOMElement();
+      press(10009);
+      expect(document.querySelector("#status")).toBeEmptyDOMElement();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(play).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls.filter(([url]) => url.endsWith("/stop"))).toHaveLength(2);
+      delayed = false;
+      press(10009);
+      press(40); // « Reprendre »
+      expect(document.activeElement?.textContent).toBe("Film 0");
+      press(13);
+      await vi.advanceTimersByTimeAsync(100);
+      Object.defineProperty(video, "ended", { value: true });
+      video.dispatchEvent(new Event("ended"));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(document.activeElement?.textContent).toBe("Film 1");
+      press(13);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(document.querySelector("#now strong")).toHaveTextContent("Film 1");
+      press(10009);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});

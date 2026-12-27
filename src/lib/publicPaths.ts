@@ -13,6 +13,9 @@
  */
 export const PUBLIC_PATHS = [
   "/login",
+  // Interface TV statique et lecteur. Les API du catalogue et des vidéos restent protégées.
+  "/tv.html",
+  "/tv",
   "/status",
   "/api/auth/login",
   "/api/auth/jellyfin",

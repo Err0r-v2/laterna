@@ -1,0 +1,372 @@
+/* Une police par graisse : Chromium 63 lit mal la version variable et écrit tout en maigre. */
+@font-face { font-family: Outfit; src: url(outfit-400.woff2) format("woff2"); font-weight: 400; font-display: block }
+@font-face { font-family: Outfit; src: url(outfit-500.woff2) format("woff2"); font-weight: 500; font-display: block }
+@font-face { font-family: Outfit; src: url(outfit-600.woff2) format("woff2"); font-weight: 600; font-display: block }
+@font-face { font-family: Outfit; src: url(outfit-700.woff2) format("woff2"); font-weight: 700; font-display: block }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; color: #fafafa; font: 1.45vw Outfit,Arial,sans-serif; height: 100vh; overflow: hidden; background: #000 }
+header,nav,#account,#actions,#meta,#dots,.row,#name,#seek,#timing { display: flex; align-items: center }
+header { height: 11vh; margin: 0 4.5vw; position: relative; z-index: 1 }
+nav { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap }
+button,input { font: inherit; color: inherit; border: 0; background: transparent; padding: .65vw 1.45vw; border-radius: 3vw; outline: 0 }
+button { cursor: pointer; font-weight: 500 }
+nav button { font-size: 1.36vw; margin: 0 .2vw; color: #c9cbd2 }
+nav button.active { background: #ffffff19; color: white }
+#find { padding: .68vw; margin-right: .85vw }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; width: 1.65vw; display: block }
+#account { padding: .36vw .78vw .36vw .36vw; margin-left: -.36vw; font-size: 1.33vw; border-radius: .9vw; max-width: 20vw; overflow: hidden; white-space: nowrap }
+#account:before { content: ""; flex: none; width: 2.5vw; height: 2.5vw; margin-right: .75vw; border-radius: .64vw; background: radial-gradient(circle at 50% 40%,#412812 18%,transparent 20%),radial-gradient(ellipse at 50% 106%,#412812 36%,transparent 38%),linear-gradient(130deg,#ffe39a,#e7a334) }
+#account:after { content: ""; width: .44vw; height: .44vw; border: solid currentColor; border-width: 0 .13vw .13vw 0; transform: rotate(45deg); margin: -.25vw 0 0 .8vw }
+button:focus,nav button.active:focus { background: white; color: #111217 }
+main { margin: 0 4.5vw }
+#hero { position: relative; --high: 56vh; --wide: calc(var(--high) * 1.7778); height: var(--high); border-radius: 1.65vw; overflow: hidden; --tint: 18,19,26; background: rgb(var(--tint)) }
+/* L’image entière, calée à droite ; `--tint`, tirée de son bord, continue sous le texte (`tintOf`).
+   Le fondu part du bord de l’image (`--wide`), pas d’un pourcentage : le bandeau n’a pas la même hauteur partout. */
+#scene { position: absolute; top: 0; right: 0; height: 100% }
+#hero:after { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg,rgb(var(--tint)) calc(100% - var(--wide) * .985),rgba(var(--tint),.82) calc(100% - var(--wide) * .92),rgba(var(--tint),.4) calc(100% - var(--wide) * .75),rgba(var(--tint),0) calc(100% - var(--wide) * .52)); box-shadow: inset 0 0 0 1px #ffffff1a; pointer-events: none }
+#copy { position: absolute; left: 3vw; bottom: 4.5vh; z-index: 1 }
+#name { max-width: 49vw; align-items: flex-end }
+#name img { max-width: 32vw; max-height: 12vh }
+h1,h2,p { margin: 0 }
+h1 { font-size: 3.5vw; line-height: 1; letter-spacing: -.04em }
+#name h1 { font-size: 4.15vw; font-weight: 650; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .3vw }
+#name h1.long { font-size: 2.7vw }
+#meta { height: 5vh; color: #eee; font-size: 1.32vw; font-weight: 500; white-space: nowrap; overflow: hidden; max-width: 56vw }
+#meta > * { margin-right: 1.2vw }
+#meta b { color: #ffcd52; font-weight: 500 }
+#meta i { font: bold .92vw Arial; color: #151515; background: #ffcd52; padding: .08vw .23vw; border-radius: .2vw }
+p { width: 39vw; line-height: 1.92vw; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: #eee; margin-top: .5vw }
+#actions { margin-top: 2vw }
+#actions button { margin-right: 1.1vw; font-weight: 550; padding: .85vw 1.75vw; background: #37393ede; border: 0 }
+#dots { position: absolute; bottom: 6vh; right: 2.5vw; z-index: 1 }
+#dots i { width: .55vw; height: .55vw; border-radius: 1vw; background: #ffffff80; margin-left: .55vw; box-shadow: 0 0 .3vw #0005 }
+#dots .current { background: white; width: 1.8vw }
+#rails { margin-top: 3.2vh }
+.posters #hero { --high: 49vh }
+.ranking #hero { --high: 55vh }
+.posters p { -webkit-line-clamp: 2 }
+.posters #name img { max-height: 9vh }
+.posters #name h1 { font-size: 3.7vw }
+.posters #name h1.long { font-size: 2.45vw }
+.detail #hero { height: 82vh }
+.detail #copy { max-width: 62vw }
+.detail #copy { bottom: 9vh; left: 4vw }
+.detail p { -webkit-line-clamp: 5; margin-top: 1vw }
+h2 { font-size: 1.64vw; margin-bottom: 1.6vh; font-weight: 550; letter-spacing: -.02em }
+.row { align-items: flex-start }
+.row button { border-radius: .65vw; flex: none; width: 10.26vw; margin-right: 1.22vw; padding: 0; position: relative; text-align: left; background: linear-gradient(145deg,#39363b,#19181c); height: 15.39vw }
+.row button:focus { box-shadow: 0 0 0 .17vw #101012,0 0 0 .39vw #ffca56; color: white }
+.row img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; position: absolute; left: 0; top: 0 }
+.row label { display: block; padding: .5vw; font-size: 1.18vw; overflow: hidden }
+/* Le chiffre est coupé net au bord de l'affiche, comme s'il passait derrière. */
+.ranked b { position: absolute; top: -.19vw; left: -2.65vw }
+/* L’ombre portée par l’affiche : un simple dégradé vers le noir du fond. */
+.ranked b:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 72%; background: linear-gradient(90deg,transparent,rgba(0,0,0,.45) 55%,rgba(0,0,0,.9)) }
+.ranked b svg { width: 2.55vw; height: 5.24vw; stroke: #77777d; stroke-width: 1.8; stroke-linejoin: miter }
+.ranked button { margin-left: 3.3vw; width: 7.16vw; height: 10.74vw; margin-right: .9vw }
+.wide { margin-bottom: 0 }
+.wide button { width: 17.22vw; height: 9.69vw; background: #202127 }
+.wide label { position: absolute; top: 100%; width: 100%; text-overflow: ellipsis; white-space: nowrap; padding: .4vw 0 0; font-size: 1.24vw }
+.wide i { position: absolute; bottom: 0; height: .22vw; left: .3vw; background: #ffc044; max-width: 95% }
+#status:not(:empty) { z-index: 3; position: fixed; bottom: 5vh; left: 50%; transform: translateX(-50%); background: #222126; color: #ffd372; padding: .9vw 2vw; border-radius: 2vw }
+aside { z-index: 4 }
+aside,video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black }
+/* Un seul calque plein écran : rien de `fixed` dedans, donc rien qui se peigne à part. */
+#controls { position: absolute; top: 0; left: 0; width: 100%; height: 100%; padding: 0 12vw 7vh; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; background: linear-gradient(transparent 62%,rgba(0,0,0,.92)) }
+
+.row { contain: layout style }
+.row label { max-height: 100%; overflow-wrap: break-word }
+
+
+#now { position: absolute; top: 0; left: 0; width: 100%; padding: 6vh 6vw 10vh; background: linear-gradient(#000a,transparent); text-align: right; text-shadow: 0 2px 6px #0009 }
+#now strong { display: block; font-size: 1.85vw; font-weight: 600; letter-spacing: -.025em }
+#episode { font-size: 1.48vw; color: #ffffffcf }
+#seek { font-size: 1.52vw; font-variant-numeric: tabular-nums }
+/* Lecture/pause : un rond blanc quand la sélection y est, c’est-à-dire sur aucun autre bouton (`:focus-within`, Chromium 60). */
+#state { flex: none; display: flex; align-items: center; justify-content: center; width: 3.9vw; height: 3.9vw; margin: -.95vw 1.5vw -.95vw -1vw; border-radius: 50% }
+#state:before { content: ""; box-sizing: border-box }
+#state.play:before { border-left: 1.5vw solid; border-top: .9vw solid transparent; border-bottom: .9vw solid transparent; margin-left: .35vw }
+#state.pause:before { width: 1.5vw; height: 1.75vw; border-left: .5vw solid; border-right: .5vw solid }
+aside:not(:focus-within) #tracks[hidden] ~ #controls #state { background: white; color: #141414 }
+aside:not(:focus-within) #tracks[hidden] ~ #controls #bar i:after { transform: none }
+/* La langue choisie se prépare : son icône tourne, le film continue. */
+#sound.changing svg { display: none }
+#sound.changing:before { content: ""; width: 1.45vw; height: 1.45vw; margin-right: .55vw; border-radius: 50%; border: .2vw solid rgba(255,255,255,.3); border-top-color: currentColor; animation: turn .95s linear infinite }
+#sound.changing:focus:before { border-color: rgba(0,0,0,.2); border-top-color: currentColor }
+#still { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: black }
+#timing { justify-content: center; font-size: 1.32vw; font-weight: 500 }
+#tools { position: absolute; top: 5.2vh; left: 5vw; display: flex }
+#tools button,#timing button { display: flex; align-items: center; justify-content: center; pointer-events: auto; box-shadow: none; text-shadow: 0 1px 5px #0007 }
+#tools button { width: 3.9vw; height: 3.9vw; padding: 0; margin-right: 1.5vw; position: relative }
+#tools svg { width: 2.45vw; stroke-width: 1.65 }
+#tools button:focus:after { content: attr(aria-label); position: absolute; top: 115%; color: white; font-size: 1.25vw; white-space: nowrap; text-shadow: 0 1px 6px black }
+#timing button { padding: .56vw 1vw; margin: 1.3vw .32vw 0; border-radius: .45vw; background: #ffffff29; font-size: 1.3vw }
+#timing svg { margin-right: .55vw; width: 1.45vw }
+#timing button:disabled { opacity: .58; cursor: default }
+#timing button:focus,#tools button:focus,#controls .open { background: white; text-shadow: none; color: #141414 }
+
+video.idle::cue,.styling video::cue { visibility: hidden }
+/* La barre est là : les sous-titres passent au-dessus, puis redescendent avec elle. Tout le calque monte, un
+   texte de deux lignes garde donc sa place. L’aperçu d’une avance rapide les remplace. */
+video::-webkit-media-text-track-container { transition: transform .18s ease-out }
+[data-cues=off] video::cue { visibility: hidden }
+video::cue { font-family: Outfit,Arial,sans-serif; font-weight: 500 }
+#context,.browse #hero,.detail header { display: none }
+.browse #context { display: block }
+.browse #rails { margin-top: 1.4vh }
+.browse .row button,#peek > div { width: 16.5vw; height: 25.65vw; margin: 0 1.2vw 0 0; border-radius: .7vw; flex: none }
+.browse .row button.selected { width: 45.6vw; box-shadow: 0 0 0 .24vw #fff; background: #1d2027; color: white }
+.browse .row .selected:after { content: ""; position: absolute; bottom: 0; left: 0; right: 0; height: 52%; background: linear-gradient(transparent,#070810d9); border-radius: inherit }
+.browse .row .selected label { position: absolute; left: 1.7vw; bottom: 1.6vw; top: auto; font-size: 2.8vw; font-weight: 650; letter-spacing: -.035em; z-index: 1; width: 92%; max-height: 7vw; line-height: 1.1; padding: 0; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.browse .wide button:not(.selected) label { display: none }
+.wide i { z-index: 2 }
+#summary { margin-top: 2.4vh; font-size: 1.3vw; color: #eee; font-weight: 500 }
+#summary:empty { margin-top: 1.5vh }
+#synopsis { width: 48vw; -webkit-line-clamp: 2; color: #c9cbd1 }
+#nextRow { position: absolute; top: 84vh; opacity: .63 }
+#peek { display: flex; position: absolute; top: 89vh; opacity: .63 }
+#peek img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit }
+.detail main { margin: 0 }
+.detail #hero { height: 100vh; border-radius: 0; background: #000 }
+.detail #scene { left: 0; width: 100%; object-fit: cover; object-position: 50% 34% }
+.detail #copy { left: 6vw; bottom: 14vh }
+
+#veil { display: none }
+video.idle + #veil { display: flex; align-items: center; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg,rgba(14,15,18,.5),transparent 65%),rgba(52,53,57,.42); pointer-events: none }
+/* Le voile porte seul le gris : le plan vidéo d’une TV peut ignorer un filtre CSS. */
+#pauseTitle { margin-left: 6vw; width: 43vw; font-size: 5.3vw; line-height: 1.04; letter-spacing: -.04em; font-weight: 650; text-shadow: 0 .16vw 1.2vw #0009; overflow-wrap: break-word }
+#pauseTitle img { display: block; max-width: 100%; max-height: 32vh; width: 100%; object-fit: contain; object-position: left center }
+#pauseTitle small { display: block; margin-top: 2.2vh; font-size: 1.7vw; font-weight: 500; letter-spacing: 0; color: #ffffffd9 }
+/* Une rotation seule, confiée au compositeur ; masqué, le rond ne coûte rien à la lecture. */
+#waiting { position: absolute; left: 0; right: 0; top: 50%; margin-top: -2.9vw; text-align: center; font-size: 1.4vw; font-weight: 500; color: #ffffffd9; text-shadow: 0 .1vw .5vw #000; pointer-events: none }
+#waiting svg { width: 5.8vw; height: 5.8vw; margin: 0 auto 1.6vw; stroke-width: 3.4; animation: turn .95s linear infinite }
+#waiting circle { stroke: rgba(255,255,255,.16) }
+#waiting circle + circle { stroke: #ffc044 }
+@keyframes turn { to { transform: rotate(360deg) } }
+#now strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90vw }
+#actions button { display: flex; align-items: center }
+#actions svg { width: 1.45vw; margin-right: .75vw; flex: none }
+#actions .round { padding: 0; width: 3.45vw; height: 3.45vw; justify-content: center }
+#actions .round svg { margin: 0; width: 1.6vw }
+#meta em { font-style: normal; color: #ffcd52 }
+video::-webkit-media-text-track-container { transform: translateY(var(--lift,-5vh)) }
+#timing #look { padding: .56vw .7vw }
+#timing #look svg { margin: 0 }
+#preview { display: none; position: absolute; left: 0; right: 0; text-align: center; z-index: 2 }
+.styling #preview { display: block }
+#sample { font-weight: 500; line-height: 1.375 }
+.browse .ranked .row button,#peek.ranked > div { margin-left: 6.6vw; position: relative }
+#peek.ranked { transform: translateX(-1.7vw) }
+/* Largeur arrêtée avant le liseré de la tuile sélectionnée. */
+.browse .ranked b { top: -.45vw; left: -6.2vw; width: 5.94vw; overflow: hidden }
+.browse .ranked b svg { width: 6.1vw; height: 12.51vw; stroke-width: 1.3 }
+.browse .ranked .row .ten { margin-left: 9.5vw }
+.browse .ranked .ten b { left: -9.1vw; width: 8.84vw }
+.browse .ranked .ten b:after { width: 50% }
+.browse .ranked .ten b svg { width: 9vw }
+.ranked #summary,.ranked #synopsis { margin-left: 4.9vw }
+.ranked #synopsis { width: 52vw; -webkit-line-clamp: 3 }
+.row .logo { top: auto; left: 1.7vw; bottom: 1.6vw; width: auto; height: auto; max-width: 17vw; max-height: 7.5vw; border-radius: 0; z-index: 1 }
+#panel.find { display: flex; margin: 3.5vh 4.5vw 0; width: auto; align-items: flex-start }
+#panel.find button { background: #232323; border: 0; margin: 0; box-shadow: none; border-radius: .25vw }
+#pad { flex: none; width: 20.5vw; margin: 0 5.5vw 0 0 }
+#pad > div { display: flex; justify-content: space-between; margin-bottom: .2vw }
+#panel.find .keys button { width: 3.25vw; height: 3.25vw; padding: 0; font-size: 1.75vw; font-weight: 400; color: #b9b9b9 }
+#panel.find .wide-keys button { width: 10.15vw; height: 3.25vw; padding: 0; color: #b9b9b9; display: flex; align-items: center; justify-content: center }
+#pad .wide-keys svg { width: 2vw }
+#panel.find .genre button { width: 100%; padding: .72vw 1.7vw; background: transparent; text-align: left; font-size: 1.42vw; font-weight: 400; color: #b9b9b9 }
+#pad .keys + .genre { margin-top: 1.4vw }
+#panel.find .genre .active { color: #ffcd52 }
+#panel.find #pad button:focus { background: #3a3a3a; color: white; box-shadow: inset 0 0 0 .2vw white }
+#found { flex: 1; min-width: 0; margin: 0 }
+#found h2 { font-size: 2.3vw; font-weight: 400; line-height: 3.25vw; margin-bottom: .6vw; white-space: pre }
+#found .typing:after { content: ""; display: inline-block; width: .16vw; height: 2vw; margin-left: .25vw; vertical-align: -.25vw; background: #ffcd52 }
+#grid { display: flex; flex-wrap: wrap; contain: layout style }
+#panel.find #grid button { position: relative; width: 15.8vw; height: 23.7vw; margin: 0 .6vw .6vw 0; padding: 0; border-radius: .55vw; text-align: left }
+#panel.find #grid button:nth-child(4n) { margin-right: 0 }
+#panel.find #grid button:focus { box-shadow: 0 0 0 .24vw white; z-index: 1; color: white }
+#grid img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit }
+#grid label { display: block; padding: 1vw; font-size: 1.4vw }
+
+/* Démarrage, connexion, serveur injoignable */
+#splash { display: none; position: fixed; top: 50%; left: 50%; width: 11vw; margin: -5.5vw 0 0 -5.5vw }
+.start #splash { display: block }
+form { position: relative; z-index: 1; width: 31vw; margin: 0 0 0 8vw; height: 100vh; display: flex; flex-direction: column; justify-content: center }
+.login header { display: none }
+form h1 { font-size: 3.3vw; font-weight: 650; margin-bottom: .7vw }
+form > p { width: auto; margin: 0 0 2.5vw; font-size: 1.45vw; color: #a9abb3 }
+form input { width: 100%; height: 4vw; margin-bottom: 1.05vw; padding: 0 1.5vw; border-radius: .6vw; background: #1b1b1e; font-size: 1.55vw; box-shadow: inset 0 0 0 .1vw #ffffff24 }
+form input::placeholder { color: #8d8f97 }
+form input:focus { background: #26262a; box-shadow: inset 0 0 0 .2vw white }
+form button { height: 4vw; border-radius: .6vw; font-size: 1.55vw; font-weight: 600; background: #2c2c30 }
+#reveal,#address { align-self: flex-start; height: auto; margin: -.1vw 0 1.6vw -.9vw; padding: .5vw .9vw; background: none; color: #b4b6be; font-size: 1.25vw; font-weight: 500 }
+#reveal:focus,#address:focus { background: white; color: #111217 }
+#address { margin: 1.1vw 0 0 -.9vw }
+#note { min-height: 3.6vw; padding-top: 1.1vw; font-size: 1.3vw; line-height: 1.7vw; color: #ffcd52 }
+/* Une salle qui attend son film, calculée pour l’app : rien d’un catalogue. Les images prennent sa place. */
+#art { display: none; position: fixed; top: 0; right: 0; width: 64vw; height: 100vh; background: url(salle.webp) center/cover }
+.login #art { display: block }
+#art.photo:after { background: linear-gradient(90deg,#000 2%,rgba(0,0,0,.35) 48%,rgba(0,0,0,.1)) }
+#art img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s linear }
+#art .on { opacity: 1 }
+#art:after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg,#000 2%,transparent 11%) }
+#panel.notice { position: fixed; top: 50%; left: 50%; width: 46vw; margin: 0; transform: translate(-50%,-50%); text-align: center }
+.notice h1 { font-size: 3vw; font-weight: 650 }
+.notice p { display: block; width: auto; margin: 1.3vw 0 2.4vw; color: #b4b6be }
+.offline header { visibility: hidden }
+
+/* Un seul dessin pour les boutons d’écran */
+#actions button,#panel.notice button,#panel.profile button { display: flex; align-items: center; border-radius: .55vw; padding: 0 1.6vw; height: 3.5vw; font-weight: 600; font-size: 1.45vw; background: rgba(98,99,106,.5); white-space: nowrap }
+#panel.notice button { display: inline-flex }
+#actions button { margin-right: .9vw }
+#actions svg,#panel.profile svg { width: 1.6vw; margin-right: .85vw; flex: none }
+#actions .round { padding: 0; width: 3.5vw; justify-content: center; border-radius: 50% }
+#actions .round svg { margin: 0 }
+#actions button:focus,#panel.notice button:focus,#panel.profile button:focus { background: white; color: #111217 }
+.detail #actions { display: block; position: relative; margin-top: 1.7vw }
+.detail #actions button { min-width: 22vw; margin: 0 0 .35vw; background: transparent; color: #d9dade }
+.detail #actions .primary { background: rgba(98,99,106,.5); color: white; margin-bottom: .7vw }
+.detail #actions button:focus { background: white; color: #111217 }
+/* « Reprendre » : l’avancement autour du triangle (`resumeFace`). Or, et plus soutenu sur le bouton blanc. */
+#actions .ring { width: 2.3vw; margin: 0 .5vw 0 -.35vw; stroke-width: 2.1; overflow: visible }
+.ring circle { stroke: rgba(255,255,255,.26) }
+.ring .done { stroke: #ffc044 }
+button:focus .ring circle { stroke: rgba(17,18,23,.16) }
+button:focus .ring .done { stroke: #d18a00 }
+.detail #copy { bottom: 8vh; left: 5vw }
+.detail #copy p { -webkit-line-clamp: 4; margin-top: .6vw; width: 42vw }
+.detail #hero:after { background: linear-gradient(90deg,#000 6%,rgba(0,0,0,.72) 38%,transparent 78%),linear-gradient(0deg,#000 0%,transparent 34%); box-shadow: none }
+#meta em,#summary em { font-style: normal; font-weight: 600; color: #ffcd52 }
+#summary { display: flex }
+#summary > * { margin-right: 1.5vw }
+
+/* Compte */
+#panel.profile { position: fixed; top: 50%; left: 50%; width: 24vw; margin: 0; transform: translate(-50%,-50%); text-align: center }
+.profile i { display: block; width: 8vw; height: 8vw; margin: 0 auto 1.4vw; border-radius: 1.3vw; font: 650 4.2vw/8vw Outfit,Arial,sans-serif; color: #412812; background: linear-gradient(130deg,#ffe39a,#e7a334) }
+.profile h1 { font-size: 2.3vw; font-weight: 600; margin-bottom: 2.6vw; overflow: hidden; text-overflow: ellipsis }
+#panel.profile button { width: 100%; margin-bottom: .8vw; justify-content: center }
+
+/* Étiquettes d’affiche */
+u { text-decoration: none }
+.row em,#grid em { position: absolute; z-index: 1; bottom: 0; left: 50%; transform: translateX(-50%); padding: .3vw .75vw; background: #ffc044; color: #111; font-style: normal; font-size: 1vw; font-weight: 600; white-space: nowrap; border-radius: .3vw .3vw 0 0 }
+.row u,#grid u { position: absolute; z-index: 1; top: 0; right: 0; width: 2.4vw; padding: .3vw 0; background: #ffc044; color: #111; font-size: .92vw; line-height: 1; font-weight: 700; text-align: center; border-radius: 0 .65vw 0 .3vw }
+.row .selected em,.row .selected u { display: none }
+.browse .row button.selected { box-shadow: none }
+.browse .row button.selected:focus { box-shadow: 0 0 0 .24vw #fff }
+.browse .wide .selected i { bottom: .9vw; left: 1.7vw; max-width: 42.2vw; border-radius: 1vw }
+.browse .wide .selected label { bottom: 2.1vw }
+.browse .wide .selected .logo { bottom: 2.3vw }
+
+/* Épisodes : les saisons à gauche, trois épisodes à droite */
+.overlay header { display: none }
+#panel.series { display: flex; width: auto; margin: 0; height: 100vh; padding: 9vh 5vw 0 5.6vw }
+#panel.series > * { margin: 0 }
+#about { flex: none; width: 27.9vw; margin-right: 4.2vw !important }
+#about h1 { height: 12vh; font-size: 2.9vw; font-weight: 650; line-height: 1.05; overflow: hidden; display: flex; align-items: flex-end }
+#about h1 img { max-width: 24vw; max-height: 12vh; object-fit: contain; object-position: left bottom }
+#about > small { display: block; margin: 2.4vh 0 6vh; font-size: 1.35vw; font-weight: 500; color: #d9dade }
+#seasons button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 3.4vw; padding: 0 1.1vw; border-radius: .3vw; font-size: 1.5vw; font-weight: 500; color: #a9abb3 }
+#seasons small { font-size: 1.25vw; font-weight: 400 }
+#seasons .current { color: white }
+#seasons .current small { color: #d9dade }
+#seasons button:focus { background: none; color: white; box-shadow: inset 0 0 0 .24vw white }
+#episodes { flex: 1; min-width: 0 }
+#episodes h2 { font-size: 1.75vw; font-weight: 600; margin: 0 0 1.5vw }
+#results { contain: layout style }
+#results button { display: flex; align-items: center; width: 100%; height: 13.1vw; margin-bottom: 1.35vw; padding: 0; border-radius: .5vw; text-align: left }
+#results button:focus { background: #ffffff14; color: white; box-shadow: 0 0 0 .24vw white }
+#results button > div { position: relative; flex: none; width: 23.29vw; height: 13.1vw; border-radius: .5vw; overflow: hidden; background: #1a1a1d }
+#results img { width: 100%; height: 100%; object-fit: cover }
+#results button > div:after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 46%; background: linear-gradient(transparent,rgba(0,0,0,.82)) }
+#results b { position: absolute; z-index: 1; left: 1.1vw; bottom: .95vw; font-size: 1.4vw; font-weight: 600 }
+#results i { position: absolute; z-index: 1; left: 0; bottom: 0; height: .32vw; background: #ffc044 }
+#results u { position: absolute; z-index: 1; right: .9vw; bottom: .95vw }
+#results u svg { width: 1.7vw; stroke-width: 2.4 }
+#results button > span { flex: 1; min-width: 0; padding: 0 1.9vw }
+#results strong { display: block; font-size: 1.5vw; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#results small { margin-top: .55vw; font-size: 1.28vw; line-height: 1.68vw; font-weight: 400; color: #c3c5cc; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+#results em { display: block; margin-top: .5vw; font-style: normal; font-size: 1.2vw; font-weight: 400; color: #92949c }
+.choosing #results { opacity: .55 }
+#episodes p { display: block; width: auto; margin: 0 0 1.5vw; color: #b4b6be }
+#episodes > button { background: #2c2c30 }
+
+/* Titres similaires */
+#panel.more { width: auto; margin: 0; padding: 7.5vh 5vw 0 }
+#panel.more h2 { font-size: 2.3vw; font-weight: 600; margin-bottom: 1.7vw }
+.more #grid button { position: relative; width: 13.9vw; height: 20.85vw; margin: 0 1.3vw 1.3vw 0; padding: 0; border-radius: .55vw; text-align: left; background: #232323; font-size: 1.2vw }
+.more #grid button:nth-child(6n) { margin-right: 0 }
+.more #grid button:focus { box-shadow: 0 0 0 .24vw white; color: white }
+
+/* Lecteur : barre, aperçu, menus, propositions */
+#bar { position: relative; flex: 1; height: .36vw; margin: 0 1.4vw; border-radius: 1vw; background: #ffffff58 }
+#bar i { position: relative; display: block; height: 100%; border-radius: inherit; background: #ffc044 }
+#bar i:after { content: ""; position: absolute; right: -.55vw; top: -.37vw; width: 1.1vw; height: 1.1vw; border-radius: 50%; background: #ffc044; transform: scale(0) }
+.seeking #bar i:after { transform: none }
+#frame { position: absolute; bottom: 24vh; width: 17vw; overflow: hidden; border-radius: .5vw; background: #111; box-shadow: 0 0 0 .16vw white }
+#frame img { display: block; max-width: none }
+/* Le menu sort du bouton qui l’ouvre : même colonne, une pointe vers lui, et la barre reste en place. `placeMenu`
+   pose les bords. Pas de flou derrière, il coûterait un calcul par image de la vidéo sur la TV. */
+#tracks { z-index: 2; position: absolute; width: 28vw; max-height: 72vh; padding: 1.7vw 1.1vw .8vw; display: flex; flex-direction: column; border-radius: 1vw; background: #17171a; box-shadow: 0 .8vw 3vw rgba(0,0,0,.45) }
+#tracks:after { content: ""; position: absolute; left: var(--tip); bottom: -.55vw; width: 1.3vw; height: 1.3vw; margin-left: -.65vw; background: #17171a; border-radius: 0 0 .22vw 0; transform: rotate(45deg) }
+#tracks.under:after { top: -.55vw; bottom: auto; border-radius: .22vw 0 0 0 }
+#tracks h2 { margin: 0 0 1.4vw 1.4vw; font-size: 1.9vw; font-weight: 650 }
+#tracks button { position: relative; flex: none; display: flex; align-items: center; width: 100%; min-height: 3.75vw; margin-bottom: .3vw; padding: .55vw 1.4vw .55vw 3.9vw; border-radius: .5vw; text-align: left; font-size: 1.6vw; font-weight: 500; color: #c3c5cc }
+#tracks button svg { position: absolute; left: 1.35vw; width: 1.6vw }
+#tracks button > svg:first-child + span { color: white }
+#tracks button:focus,#tracks button:focus > svg:first-child + span { background: white; color: #111217 }
+#tracks span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#tracks small { display: block; font-size: 1.12vw; line-height: 1.4vw; font-weight: 400; opacity: .72; overflow: hidden; text-overflow: ellipsis }
+#tracks p { width: auto; margin: 0 0 1.5vw 3.9vw }
+#tracks[data-kind=look] button { padding-left: 1.4vw }
+#tracks em { margin-left: auto; width: 12.5vw; display: flex; align-items: center; justify-content: space-between; font-style: normal; font-size: 1.4vw }
+#tracks em:before,#tracks em:after { content: ""; width: .5vw; height: .5vw; border: solid; border-width: 0 0 .16vw .16vw; transform: rotate(45deg) }
+#tracks em:after { transform: rotate(225deg) }
+#tracks em.first:before,#tracks em.last:after { opacity: .2 }
+#tracks:not([hidden]) ~ #prompt { visibility: hidden }
+#prompt { z-index: 1; position: absolute; right: 5vw; bottom: 9vh; display: flex; align-items: center; justify-content: flex-end }
+#prompt button { position: relative; overflow: hidden; height: 3.7vw; margin-left: 1vw; padding: 0 1.9vw; border-radius: .5vw; font-size: 1.45vw; font-weight: 600; background: rgba(38,38,42,.92); white-space: nowrap }
+#prompt button:focus { background: white; color: #111217 }
+#prompt strong { position: absolute; right: 0; bottom: 100%; margin-bottom: 1.1vw; max-width: 60vw; font-size: 1.6vw; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 .1vw .5vw #000 }
+/* Le décompte remplit le bouton : gris sur blanc, une échelle par seconde. */
+#prompt button i { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(127,127,134,.42); transform: scaleX(0); transform-origin: 0 0; transition: transform 1s linear }
+#prompt button span { position: relative; display: flex; align-items: center }
+#prompt svg { width: 1.5vw; margin-right: .75vw }
+#prompt.still { top: 0; right: 0; bottom: 0; left: 0; flex-wrap: wrap; align-content: center; justify-content: center; background: rgba(0,0,0,.78) }
+#prompt.still h1 { width: 100%; margin-bottom: 2.6vw; text-align: center; font-size: 3.2vw; font-weight: 650 }
+#prompt.still button { margin: 0 .5vw }
+
+/* Les sous-titres tiennent le bas de l’image : ce qui est proposé se place au-dessus. */
+/* Le dégradé commence sous le texte : par-dessus, il le grisait. */
+#controls.captioned { background: linear-gradient(transparent 80%,rgba(0,0,0,.6) 87%,rgba(0,0,0,.92)) }
+.captioned ~ #prompt:not(.still) { bottom: 21vh }
+/* « Passer l’intro » : au-dessus de la barre et aligné sur elle. Il ne bouge pas quand la barre s’efface. */
+.captioned ~ #prompt.intro,#prompt.intro { right: 12vw; bottom: 21.5vh }
+
+/* Qualité : argent, spectre, contour. Jamais d’or, qui désigne ce qui est en cours (§8) */
+.quality { display: inline-flex; align-items: center }
+.quality u { margin-right: .65vw; font-size: 1.05vw; line-height: 1.55vw; font-weight: 700; letter-spacing: .02em; white-space: nowrap }
+.quality .metal { padding: 0 .5vw; border-radius: .32vw; color: #111217; font-weight: 800; background: linear-gradient(135deg,#d6dae2 0,#a4aab7 38%,#cbcfd8 55%,#8e94a2 100%) }
+.quality .spectrum { font-size: 1.15vw; color: transparent; background: linear-gradient(95deg,#bccdee,#d8cdee 45%,#eecbd0 75%,#eedfcd); -webkit-background-clip: text }
+.quality .word { font-size: 1.15vw; font-weight: 500; letter-spacing: 0; color: #ffffffd1 }
+.quality .outline { padding: 0 .45vw; border-radius: .32vw; font-weight: 600; color: #ffffffbf; box-shadow: inset 0 0 0 .09vw #ffffff66 }
+.quality .low { font-weight: 500; color: #ffffff80 }
+#served u { text-shadow: none }
+#served { height: 2.4vh; margin-top: 1vh; display: flex; justify-content: flex-end }
+#served u:last-child { margin-right: 0 }
+
+/* Où l’on en est : un seul trait, en retrait des bords, le vu en or et le reste en gris */
+.wide i,#results i { z-index: 2; left: .7vw; right: .7vw; bottom: .7vw; height: .26vw; border-radius: 1vw; max-width: none }
+.browse .wide .selected i { left: 1.7vw; right: 1.7vw; bottom: 1vw; max-width: none }
+#results button > div > b { bottom: 1.5vw }
+
+/* « … voir plus » : la pastille garde sa place, seul son fond change avec la sélection. */
+#copy p b { display: inline-block; font-weight: 650; color: white; line-height: 1.7vw; padding: 0 .5vw; margin-left: -.35vw; border-radius: .35vw }
+#copy p:focus { color: white; outline: 0 }
+#copy p:focus b { background: white; color: #111217 }
+/* La description entière, sur l'image assombrie. */
+.reading #copy { visibility: hidden }
+#panel.story { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; margin: 0; padding: 14vh 6vw 10vh; overflow: hidden; background: rgba(6,6,8,.9); z-index: 5 }
+#panel.story div { outline: 0; width: 56vw }
+#panel.story h1 { font-size: 3.2vw; font-weight: 650; margin-bottom: 1.6vw }
+#panel.story span { display: block; font-size: 1.75vw; line-height: 2.75vw; color: #eceef2 }

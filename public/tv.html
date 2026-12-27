@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laterna TV</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="preload" href="/tv/outfit-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/tv/outfit-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/tv/outfit-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/tv/outfit-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tv/style.css">
+</head>
+<body class="start">
+  <img id="splash" src="/icon.svg" alt="Laterna">
+  <header>
+    <button id="account" hidden aria-label="Compte"></button>
+    <nav hidden>
+      <button id="find" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg></button>
+      <button>Accueil</button><button>Films</button><button>Séries</button><button id="saved">Mon Laterna</button>
+    </nav>
+  </header>
+  <div id="art">
+    <img alt=""><img alt="">
+  </div>
+  <form hidden>
+    <h1>Laterna</h1>
+    <p>Votre compte Jellyfin</p>
+    <input required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Identifiant" aria-label="Identifiant">
+    <input type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
+    <button type="button" id="reveal">Afficher le mot de passe</button>
+    <button>Se connecter</button>
+    <button type="button" id="address" hidden>Changer d’adresse</button>
+    <div id="note" role="alert"></div>
+  </form>
+  <main hidden>
+    <div id="hero">
+      <img id="scene" alt="" hidden>
+      <div id="copy">
+      <div id="name"><img hidden alt=""><h1></h1></div>
+      <div id="meta"></div>
+      <p></p>
+      <div id="actions"></div>
+      </div>
+      <div id="dots"></div>
+    </div>
+    <div id="rails"></div>
+    <div id="context">
+      <div id="summary"></div>
+      <p id="synopsis"></p>
+      <h2 id="nextRow"></h2>
+      <div id="peek"></div>
+    </div>
+  </main>
+  <div id="panel" hidden></div>
+  <div id="status" role="status"></div>
+  <aside hidden>
+    <video playsinline></video>
+    <div id="veil"><div id="pauseTitle"><img hidden alt=""><span></span><small></small></div></div>
+    <canvas id="still" hidden></canvas>
+    <div id="waiting" role="status" aria-label="Chargement" hidden><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><circle cx="24" cy="24" r="21" stroke-dasharray="36 96"/></svg><span></span></div>
+    <div id="tracks" hidden></div>
+    <div id="preview"><span id="sample">Exemple de sous-titre</span></div>
+    <div id="controls">
+      <div id="now"><strong></strong><span id="episode"></span><div id="served"></div></div>
+      <div id="tools">
+        <button id="leave" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg></button>
+        <button id="options" aria-label="Options"><svg viewBox="0 0 24 24"><path d="M4 7.5A9.2 9.2 0 1 1 2.8 12M3.6 3v4.8h4.8"/><path d="M10 8.6v6.8l5.4-3.4z" fill="currentColor"/></svg></button>
+        <button id="next" aria-label="Épisode suivant" hidden><svg viewBox="0 0 24 24"><path d="M4 4v16M8.5 4.5v15L21 12z"/></svg></button>
+      </div>
+      <div id="seek"><i id="state"></i><span id="elapsed"></span><div id="bar"><i></i></div><span id="timecode"></span><div id="frame" hidden></div></div>
+      <div id="timing">
+        <button id="sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>Audio</button>
+        <button id="captions"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h3m4 0h5M6 16h6m4 0h2"/></svg>Sous-titres</button>
+        <button id="look" aria-label="Apparence des sous-titres"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M10.3 2.8h3.4l.6 2.7 1.7 1 2.6-.9 1.7 3-2 1.8v2.2l2 1.8-1.7 3-2.6-.9-1.7 1-.6 2.7h-3.4l-.6-2.7-1.7-1-2.6.9-1.7-3 2-1.8v-2.2l-2-1.8 1.7-3 2.6.9 1.7-1z"/></svg></button>
+      </div>
+    </div>
+    <div id="prompt" hidden></div>
+  </aside>
+  <script src="/tv/en.js"></script>
+  <script src="/tv/app.js"></script>
+</body>
+</html>
