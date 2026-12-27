@@ -429,7 +429,7 @@ export class MseLabRun {
           at: this.film.at,
           muted: this.muted,
           managed: "ManagedMediaSource" in window,
-          changeType: typeof SourceBuffer !== "undefined" && "changeType" in SourceBuffer.prototype,
+          changeType: ["ManagedSourceBuffer", "SourceBuffer"].some((name) => "changeType" in ((window as unknown as Record<string, { prototype: object } | undefined>)[name]?.prototype ?? {})),
           leftMs: this.deadline - Date.now(),
         },
       }),

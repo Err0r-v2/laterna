@@ -77,6 +77,8 @@ function sampleEntryOf(b: Uint8Array, trak: Box): { entry: Uint8Array; type: str
       entry.set([0x68, 0x76, 0x63, 0x31], 4);
       return { entry, type: "hvc1", codec: hevcCodecString(inner(78, "hvcC")) ?? "" };
     case "hvc1":
+    // Dolby Vision : la même entrée HEVC, une boîte de plus. Relue seulement pour ses instants, l'en-tête reste celui du moteur.
+    case "dvh1":
       return { entry, type: first.type, codec: hevcCodecString(inner(78, "hvcC")) ?? "" };
     case "avc1":
       return { entry, type: first.type, codec: avcCodecString(inner(78, "avcC")) ?? "" };

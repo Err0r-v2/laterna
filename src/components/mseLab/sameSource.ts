@@ -37,6 +37,8 @@ export interface JoinReport {
   /** Le trou que la norme a ouvert devant le raccord, et comment il a été fermé. */
   holeS: number;
   stretched: boolean;
+  /** Le trou resté après l'envoi, vu dans le tampon, et refermé de même. */
+  gapS?: number;
   codecChange: "changeType" | "init";
   removeMs: number;
   appendMs: number;
@@ -229,6 +231,27 @@ export class SameSource {
     return { holeS: Math.max(0, joinAt - before), removeMs: performance.now() - began };
   }
 
+  /**
+   * Safari retire, à l'envoi, des images d'avant le raccord que son `remove` avait laissées : 40 à 170 ms de trou au retour
+   * à l'original, trois films sur trois façons (iPhone, 27/12/2026). On regarde donc aussi après, et on étire d'autant.
+   */
+  private async closeGap(joinAt: number, lane: LaneInit, samples: ReturnType<typeof readSamples>): Promise<number> {
+    const ranges = this.videoOps.buffer.buffered;
+    let before = -1;
+    let after = Infinity;
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.end(i) > joinAt) after = Math.min(after, ranges.start(i));
+      else before = Math.max(before, ranges.end(i));
+    }
+    const gapS = before >= 0 && Number.isFinite(after) ? Math.max(0, after - before) : 0;
+    // Au-delà d'une demi-seconde, ce n'est plus un raccord : la tenir figerait l'image.
+    if (this.fillHoles && gapS > 0.001 && gapS < 0.5) {
+      const ticks = Math.ceil((joinAt - before) * lane.info.timescale);
+      await this.append(this.videoOps, mediaSegment(lane.info, 1, stretchFirst(samples, ticks)));
+    }
+    return gapS;
+  }
+
   last: JoinReport | null = null;
 
   private async joinOriginal(fragment: Uint8Array, samples: ReturnType<typeof readSamples>, joinAt: number): Promise<void> {
@@ -239,8 +262,9 @@ export class SameSource {
     const ticks = Math.round(holeS * this.originalLane.info.timescale);
     const stretched = this.fillHoles && ticks > 0;
     await this.append(this.videoOps, stretched ? mediaSegment(this.originalLane.info, 1, stretchFirst(samples, ticks)) : fragment);
+    const gapS = await this.closeGap(joinAt, this.originalLane, samples);
     this.joinedAt = joinAt;
-    this.last = { to: "original", joinAt, headAt, holeS, stretched, codecChange: how, removeMs, appendMs: performance.now() - began };
+    this.last = { to: "original", joinAt, headAt, holeS, stretched, gapS, codecChange: how, removeMs, appendMs: performance.now() - began };
   }
 
   /** Passe à une version allégée. Rend ce que le raccord a fait ; la tête l'atteint à `joinAt`. */
@@ -268,6 +292,7 @@ export class SameSource {
       const ticks = Math.round(holeS * lane.info.timescale);
       const stretched = this.fillHoles && ticks > 0;
       await this.append(this.videoOps, mediaSegment(lane.info, 1, stretched ? stretchFirst(samples, ticks) : samples));
+      const gapS = await this.closeGap(joinAt, lane, samples);
       this.picture = { kind: "light", session, next: index + 1 };
       this.joinedAt = joinAt;
       if (sound === "light" && session.audio && this.audioOps) {
@@ -275,7 +300,7 @@ export class SameSource {
         await this.describe(this.audioOps, session.audio.mime, session.init(session.audio));
         this.sound = { kind: "light", session, next: session.segments.findIndex((s) => s.at + s.duration + this.delay > audioEnd) };
       }
-      return (this.last = { to: label, joinAt, headAt, holeS, stretched, codecChange, removeMs, appendMs: performance.now() - began });
+      return (this.last = { to: label, joinAt, headAt, holeS, stretched, gapS, codecChange, removeMs, appendMs: performance.now() - began });
     });
   }
 

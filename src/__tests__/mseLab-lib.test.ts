@@ -41,6 +41,22 @@ describe("les morceaux de Jellyfin", () => {
     expect(firstVariantUrl("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain.m3u8?b=2\n", "http://h/x/master.m3u8")).toBe("http://h/x/main.m3u8?b=2");
   });
 
+  // Un film Dolby Vision arrêtait le labo sur iPhone (« piste dvh1 non prévue », 27/12/2026).
+  it("lit l'en-tête Dolby Vision du moteur comme le HEVC qu'il est", () => {
+    const hvcC = Uint8Array.from([1, 2, 0x20, 0, 0, 0, 0x90, 0, 0, 0, 0, 0, 153, 0xf0, 0, 0xfc, 0xfd, 0xfa, 0xfa, 0, 0, 0x0f, 0]);
+    const entry = new Uint8Array(86 + 8 + hvcC.length);
+    const v = new DataView(entry.buffer);
+    v.setUint32(0, entry.length);
+    entry.set(Buffer.from("dvh1"), 4);
+    v.setUint32(86, 8 + hvcC.length);
+    entry.set(Buffer.from("hvcC"), 90);
+    entry.set(hvcC, 94);
+    const info = { id: 1, kind: "video" as const, timescale: 24000, sampleEntry: entry, width: 3840, height: 2160, language: "und" };
+    const lane = readInit(laneInit({ kind: "video", codec: "", mime: "", mediaStart: 0, info }, 10)).video!;
+    expect(lane.info.timescale).toBe(24000);
+    expect(lane.codec).toMatch(/^hvc1\.2\./);
+  });
+
   it("réécrit chaque piste seule, décalée, sans toucher aux octets", () => {
     const file = new Uint8Array(readFileSync("src/__tests__/fixtures/mp4/d-fragmented.mp4"));
     const { video, audio } = readInit(file);
