@@ -156,6 +156,7 @@ beforeEach(() => {
     })
   );
   playback.session = { itemId: "film", openId: 1, resumeAt: 0, title: "Film" };
+  window.localStorage.clear();
   writePlaybackQuality("auto");
   fake.listeners = new Map();
   fake.config = null;
@@ -822,6 +823,97 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     const stop = reported.find((r) => r.kind === "stop")!.fields;
     expect(stop.lighterCleared).toBe(true);
     expect(stop.slowLink).toContain("lien rétabli");
+  });
+
+  /** La lecture avance d'une seconde par seconde, tampon plein, et le vrai fichier se lit à `probeBps`. */
+  async function playOn(seconds: number, from: { at: number }) {
+    for (let i = 0; i < seconds; i++) {
+      from.at += 1;
+      for (const [key, value] of Object.entries({
+        paused: false,
+        readyState: 4,
+        duration: 7200,
+        currentTime: from.at,
+        buffered: { length: 1, start: () => 0, end: () => from.at + 40 },
+      })) Object.defineProperty(video(), key, { value, configurable: true, writable: true });
+      await act(async () => void fireEvent(video(), new Event("timeupdate")));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    }
+  }
+  function serveFile(probeBps: number) {
+    const before = globalThis.fetch;
+    const probes: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).includes("static=true")) return before(url, init);
+      probes.push(String(url));
+      let sent = 0;
+      const read = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        sent += 1;
+        return sent > 100 ? { done: true } : { done: false, value: new Uint8Array(Math.round(probeBps / 80)) };
+      };
+      return Promise.resolve({ ok: true, body: { getReader: () => ({ read, cancel: async () => {} }) } });
+    });
+    return probes;
+  }
+
+  it("le lien revenu : le film remonte à l'original pendant la lecture, sur le préchauffage préparé, sans message d'allégée", async () => {
+    switchedTo({ targetBps: 1_000_000, tier: 2 }, { resumeAt: 600 });
+    await mounted();
+    await picture();
+    const probes = serveFile(40_000_000);
+    const clock = { at: 600 };
+    await flow(5_000_000, 5);
+    await playOn(50, clock);
+    expect(probes).toEqual([]);
+    await flow(5_000_000, 5);
+    await playOn(8, clock);
+    expect(probes).toEqual(["/api/jellyfin/stream/film/stream.ts?static=true&mediaSourceId=source"]);
+    const prepared = startBodies.filter((b) => b.prewarm === true);
+    expect(prepared).toHaveLength(1);
+    expect(prepared[0]).toMatchObject({ maxBitrate: 100_000_000 });
+    expect(prepared[0].lighter).toBeUndefined();
+    const negotiations = startBodies.length;
+    await playOn(20, clock);
+    const climbs = reported.filter((r) => r.kind === "start" && r.fields.why === "climb");
+    expect(climbs).toHaveLength(1);
+    expect(climbs[0].fields.lighterMbps).toBeUndefined();
+    expect(climbs[0].fields.prewarm).toMatchObject({ used: true });
+    // Le préchauffage repris : aucune négociation de plus, et la position préparée.
+    expect(startBodies).toHaveLength(negotiations);
+    expect(document.querySelector("[data-lighter-switch-notice]")).toBeNull();
+    cleanup();
+    expect(carriedLighter()).toBeNull();
+  });
+
+  it("le lien à moitié revenu : un meilleur palier, pas l'original", async () => {
+    switchedTo({ targetBps: 600_000, tier: 3 }, { resumeAt: 600 });
+    await mounted();
+    await picture();
+    serveFile(6_000_000);
+    const clock = { at: 600 };
+    await playOn(54, clock);
+    await flow(700_000, 5);
+    await playOn(30, clock);
+    const climbs = reported.filter((r) => r.kind === "start" && r.fields.why === "climb");
+    expect(climbs).toHaveLength(1);
+    expect(Number(climbs[0].fields.lighterMbps)).toBeGreaterThanOrEqual(2.5);
+    expect(Number(climbs[0].fields.lighterMbps)).toBeLessThanOrEqual(3.1);
+    expect(climbs[0].fields.lighterTier).toBe(2);
+  });
+
+  it.each(["original", "lent"])("aucune remontée (%s)", async (why) => {
+    switchedTo({ targetBps: 600_000, tier: 3 }, { resumeAt: 600 });
+    await mounted();
+    await picture();
+    const probes = serveFile(40_000_000);
+    if (why === "original") act(() => writePlaybackQuality("original"));
+    const clock = { at: 600 };
+    await playOn(54, clock);
+    await flow(why === "lent" ? 80_000 : 5_000_000, 5);
+    await playOn(30, clock);
+    expect(probes).toEqual([]);
+    expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(0);
   });
 
   it("le lien à 100 % du besoin classique : la mémoire reste — la lecture suivante sera allégée", async () => {

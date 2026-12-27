@@ -52,7 +52,9 @@ export type ServerStartWhy =
   /** Un échelon de l'échelle de repli audio, après une erreur de l'élément. */
   | "ladder"
   /** La bascule automatique sur la version allégée, sur une connexion trop lente (§78) : débit abaissé. */
-  | "lighter";
+  | "lighter"
+  /** L'inverse, pendant le film : le lien est revenu, un meilleur palier ou l'original (`linkClimb.ts`). */
+  | "climb";
 
 export const SERVER_START_WHY_LABELS: Record<ServerStartWhy, string> = {
   open: "ouverture",
@@ -66,6 +68,7 @@ export const SERVER_START_WHY_LABELS: Record<ServerStartWhy, string> = {
   "cast-reload": "relance de la diffusion (page rechargée)",
   ladder: "relance après erreur",
   lighter: "bascule en version allégée",
+  climb: "remontée en qualité",
 };
 
 export function isStartWhy(why: unknown): why is ServerStartWhy {

@@ -156,6 +156,8 @@ describe("D — la version allégée : débit adapté et dégressif", () => {
     expect(nextLighter(300_000, 1_200_000, null)?.targetBps).toBe(350_000);
     expect(nextLighter(null, 1_200_000, null)?.targetBps).toBe(1_000_000);
     expect(nextLighter(100_000, 300_000, null)).toBeNull();
+    // Le lien revenu pendant le préchauffage porte deux fois l'original : rien à alléger.
+    expect(nextLighter(50_000_000, 21_000_000, null)).toBeNull();
   });
 
   it("le barème de largeur : HEVC 720p jusqu'à 2,5 Mbit/s puis 1080p ; H.264 720p sous 6 puis 1080p ; jamais au-delà", () => {

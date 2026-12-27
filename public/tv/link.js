@@ -78,6 +78,7 @@
       ? Math.round(half / 100000) * 100000
       : STEPS.find(step => step < before && (!measured || step <= measured * 0.75)) || STEPS[STEPS.length - 1];
     if (need > 0 && target >= need) {
+      if (measured && measured / 2 >= need) return null;
       const most = target;
       target = STEPS.find(step => step < need && step <= most);
       if (!target) return null;

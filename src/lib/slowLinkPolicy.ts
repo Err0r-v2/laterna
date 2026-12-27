@@ -239,6 +239,8 @@ export function nextLighter(measuredBps: number | null | undefined, needBps: num
           Math.round(half / 100_000) * 100_000
         : LOW_STEPS_BPS.find((step) => step < before && (measured === null || step <= measured * LOW_STEP_SHARE)) ?? LIGHTER_FLOOR_BPS;
     if (typeof needBps === "number" && Number.isFinite(needBps) && needBps > 0 && target >= needBps) {
+      // La moitié du lien porte déjà ce flux : il est revenu entre-temps, descendre n'y changerait rien.
+      if (measured !== null && measured / 2 >= needBps) return null;
       const most = target;
       target = LOW_STEPS_BPS.find((step) => step < needBps && step <= most);
       if (target === undefined) return null;
@@ -338,6 +340,11 @@ export function measuredBps(measure: LinkMeasure | null | undefined): number | n
  */
 export class StutterWatch {
   private waits: number[] = [];
+
+  /** Un autre flux commence (la remontée, `linkClimb.ts`) : les blocages du précédent ne le jugent pas. */
+  forget(): void {
+    this.waits = [];
+  }
 
   /** Un blocage en cours atteint 5 s. Vrai : basculer. */
   longWait(_now: number, network: boolean): boolean {

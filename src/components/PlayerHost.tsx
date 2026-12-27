@@ -46,6 +46,7 @@ import {
 import { cancelPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFields, prewarmFits, takeOrdinaryPrewarm, takePrewarm, warmSegmentAt, type Prewarm } from "@/lib/lighterPrewarm";
 import { directReloadIntent, reloadLighterOf, reloadPage, shouldReloadDirect } from "@/lib/serverReload";
 import { SlowLinkRunner, type SeekSignal, type SlowLinkHost } from "@/lib/slowLinkRunner";
+import { LinkClimb, type ClimbHost } from "@/lib/linkClimb";
 import { forgetLighterCarry, readPlaybackQuality, usePlaybackQuality } from "@/lib/playbackQuality";
 import { livePosition } from "@/lib/hlsRecovery";
 import { noteSeriesLanguage } from "@/lib/noteSeriesLanguage";
@@ -651,6 +652,10 @@ function ActivePlayer({
    * tenu, et le saut qui attend son image. Ce qu'elle lit de ce lecteur lui est rattaché plus bas.
    */
   const [runner] = useState(() => new SlowLinkRunner());
+  /** L'inverse : la remontée en qualité pendant le film, quand le lien revient (`linkClimb.ts`, 27/12/2026). */
+  const [linkClimb] = useState(() => new LinkClimb());
+  /** Le fichier d'origine tel quel, dont la remontée lit un morceau pour mesurer le lien. */
+  const sourceFileUrlRef = useRef<string | null>(null);
   /** La décision en pleine lecture, rappelée quand un préchauffage de saccades est prêt. */
   const playbackDecisionRef = useRef<(triggered?: boolean, early?: boolean) => void>(() => {});
   /**
@@ -865,6 +870,7 @@ function ActivePlayer({
     if (logSession.current.itemId !== itemId) {
       // Avant que le fil du journal change : l'annulation s'écrit dans la séance qui a préparé.
       runner.titleChanged();
+      linkClimb.reset();
       startServerTitleSession(itemId, logSession, titleRefs);
       // La main rendue reste à part : elle appartient à la garde « un seul `stop` par séance »
       // (`useServerSessionRecord`), dont la fusion avec le natif n'est pas tranchée (audit F1-4).
@@ -873,7 +879,7 @@ function ActivePlayer({
     // `cast` ne se lit plus « séance ouverte pour diffuser » seulement : une route établie depuis
     // les commandes de la vidéo compte aussi, pour les lignes qui suivent (arrêt compris).
     logContext.current = { itemId, title, cast: castSession || castActive, bench: session.bench, scene: scene.logFields, session: logSession.current.id, agent };
-  }, [itemId, title, castSession, castActive, session.bench, agent, scene.logFields, titleRefs, runner]);
+  }, [itemId, title, castSession, castActive, session.bench, agent, scene.logFields, titleRefs, runner, linkClimb]);
   const [introSkip, setIntroSkip] = useState<{ start: number; end: number } | null>(null);
   const [recapSkip, setRecapSkip] = useState<{ start: number; end: number } | null>(null);
   const [creditsStart, setCreditsStart] = useState<number | null>(null);
@@ -1386,6 +1392,8 @@ function ActivePlayer({
       // lecture suivante revienne au lecteur natif (`LinkRecovery`, §78).
       setLighterAllowed(data.lighterAllowed !== false);
       classicNeedRef.current = typeof data.sourceBitrateBps === "number" && data.sourceBitrateBps > 0 ? data.sourceBitrateBps : null;
+      const container = (data.playbackInfo as PlaybackInfoSummary | undefined)?.container?.split(",")[0];
+      sourceFileUrlRef.current = container && data.mediaSourceId ? `/api/jellyfin/stream/${itemId}/stream.${container}?static=true&mediaSourceId=${data.mediaSourceId}` : null;
 
       // Un préchauffage n'a rien annoncé à Jellyfin (`prewarm: true`) : la séance l'annonce elle-même.
       setPlaySession({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, ...(warmed ? { announce: true } : {}) });
@@ -2407,6 +2415,7 @@ function ActivePlayer({
         carriedOnlyRef.current = false;
         noteLighterOrigin({ kind: "switch", at: resumeAt });
         switchedAtRef.current = Date.now();
+        linkClimb.descended(Date.now());
         // Le lien rétabli s'est jugé contre le palier d'avant : une nouvelle bascule le dément. Sans cela, le
         // retour en pleine qualité restait acquis et la lecture suivante repartait sur le lien lent (24/12/2026).
         recoveryRef.current = new LinkRecovery();
@@ -2454,7 +2463,7 @@ function ActivePlayer({
       position: positionNow,
       seekSignal: setSeekSignal,
     } satisfies SlowLinkHost);
-  }, [runner, itemId, startPlayback, t, noteLighterOrigin, positionNow]);
+  }, [runner, linkClimb, itemId, startPlayback, t, noteLighterOrigin, positionNow]);
 
   /**
    * Les saccades en pleine lecture (§78) : un problème visible (`StutterWatch`). `decidePlayback` :
@@ -2481,8 +2490,9 @@ function ActivePlayer({
     () => () => {
       runner.drop("lecteur fermé");
       runner.dispose();
+      linkClimb.reset();
     },
-    [runner]
+    [runner, linkClimb]
   );
   // Démonté pendant que le segment de la reprise se chargeait (LECTEUR-2) : la requête est interrompue.
   useEffect(
@@ -2516,7 +2526,7 @@ function ActivePlayer({
    * Pendant une version allégée, le lien retrouve-t-il de quoi porter la lecture classique (§78,
    * `LinkRecovery`) ? Sa capacité sur les 10 dernières secondes contre 110 % du besoin du fichier
    * d'origine ; tenue 10 s, la mémoire des deux minutes s'efface : la lecture suivante revient au
-   * lecteur natif. Le film en cours reste allégé jusqu'à sa fin.
+   * lecteur natif. Le film en cours, lui, remonte par `LinkClimb`, juste après.
    */
   useEffect(() => {
     if (!lighterStep) return;
@@ -2530,6 +2540,65 @@ function ActivePlayer({
     }, 1000);
     return () => clearInterval(id);
   }, [lighterStep]);
+
+  /**
+   * La remontée pendant le film (27/12/2026, `linkClimb.ts`) : jusque-là, une coupure de deux minutes laissait
+   * tout le reste du film en 480p. Par hls.js seulement : Safari en HLS natif ne mesure rien, et y changer de
+   * flux demande de recharger la page.
+   */
+  useEffect(() => {
+    if (!lighterStep || !hlsJs) return;
+    const bufferAhead = () => {
+      const video = videoRef.current;
+      if (!video) return 0;
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= video.currentTime + 0.5 && video.buffered.end(i) > video.currentTime) return video.buffered.end(i) - video.currentTime;
+      }
+      return 0;
+    };
+    const host: ClimbHost = {
+      itemId,
+      ready: () => {
+        const video = videoRef.current;
+        const opts = lastPlaybackOpts.current;
+        return (
+          !!video && !video.paused && !video.seeking && !video.ended && hasPlayedOnce.current && bufferAhead() > 2 &&
+          document.visibilityState !== "hidden" && autoLighterRef.current && !unstableRef.current && !errorRef.current && !castActiveRef.current &&
+          hlsRef.current !== null && runner.held === null && runner.seekPending === null &&
+          // Une ouverture qui a dû renoncer à un codec garde ses réglages : pas d'essai par-dessus.
+          !opts?.videoH264Only && !opts?.forceAudioTranscode && !opts?.disableAudioCodecs?.length && learnedExclusions.current.length === 0
+        );
+      },
+      position: positionNow,
+      remaining: () => {
+        const duration = videoRef.current?.duration ?? 0;
+        return Number.isFinite(duration) ? duration - positionNow() : 0;
+      },
+      bufferAhead,
+      currentStep: () => negotiatedStepRef.current,
+      sourceBps: () => classicNeedRef.current,
+      capacityBps: () => measuredBps(linkMeterRef.current?.recentMeasure(PLAYBACK_MEASURE_WINDOW_MS)),
+      maxBitrate: pickMaxBitrate,
+      audioStreamIndex: () => lastPlaybackOpts.current?.audioStreamIndex,
+      probeUrl: () => sourceFileUrlRef.current,
+      note: (what) => slowLogRef.current.note(what),
+      climb: (target, at, capacityBps) => {
+        if (target.kind === "step") switchStepRef.current = { itemId, step: target.step };
+        else {
+          // Ni le palier de ce titre, ni celui dont la séance avait hérité : l'original, et la lecture suivante aussi.
+          switchStepRef.current = null;
+          sessionLighterRef.current = undefined;
+          forgetLighterCarry();
+        }
+        // Les blocages d'avant jugeaient un autre flux.
+        stutterRef.current.forget();
+        const quality = target.kind === "step" ? `${mbps(target.step.targetBps)} Mb/s` : "original";
+        startPlayback({ ...lastPlaybackOpts.current, resumeAt: at, cause: { why: "climb", trigger: `${quality} (lien à ${mbps(capacityBps)} Mb/s)` } });
+      },
+    };
+    const id = setInterval(() => linkClimb.tick(host, Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [lighterStep, hlsJs, itemId, linkClimb, runner, startPlayback, positionNow]);
 
   useRebufferBadge(videoRef, videoKey, hasPlayedOnce, lastSeekAt, rebufferTimestamps, setBadConnection);
 
