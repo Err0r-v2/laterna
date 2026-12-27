@@ -237,7 +237,7 @@ describe("le panneau technique", () => {
     const slow = slowLinkVerdict({ bytes: 1_200_000, receivingMs: 30_000 }, NEED)!;
     const info = { playMethod: "DirectStream" as const, transcodeReasons: [], container: "ts", video: null, audio: null };
     const rows = rowsOf(describeJellyfinPlayback(info, null, null, t, frozenReading(slow)));
-    expect(rows["player.info.linkReceived"]).toBe("0.3 Mb/s");
+    expect(rows["player.info.linkReceived"]).toBe("320 kb/s");
     expect(rows["player.info.linkVerdict"]).toBe("player.info.linkSlow · player.info.linkFrozen");
     expect(linkVerdictWord(frozenReading(slow))).toBe("trop lente");
   });

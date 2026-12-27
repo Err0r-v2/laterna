@@ -3445,7 +3445,7 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(seen.slice(0, 4)).not.toContain("hint");
     expect(seen[5]).toBe("hint");
     expect(prewarms).toHaveLength(1);
-    expect(prewarms[0].options).toMatchObject({ itemId: "item-1", step: { targetBps: 1_500_000, tier: 1 }, startSeconds: 0 });
+    expect(prewarms[0].options).toMatchObject({ itemId: "item-1", step: { targetBps: 350_000, tier: 1 }, startSeconds: 0 });
     // À 10 s le préchauffage tourne encore : on l'attend.
     await more(40_000, 3);
     expect(onFallback).not.toHaveBeenCalled();
@@ -3454,9 +3454,9 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(onFallback).toHaveBeenCalledTimes(1);
     const [reason, takeover] = onFallback.mock.calls[0];
     expect(reason).toBe("connexion trop lente (version allégée demandée)");
-    expect(takeover).toMatchObject({ lighter: { targetBps: 1_500_000, tier: 1 }, resumeAt: 0, subtitleStreamIndex: null });
+    expect(takeover).toMatchObject({ lighter: { targetBps: 350_000, tier: 1 }, resumeAt: 0, subtitleStreamIndex: null });
     const line = logged("fallback")[0].fields;
-    expect(line).toMatchObject({ lighterMbps: 1.5, lighterTier: 1, quality: "auto", needMbps: 3.9 });
+    expect(line).toMatchObject({ lighterMbps: 0.4, lighterTier: 1, quality: "auto", needMbps: 3.9 });
     expect(line.slowLink).toContain("préchauffage (ouverture)");
     expect(line.slowLink).toContain("bascule (ouverture)");
     expect(cancelPrewarmSpy).not.toHaveBeenCalled();
@@ -3471,7 +3471,7 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     await more(170_000, 9);
     expect(onFallback).not.toHaveBeenCalled();
     await more(170_000, 3);
-    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 1_500_000, tier: 1 } }));
+    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 600_000, tier: 1 } }));
   });
 
   it("la première image arrive : le préchauffage est annulé (transcodage arrêté), le film part en natif", async () => {
@@ -3712,10 +3712,10 @@ describe("pendant la lecture : les saccades (§78)", () => {
     expect(prewarms).toHaveLength(0);
     await act(async () => void vi.advanceTimersByTime(2_000));
     expect(prewarms).toHaveLength(1);
-    expect(prewarms[0].options.step).toEqual({ targetBps: 1_500_000, tier: 1 });
+    expect(prewarms[0].options.step).toEqual({ targetBps: 350_000, tier: 1 });
     act(() => prewarms[0].settle(true));
     await act(async () => void vi.advanceTimersByTime(1_100));
-    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 1_500_000, tier: 1 } }));
+    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 350_000, tier: 1 } }));
   });
 
   it("l'image revient après le saut : le préchauffage est annulé", async () => {

@@ -29,13 +29,13 @@ const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
 const measures: LinkMeasure[] = [0, 1000, 5000, 9999, 10_000, 20_000].flatMap(receivingMs =>
   [0, 100_000, 262_144, 1_000_000, 4_000_000, 20_000_000].map(bytes => ({ receivingMs, bytes })));
-const needs = [1_000_000, 4_000_000, 16_000_000, 80_000_000];
+const needs = [300_000, 1_000_000, 4_000_000, 16_000_000, 80_000_000];
 
 describe("le réseau sur la TV suit les règles du site", () => {
   it("choisit les mêmes paliers", () => {
-    for (const measured of [null, 300_000, 2_000_000, 5_000_000, 10_000_000, 60_000_000])
+    for (const measured of [null, 300_000, 700_000, 900_000, 1_400_000, 2_000_000, 5_000_000, 10_000_000, 60_000_000])
       for (const need of needs)
-        for (const previous of [null, { targetBps: 1_500_000, tier: 2 }, { targetBps: 8_000_000, tier: 1 }])
+        for (const previous of [null, { targetBps: 350_000, tier: 4 }, { targetBps: 600_000, tier: 3 }, { targetBps: 1_000_000, tier: 3 }, { targetBps: 1_500_000, tier: 2 }, { targetBps: 2_500_000, tier: 1 }, { targetBps: 8_000_000, tier: 1 }])
           expect(plain(link.next(measured, need, previous))).toEqual(nextLighter(measured, need, previous));
   });
 

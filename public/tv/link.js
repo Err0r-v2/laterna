@@ -4,7 +4,7 @@
 // les deux versions sur les mêmes mesures ; changer un seuil d'un seul côté le fait échouer.
 (function (root) {
   "use strict";
-  const FLOOR = 1500000, PROOF = 256 * 1024;
+  const STEPS = [1500000, 1000000, 600000, 350000], PROOF = 256 * 1024;
 
   // Chaque instant une fois : six requêtes parallèles partagent un lien, elles ne le multiplient pas.
   function union(spans) {
@@ -69,15 +69,20 @@
 
   const rate = measure => measure.receivingMs > 0 && measure.bytes > 0 ? measure.bytes * 8000 / measure.receivingMs : null;
 
-  // Le palier suivant : la moitié du débit mesuré, jamais sous 1,5 Mbit/s. `null` au plancher.
+  // Le palier suivant : la moitié du débit mesuré ; sous 1,5 Mbit/s, un palier fixe. `null` au plancher.
   function next(measured, need, previous) {
-    let target;
-    if (previous) {
-      if (previous.targetBps <= FLOOR) return null;
-      target = measured ? Math.min(previous.targetBps / 2, measured / 2) : previous.targetBps / 2;
-    } else target = measured ? measured / 2 : FLOOR;
-    target = Math.max(FLOOR, Math.round(Math.max(FLOOR, target) / 100000) * 100000);
-    return need > 0 && target >= need ? null : { targetBps: target, tier: (previous ? previous.tier : 0) + 1 };
+    const before = previous ? previous.targetBps : Infinity;
+    if (before <= STEPS[STEPS.length - 1]) return null;
+    const half = Math.min(before / 2, measured ? measured / 2 : previous ? Infinity : STEPS[0]);
+    let target = half >= STEPS[0]
+      ? Math.round(half / 100000) * 100000
+      : STEPS.find(step => step < before && (!measured || step <= measured * 0.75)) || STEPS[STEPS.length - 1];
+    if (need > 0 && target >= need) {
+      const most = target;
+      target = STEPS.find(step => step < need && step <= most);
+      if (!target) return null;
+    }
+    return { targetBps: target, tier: (previous ? previous.tier : 0) + 1 };
   }
 
   // Avant la première image, ou dix secondes après un saut resté sans image. Une coupure n'est pas une lenteur.

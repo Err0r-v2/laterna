@@ -407,14 +407,14 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
     await mounted();
     await trickle(40_000, 9);
     expect(prewarmBodies()).toHaveLength(1);
-    expect(prewarmBodies()[0]).toMatchObject({ itemId: "film", maxBitrate: 1_500_000, lighter: true, prewarm: true });
+    expect(prewarmBodies()[0]).toMatchObject({ itemId: "film", maxBitrate: 350_000, lighter: true, prewarm: true });
     await settleAll();
     await trickle(40_000, 2);
     await settleAll();
     // Une seule négociation de lecture : la première ; la bascule a repris la réponse du préchauffage.
     expect(negotiations()).toHaveLength(1);
     const second = starts()[1]?.fields;
-    expect(second).toMatchObject({ why: "lighter", lighterTier: 1, lighterMbps: 1.5 });
+    expect(second).toMatchObject({ why: "lighter", lighterTier: 1, lighterMbps: 0.4 });
     expect(second.prewarm).toMatchObject({ used: true, tier: 1 });
     // hls.js part du segment préchauffé.
     expect((fake.config as Record<string, unknown>).startPosition).toBe(0);
@@ -433,7 +433,7 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
       await trickle(40_000, 12);
       await settleAll();
       const switched = starts().find((s) => s.fields.why === "lighter")?.fields;
-      expect(switched).toMatchObject({ lighterTier: 2, lighterMbps: 1.5 });
+      expect(switched).toMatchObject({ lighterTier: 2, lighterMbps: 0.4 });
     } finally {
       reponse.playbackInfo.video.bitRate = 3_500_000;
     }
@@ -441,7 +441,7 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
     fake.config = null;
     reported.length = 0;
     startBodies.length = 0;
-    switchedTo({ targetBps: 1_500_000, tier: 3 });
+    switchedTo({ targetBps: 350_000, tier: 3 });
     await mounted();
     await trickle(40_000, 21);
     expect(prewarmBodies()).toHaveLength(0);
@@ -806,7 +806,7 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     await picture();
     cleanup();
     expect(reported.find((r) => r.kind === "stop")!.fields.lighterCleared).toBeUndefined();
-    expect(carriedLighter()).toEqual({ targetBps: 1_500_000, tier: 2 });
+    expect(carriedLighter()).toEqual({ targetBps: 350_000, tier: 2 });
   });
 
   it("le lien à 115 % du besoin classique pendant 10 s : la mémoire s'efface — la lecture suivante sera native", async () => {

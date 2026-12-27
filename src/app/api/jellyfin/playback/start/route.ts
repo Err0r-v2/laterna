@@ -27,6 +27,7 @@ import { signCastToken, CAST_TOKEN_PARAM } from "@/lib/castToken";
 import { masterVariantFacts } from "@/lib/playbackPanel";
 import { forwardedFor } from "@/lib/clientAddress";
 import { transcodeTargetBps } from "@/lib/slowLink";
+import { lighterAudioBps } from "@/lib/slowLinkPolicy";
 import { castSubtitleStream, parseCastSubtitle } from "@/lib/castSubtitle";
 import { subtitleSyncByIndex } from "@/lib/subtitleSync/store";
 
@@ -56,6 +57,25 @@ function parseTranscodingUrlInfo(transcodingUrl: string): { videoCodecs: string[
   const streamBitrate =
     Number.isFinite(videoBitrate) && videoBitrate > 0 ? videoBitrate + (Number.isFinite(audioBitrate) && audioBitrate > 0 ? audioBitrate : 0) : null;
   return { videoCodecs, reasons, streamBitrate };
+}
+
+/**
+ * Le son plafonné d'un palier très bas : Jellyfin lui réserve 384 kbit/s sur 1 Mbit/s et 128 sur 350, sans
+ * réglage du profil pour en décider (relevé le 27/12/2026). Ce qu'on lui retire va à l'image : le total ne
+ * bouge pas. Copie du son interdite, sinon la piste d'origine passerait telle quelle.
+ */
+function capAudioBitrate(transcodingUrl: string, audioBps: number): string {
+  const [path, query = ""] = transcodingUrl.split("?");
+  const params = new URLSearchParams(query);
+  const video = Number(params.get("VideoBitrate"));
+  const audio = Number(params.get("AudioBitrate"));
+  if (!(video > 0) || !(audio > 0)) return transcodingUrl;
+  if (audio > audioBps) {
+    params.set("AudioBitrate", String(audioBps));
+    params.set("VideoBitrate", String(video + audio - audioBps));
+  }
+  params.set("AllowAudioStreamCopy", "false");
+  return `${path}?${params}`;
 }
 
 // Jellyfin's PlayMethod isn't handed to us directly by PlaybackInfo (unlike /Sessions, which
@@ -187,6 +207,8 @@ export async function POST(req: NextRequest) {
    * le profil le décide (`buildDeviceProfile`, `lighter`). Absente, le profil est l'ordinaire.
    */
   const lighter = body?.lighter === true;
+  /** Sous 1,5 Mbit/s, le son passe en stéréo AAC à débit réduit (`lighterAudioBps`). Jamais vers un téléviseur. */
+  const lowAudioBps = lighter && !forCast ? lighterAudioBps(maxBitrate) : null;
   /**
    * Un préchauffage (§78, `lighterPrewarm.ts`) : la négociation est faite, mais rien n'est annoncé à
    * Jellyfin — ce n'est pas encore une lecture. Le lecteur serveur l'annoncera s'il la reprend.
@@ -253,7 +275,7 @@ export async function POST(req: NextRequest) {
               ...(lighter || videoH264Only ? { lighter: { targetBps: maxBitrate } } : {}),
             }),
       });
-    let reencode: "stereo" | "surround" | undefined = forceAudioTranscode ? "stereo" : undefined;
+    let reencode: "stereo" | "surround" | undefined = forceAudioTranscode || lowAudioBps !== null ? "stereo" : undefined;
     let info = await negotiate(reencode);
     // L'index demandé ne désigne pas ce sous-titre dans ce fichier (l'épisode suivant d'une
     // diffusion n'apporte que la langue) : le bon, retrouvé par sa langue, et une seconde demande.
@@ -271,7 +293,7 @@ export async function POST(req: NextRequest) {
     // `reencodeAudio`). Une seconde demande à Jellyfin pour ces fichiers-là seulement, plutôt que
     // quatre essais perdus et une erreur au bout de vingt secondes (« Elle s'appelle Ruby », Fire TV,
     // 10/10/2026).
-    if (!forceAudioTranscode && audioNeedsReencode(chosenAudioStream(info.MediaSources?.[0], audioStreamIndex))) {
+    if (reencode === undefined && audioNeedsReencode(chosenAudioStream(info.MediaSources?.[0], audioStreamIndex))) {
       reencode = "surround";
       info = await negotiate(reencode);
     }
@@ -295,6 +317,7 @@ export async function POST(req: NextRequest) {
     if (!source) {
       return NextResponse.json({ error: "Jellyfin n'a renvoyé aucun flux" }, { status: 502 });
     }
+    if (lowAudioBps !== null && source.TranscodingUrl) source.TranscodingUrl = capAudioBitrate(source.TranscodingUrl, lowAudioBps);
 
     // Refusé avant d'avoir lancé quoi que ce soit : un sous-titre image forcerait Jellyfin à
     // ré-encoder la vidéo pour l'incruster, et la diffusion perdrait la seule chose qui la rend

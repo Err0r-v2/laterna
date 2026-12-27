@@ -19,6 +19,8 @@ const KNOWN_REASONS = new Set([
 
 export function formatBitrate(bitRate: number | null | undefined): string {
   if (!bitRate) return "—";
+  // Un palier à 350 kbit/s ne s'écrit pas « 0.3 Mb/s ».
+  if (bitRate < 995_000) return `${Math.max(1, Math.round(bitRate / 10_000)) * 10} kb/s`;
   return `${(bitRate / 1_000_000).toFixed(1)} Mb/s`;
 }
 

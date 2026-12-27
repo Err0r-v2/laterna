@@ -27,12 +27,12 @@ dom à 6 s
     button "player.subtitles"
     button "player.moreOptions"
     input "player.seekLabel" type=range value=0 valuetext=player.seekValue:{"at":"0:00","total":"0:00"}
-fetch POST /api/jellyfin/playback/start {"itemId":"film","maxBitrate":1500000,"lighter":true,"prewarm":true,"codecSupport":{},"disableAudioCodecs":[],"forCast":false,"nativeHls":false}
+fetch POST /api/jellyfin/playback/start {"itemId":"film","maxBitrate":350000,"lighter":true,"prewarm":true,"codecSupport":{},"disableAudioCodecs":[],"forCast":false,"nativeHls":false}
 fetch GET http://localhost:3000/api/jellyfin/stream/film/master.m3u8?DeviceId=appareil-1&MediaSourceId=source&PlaySessionId=seance-jf
 fetch GET http://localhost:3000/api/jellyfin/stream/film/main.m3u8?x=1
 fetch GET http://localhost:3000/api/jellyfin/stream/film/hls1/main/0.ts
 hls 1 destroy
-log start {"itemId":"film","title":"Film","player":"serveur","cast":false,"session":"00000001","agent":"<agent>","why":"lighter","trigger":"ouverture, palier 1, 1.5 Mb/s (0.29 reçus)","path":"serveur","reason":"transcodé par le serveur","hls":"hls.js","at":0,"lighterMbps":1.5,"lighterTier":1,"prewarm":{"mbps":1.5,"tier":1,"state":"used","codecs":"avc1.640028,mp4a.40.2","res":"1280x720","readyMs":0,"segment":0,"used":true},"startup":{"negotiateMs":0},"slowLink":"indice +5.0 s (0.26/3.9) | préchauffage (ouverture) à 0 s : 1.5 Mb/s palier 1 (0.28/3.9) | préchauffage prêt en 0 ms | bascule (ouverture) à 0 s, 1.5 Mb/s palier 1","slowChoice":"aucun"}
+log start {"itemId":"film","title":"Film","player":"serveur","cast":false,"session":"00000001","agent":"<agent>","why":"lighter","trigger":"ouverture, palier 1, 0.35 Mb/s (0.29 reçus)","path":"serveur","reason":"transcodé par le serveur","hls":"hls.js","at":0,"lighterMbps":0.4,"lighterTier":1,"prewarm":{"mbps":0.4,"tier":1,"state":"used","codecs":"avc1.640028,mp4a.40.2","res":"1280x720","readyMs":0,"segment":0,"used":true},"startup":{"negotiateMs":0},"slowLink":"indice +5.0 s (0.26/3.9) | préchauffage (ouverture) à 0 s : 0.35 Mb/s palier 1 (0.28/3.9) | préchauffage prêt en 0 ms | bascule (ouverture) à 0 s, 0.35 Mb/s palier 1","slowChoice":"aucun"}
 hls 2 new {"backBufferLength":90,"maxBufferLength":30,"maxMaxBufferLength":90,"startPosition":0}
 hls 2 loadSource /api/jellyfin/stream/film/master.m3u8?DeviceId=appareil-1&MediaSourceId=source&PlaySessionId=seance-jf
 hls 2 attachMedia
