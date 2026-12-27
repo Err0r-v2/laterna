@@ -1,6 +1,6 @@
 # Laterna TV sur Samsung Q90R
 
-Cette interface web en français vise la [gamme Samsung QRQ90 de 2019](https://developer.samsung.com/smarttv/develop/specifications/tv-model-groups.html) sous Tizen 5.0. Son [moteur web](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html) correspond à Chromium M63. L'interface a été parcourue dans Chromium 63 lui-même (version 63.0.3239, sur un ordinateur, sans H.264 ni HEVC). La validation sur la Q90R physique reste à faire.
+Cette interface web en français vise la [gamme Samsung QRQ90 de 2019](https://developer.samsung.com/smarttv/develop/specifications/tv-model-groups.html) sous Tizen 5.0. Son [moteur web](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html) correspond à Chromium M63. L'interface a été parcourue dans Chromium 63 lui-même (version 63.0.3239, sur un ordinateur, sans H.264 ni HEVC). L'app 2.0.0 est installée sur une vraie Q90R depuis le 27/12/2026 : ce qu'on y a constaté est plus bas, « Constaté sur la télé ».
 
 ## Accès
 
@@ -73,6 +73,18 @@ La TV reçoit d'abord **le fichier d'origine**, 4K et HDR compris : l'image est 
 - Si la TV refuse un fichier, le lecteur essaie sans Dolby, puis en H.264 1080p.
 
 Les sous-titres en images ne sont pas pris en charge.
+
+### Constaté sur la télé (27/12/2026)
+
+| Format | Q90R |
+|---|---|
+| Dolby Digital, Dolby Digital Plus (son) | Lus par la télé, et annoncés par son navigateur. Voir le défaut ci-dessous. |
+| Dolby Vision (image) | Non. La couche HDR10 ou HDR10+ est jouée à la place. |
+| DTS, DTS-HD (son) | Non. Le serveur convertit en AAC 5.1 à 640 kbit/s. |
+
+- Un film 4K HDR10+ à 3840×1608, HEVC copié tel quel, son DTS-HD converti : aucune image perdue, environ 60 s d'avance.
+- **Défaut ouvert, son Dolby Digital Plus.** Un épisode en HEVC 4K et E-AC3 5.1, copiés tous les deux, a été relancé deux secondes après en AAC 5.1 : le repli de `broken()`. La cause est déduite des journaux de Jellyfin, le message de la télé n'a pas été vu. Avec les haut-parleurs, seul le démarrage en souffre ; avec une barre de son ou un ampli, l'AAC peut arriver en stéréo. À faire : relever l'erreur sur la télé, corriger l'envoi du son.
+- **L'app TV n'écrit pas dans `player.log`.** Une lecture se retrouve côté Jellyfin (activité, journaux FFmpeg), où la télé s'appelle « Safari ». `progress` part toutes les dix secondes hors pause, et à chaque pause ou reprise : c'est ce qui permet de dater une pause. À faire : y envoyer au moins les erreurs du lecteur.
 
 ## Performances
 

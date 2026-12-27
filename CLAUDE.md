@@ -86,6 +86,7 @@ word for word on 22/12/2026. **Open the matching document before working in its 
 | The catalogue, SWR, navigation, a sheet or panel, `public/sw.js` | [`docs/agents/cinema.md`](docs/agents/cinema.md) |
 | `src/lib/webcodecs/`, a player host, tracks, audio, buffers | [`docs/agents/player.md`](docs/agents/player.md), then [`DOC-TECH.md`](DOC-TECH.md) and [`docs/cycle-de-vie-lecteur.md`](docs/cycle-de-vie-lecteur.md) |
 | X-Ray, books, chalet and rooms, subtitle sync, scene restart, AI | [`docs/agents/features.md`](docs/agents/features.md) |
+| `public/tv.html`, `public/tv/`, `tizen/` | [`docs/LATERNA-TV.md`](docs/LATERNA-TV.md) |
 | Any rule made in several places | its section of [`DECISIONS.md`](DECISIONS.md) — 1 MB: `grep -n '^## ' DECISIONS.md`, then read that section only |
 
 A new rule goes to the document of its area; it enters this file only if breaking it is possible from anywhere in the code.
@@ -134,6 +135,15 @@ A new rule goes to the document of its area; it enters this file only if breakin
 **Options and sidecars** (`docs/agents/features.md`): X-Ray (`xray/`), rooms (`salons/`), Immersion (`immersion/`), the Stream Deck
 plugin and books are off by default or separate projects; turned off, their code does not load. AI features share one provider,
 one key and one monthly ceiling (`recordAiSpend`, `aiBudgetReached`). Lumen serveur is archived (§196).
+
+**TV app** (`docs/LATERNA-TV.md`)
+- **The installed Samsung app is a shell** (`tizen/`: icon, address screen). The interface is `public/tv/`, served by Laterna:
+  deploying the server updates the TV, reopening the app is enough. Only a change under `tizen/` needs a reinstall.
+- **It runs on Chromium 63**: ES2018 at most (no `?.`, `??`, `flat`, `replaceAll`, `catch {`), no CSS `gap`, `inset`, `clamp`,
+  `aspect-ratio`, no CSS filters on a slow TV. ESLint and `tsc` do not read these files.
+- **It uses the routes of the cinema, never those of the management**: an admin account hides the 403 every other account gets.
+  `proxy-user-reads-inventory.test.ts` replays each of its requests as an ordinary account.
+- **Codec support is announced by the TV, not proven**: `isTypeSupported` said yes to a sound it then dropped.
 
 ## Conventions
 
