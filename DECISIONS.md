@@ -4294,7 +4294,7 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
 - *Saut* — un saut fait en lecture et resté 10 s sans image suit les règles de l'ouverture, mesurées depuis
   le saut ; un saut fait en pause, jamais. Suivi seulement tant qu'un saut attend (armé sur `seeking`,
   arrêté à l'image ou sur `seeked` en pause) : aucun minuteur permanent.
-- *En lecture* (`StutterWatch`) — un blocage visible de plus de 5 s, ou le 3e de plus d'1 s en 3 min (la
+- *En lecture* (`StutterWatch` ; compte et préparation avancés le 27/12/2026, voir §209) — un blocage visible de plus de 5 s, ou le 3e de plus d'1 s en 3 min (la
   fenêtre du budget de reconstructions), classés *réseau* (`playbackDiagnosis` ; serveur : tampon vide au
   début de l'attente) sous un débit mesuré inférieur au besoin. Jamais calcul/décodeur, jamais une attente
   de saut. Préchauffage à la position courante, bascule dès qu'il est prêt, à la position d'alors (la même
@@ -11892,6 +11892,15 @@ rejouable : une clé choisie par la page (`lighterReady.ts`, elle passe le recha
 - **Une erreur se classe, puis se répare** (`lighterRepair.ts`, `useLighterRepair.ts`), d'après ce que le relais a servi
   (`noteLighterStream`). Trois réparations, 45 s ; le compteur ne repart qu'après 30 s de film. L'échelle du son n'est pas
   appelée pour ces séances : elle renégociait, revenait à `#t=`, et retenait un codec innocent.
+
+- **Un déclenchement plus tôt, à seuils égaux** (27/12/2026, sur 97 bascules et 2 541 ouvertures du journal) :
+  - l'ouverture se surveille jusqu'à l'image *qui bouge* (`moved`), plus jusqu'au lecteur construit : 14 s sans aucune règle sur un
+    essai réel, jusqu'à 33 au journal. Construit et en pause (rouvert en pause, geste refusé), rien n'est attendu ;
+  - un blocage compte à sa première seconde (`StallSignals`), et le **1er** prépare (`STALLS_TO_PREWARM`) ;
+  - sous 60 % du besoin (`playbackLinkStarved`), le **2e** bascule : 30 séances sur 33 y venaient de toute façon ;
+  - « figé depuis dix secondes » se compte depuis le début du blocage (`stalledSince`) ;
+  - film rétabli (8 s d'avance), la bascule attend qu'elle retombe sous 4 s, une minute au plus (`holdWhileComfortable`).
+  Écartés : relever les parts de 25 et 50 % (le débit d'ouverture vaut la moitié de celui d'après, médiane de 30 séances).
 
 **Pourquoi.** La préparation par le téléphone passait deux listes et un segment d'un mégaoctet sur le lien que le film occupait
 déjà : prête en 13 à 52 s, première image en 8 à 19 s sur 28 bascules réelles, deux sans image (25/12/2026, dont une à

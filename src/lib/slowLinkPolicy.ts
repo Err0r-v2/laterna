@@ -154,8 +154,8 @@ export function decideOpening(tick: OpeningTick): { advice: OpeningAdvice; actio
 
 /**
  * En pleine lecture (§78). `triggered` : la règle de bascule de `StutterWatch` a joué (un blocage de
- * plus de 5 s, ou le 3e de plus d'1 s en 3 min) — préchauffer s'il n'y a rien, puis basculer dès que le
- * préchauffage est prêt (ou a échoué). `early` : le 2e blocage seulement — préchauffer, **jamais**
+ * plus de 5 s, le 3e de plus d'1 s en 3 min, ou le 2e sous 60 % du besoin) — préchauffer s'il n'y a rien, puis basculer dès
+ * que le préchauffage est prêt (ou a échoué). `early` : le 1er blocage seulement — préchauffer, **jamais**
  * basculer : un préchauffage prêt sans déclenchement attend (et l'exécution l'annule au bout de
  * `EARLY_PREWARM_MS`). En « Originale », sans version allégée permise, ou au plancher : rien — jamais
  * d'erreur tant que la lecture continue.
@@ -265,12 +265,20 @@ export const LONG_STALL_MS = 5_000;
 export const SHORT_STALL_MS = 1_000;
 export const STALLS_TO_TRIGGER = 3;
 /**
- * Le préchauffage part dès le 2e de ces blocages (12/10/2026) : attendre le 3e pour le lancer ajoutait
- * son délai (~1,3 s, plus sur un lien lent) à l'interruption de la bascule. La bascule, elle, attend
- * toujours la règle ci-dessus.
+ * Le deuxième suffit sous 60 % du besoin (27/12/2026) : sur trois mois de journal, 30 séances sur 33 dans ce cas
+ * ont fini par basculer. Au-dessus, le film peut encore se rattraper : la règle des trois demeure.
  */
-export const STALLS_TO_PREWARM = 2;
-/** Un préchauffage du 2e blocage que la règle de bascule n'a pas suivi en une minute est annulé. */
+export const STARVED_SHARE = 0.6;
+export const STALLS_WHEN_STARVED = 2;
+/**
+ * Le préchauffage part dès le 1er de ces blocages, quand il atteint une seconde (27/12/2026 ; au 2e auparavant) : Jellyfin
+ * met 2 à 13 s à préparer, et l'attendre à partir de la bascule laissait le film figé tout ce temps — 10 s sur un essai réel.
+ */
+export const STALLS_TO_PREWARM = 1;
+/** Le film a repris assez d'avance pour que rien ne presse : la bascule attend qu'elle retombe. */
+export const COMFORT_AHEAD_S = 8;
+export const COMFORT_LOST_S = 4;
+/** Un préchauffage de blocage que la règle de bascule n'a pas suivi en une minute est annulé. */
 export const EARLY_PREWARM_MS = 60_000;
 /**
  * …dans une fenêtre de trois minutes : un blocage par minute se remarque à coup sûr, et c'est la
@@ -305,6 +313,11 @@ export function playbackLinkSlow(measure: LinkMeasure | null | undefined, needBp
   }
 }
 
+/** Et nettement sous le besoin (`STARVED_SHARE`) : les mêmes preuves. */
+export function playbackLinkStarved(measure: LinkMeasure | null | undefined, needBps: number | null | undefined): boolean {
+  return playbackLinkSlow(measure, typeof needBps === "number" ? needBps * STARVED_SHARE : null);
+}
+
 /** Le débit d'une mesure, en bits par seconde, ou `null`. */
 export function measuredBps(measure: LinkMeasure | null | undefined): number | null {
   if (!measure || !(measure.receivingMs > 0) || !(measure.bytes > 0)) return null;
@@ -335,15 +348,15 @@ export class StutterWatch {
   }
 
   /**
-   * Le même, avec le palier intermédiaire : `"prewarm"` au 2e blocage de la fenêtre (préchauffer sans
-   * basculer), `"switch"` au 3e, `"none"` sinon.
+   * Le même, avec le palier intermédiaire : `"prewarm"` au 1er blocage de la fenêtre (préchauffer sans
+   * basculer), `"switch"` au 3e — au 2e si le lien est à la peine (`starved`) —, `"none"` sinon.
    */
-  waitEndedSignal(now: number, ms: number, network: boolean): "none" | "prewarm" | "switch" {
+  waitEndedSignal(now: number, ms: number, network: boolean, starved = false): "none" | "prewarm" | "switch" {
     if (!network || !(ms > SHORT_STALL_MS)) return "none";
     this.waits = this.waits.filter((at) => now - at < STALL_WINDOW_MS);
     this.waits.push(now);
     if (this.waits.length === STALLS_TO_PREWARM) return "prewarm";
-    if (this.waits.length < STALLS_TO_TRIGGER) return "none";
+    if (this.waits.length < (starved ? STALLS_WHEN_STARVED : STALLS_TO_TRIGGER)) return "none";
     this.waits = [];
     return "switch";
   }

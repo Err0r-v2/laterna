@@ -229,12 +229,14 @@ describe("la règle armée ne survit ni à un refus ni à un changement de titre
 describe("une préparation tenue par le serveur, en échec", () => {
   const STEP = { targetBps: 1_500_000, tier: 1 };
   const reading = { recvBps: 300_000, needBps: 4_000_000 };
-  function armed(state = "failed") {
+  function armed(state = "failed", stalledFor = 0) {
     const position = { at: 1000 };
     const { value, switches } = host(position);
     const clock = { at: 1000 };
     const runner = new SlowLinkRunner();
     value.clock = () => clock.at;
+    const stalledSince = Date.now() - stalledFor;
+    value.stalledSince = () => (stalledFor > 0 ? stalledSince : null);
     // Comme `decidePlayback` : on ne bascule que sur une préparation prête ou en échec.
     value.playbackDecision = () => {
       if (["ready", "failed"].includes(runner.status("lecture"))) runner.execute({ kind: "switch", step: STEP }, "lecture", clock.at, reading);
@@ -245,7 +247,7 @@ describe("une préparation tenue par le serveur, en échec", () => {
     Object.assign(started[0], { key: "cle-1234", state, data: {} });
     // La surveillance ne part que pour une préparation par le serveur : relancée une fois la clé posée.
     (runner as unknown as { watchRaw(): void }).watchRaw();
-    return { runner, switches, clock };
+    return { runner, switches, clock, host: value };
   }
 
   it("le film avance : aucune bascule, et la préparation repart de rien après une minute", async () => {
@@ -279,6 +281,16 @@ describe("une préparation tenue par le serveur, en échec", () => {
     expect(switches).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(switches).toHaveLength(1);
+  });
+
+  it("figé se compte depuis le début du blocage, pas depuis la préparation", async () => {
+    const { runner, switches, host: value } = armed("failed", 5_000);
+    expect(runner.status("lecture")).toBe("failed");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(switches).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(switches).toHaveLength(1);
+    expect(value.stalledSince).toBeDefined();
   });
 
   it("aucune réponse du serveur et film figé dix secondes : la page se recharge sans attendre davantage", async () => {
@@ -319,5 +331,71 @@ describe("la préparation d'ouverture, à la première image", () => {
   });
   it("par la page (hls.js) : arrêtée, comme avant", () => {
     expect(opened(undefined).runner.held).toBeNull();
+  });
+});
+
+describe("la bascule quand le film s'est rétabli (27/12/2026)", () => {
+  const STEP = { targetBps: 5_000_000, tier: 1 };
+  const reading = { recvBps: 10_000_000, needBps: 20_000_000 };
+  function comfortable() {
+    const { value, switches } = host({ at: 100 });
+    const film = { ahead: 9 };
+    const runner = new SlowLinkRunner();
+    value.ahead = () => film.ahead;
+    value.playbackDecision = () => runner.execute({ kind: "switch", step: STEP }, "lecture", 100, reading);
+    runner.attach(value);
+    runner.armPlayback(true);
+    runner.execute({ kind: "prewarm", step: STEP }, "lecture", 100, reading);
+    return { runner, switches, film };
+  }
+
+  it("huit secondes d'avance ou plus : elle attend, et part quand l'avance retombe sous quatre", async () => {
+    const { switches, film } = comfortable();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(switches).toHaveLength(0);
+    film.ahead = 3;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(switches).toHaveLength(1);
+  });
+  it("une minute confortable : la préparation est rendue, plus rien ne bascule", async () => {
+    const { runner, switches, film } = comfortable();
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(runner.held).toBeNull();
+    film.ahead = 0;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(switches).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("l'ouverture dont l'image ne vient pas", () => {
+  const STEP = { targetBps: 5_500_000, tier: 1 };
+  const reading = { recvBps: 5_000_000, needBps: 64_000_000 };
+  function opening(data: unknown) {
+    const { value, switches } = host({ at: 0 });
+    const runner = new SlowLinkRunner();
+    runner.attach(value);
+    runner.execute({ kind: "prewarm", step: STEP }, "ouverture", 0, reading);
+    Object.assign(started[0], { key: "cle-1234", state: "running", data });
+    return { runner, switches };
+  }
+  it("aucune réponse du serveur en huit secondes : tenue pour perdue ; une réponse, trente", async () => {
+    const silent = opening(null).runner;
+    expect(silent.status("ouverture")).toBe("running");
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(silent.status("ouverture")).toBe("failed");
+    started.length = 0;
+    const heard = opening({}).runner;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(heard.status("ouverture")).toBe("running");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(heard.status("ouverture")).toBe("failed");
+  });
+  it("le film déplacé avant son départ : la préparation de l'ancien endroit est rendue", () => {
+    const { runner } = opening({});
+    runner.openingAt(0.3);
+    expect(runner.held).not.toBeNull();
+    runner.openingAt(900);
+    expect(runner.held).toBeNull();
   });
 });

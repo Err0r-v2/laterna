@@ -1980,6 +1980,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.76.0",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur une connexion trop lente, la version allégée se prépare dès le premier arrêt de l'image et arrive plus tôt. Si le film reprend de l'avance, il reste en qualité d'origine.",
+        en: "On a connection that is too slow, the lighter version is prepared from the first time the picture stops and arrives sooner. If the film catches up, it stays in original quality.",
+        es: "Con una conexión demasiado lenta, la versión ligera se prepara desde la primera parada de la imagen y llega antes. Si la película recupera ventaja, sigue en calidad original.",
+        de: "Bei zu langsamer Verbindung wird die leichtere Version schon beim ersten Stocken des Bildes vorbereitet und kommt früher. Holt der Film wieder auf, bleibt er in Originalqualität.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

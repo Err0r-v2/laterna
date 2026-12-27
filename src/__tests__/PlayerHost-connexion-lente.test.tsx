@@ -760,7 +760,8 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     const { rerender } = render(<PlayerHost />);
     for (let i = 0; i < 200 && !fake.config; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     await picture();
-    await stallFor(2);
+    // De quoi prouver le lien ; puis le 1er blocage.
+    await trickle(250_000, 3);
     await stallFor(2);
     expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
     expect(prewarmStops()).toHaveLength(0);
@@ -823,17 +824,19 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     expect(reported.filter((r) => r.kind === "error")).toHaveLength(0);
   });
 
-  it("B : le 2e blocage réseau de plus d'1 s préchauffe sans basculer ; le 3e bascule sur ce préchauffage, déjà prêt", async () => {
+  it("B : le 1er blocage réseau prouvé de plus d'1 s préchauffe sans basculer ; le 3e bascule sur ce préchauffage, déjà prêt", async () => {
     await mounted();
     await picture();
+    // 2,9 Mbit/s pour 3,9 demandés : au-dessus de 60 %, la règle des trois blocages.
     const stallFor = async (seconds: number) => {
       await act(async () => void fireEvent(video(), new Event("waiting")));
-      await trickle(250_000, seconds);
+      await trickle(365_000, seconds);
       await act(async () => void fireEvent(video(), new Event("playing")));
       for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     };
+    await flow(365_000, 4);
     await stallFor(2);
-    expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(0);
+    expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
     await stallFor(2);
     expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
     expect(reported.filter((r) => r.kind === "start" && r.fields.why === "lighter")).toHaveLength(0);
@@ -843,13 +846,14 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     const lighter = reported.filter((r) => r.kind === "start" && r.fields.why === "lighter");
     expect(lighter).toHaveLength(1);
     expect(lighter[0].fields.prewarm).toMatchObject({ used: true });
-    expect(String(lighter[0].fields.slowLink)).toContain("préchauffage (2e blocage)");
+    expect(String(lighter[0].fields.slowLink)).toContain("préchauffage (blocage)");
   });
 
-  it("B : un 2e blocage sans 3e dans la minute — le préchauffage est arrêté chez Jellyfin, aucune bascule", async () => {
+  it("B : un blocage sans la règle de bascule dans la minute — le préchauffage est arrêté chez Jellyfin, aucune bascule", async () => {
     await mounted();
     await picture();
-    for (let n = 0; n < 2; n++) {
+    await trickle(250_000, 3);
+    {
       await act(async () => void fireEvent(video(), new Event("waiting")));
       await trickle(250_000, 2);
       await act(async () => void fireEvent(video(), new Event("playing")));
@@ -875,15 +879,16 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
       ([url, init]) => url === "/api/jellyfin/playback/stop" && JSON.parse(String((init as RequestInit).body)).prewarm === true
     );
 
-  it("une renégociation (piste audio) pendant qu'un préchauffage d'un autre palier attend : il est refermé chez Jellyfin, et le 3e blocage bascule quand même", async () => {
-    // Séance déjà allégée au palier 1 : le 2e blocage préchauffe le palier 2. Un changement de piste
+  it("une renégociation (piste audio) pendant qu'un préchauffage d'un autre palier attend : il est refermé chez Jellyfin, et le blocage suivant bascule quand même", async () => {
+    // Séance déjà allégée au palier 1 : le 1er blocage préchauffe le palier 2. Un changement de piste
     // renégocie le palier 1, prend ce préchauffage, l'écarte (pas le bon palier)… et ne le refermait pas :
     // `cancelPrewarm` ignore un préchauffage pris. L'exécution le tenait encore « en cours » : plus aucune
     // bascule de toute la séance (13/10/2026).
     switchedTo({ targetBps: 5_000_000, tier: 1 });
     await mounted();
     await picture();
-    await stallFor(2);
+    // De quoi prouver le lien ; puis le 1er blocage.
+    await trickle(250_000, 3);
     await stallFor(2);
     expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
     expect(startBodies.find((b) => b.prewarm === true)).toMatchObject({ maxBitrate: 1_500_000 });
@@ -899,11 +904,12 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
   });
 
   it("un préchauffage fait pour une autre piste audio n'est jamais repris : la bascule renégocie la piste choisie", async () => {
-    // Le 2e blocage préchauffe avec la piste d'alors ; le spectateur change de piste ; le 3e bascule. Le
+    // Le 1er blocage préchauffe avec la piste d'alors ; le spectateur change de piste ; le suivant bascule. Le
     // préchauffage repris tel quel jouait l'ancienne piste sous un menu qui disait la nouvelle.
     await mounted();
     await picture();
-    await stallFor(2);
+    // De quoi prouver le lien ; puis le 1er blocage.
+    await trickle(250_000, 3);
     await stallFor(2);
     expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
     await act(async () => void fireEvent.click(document.querySelector("[data-testid=piste-2]")!));

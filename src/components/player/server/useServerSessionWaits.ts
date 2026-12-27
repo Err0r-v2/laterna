@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "r
 import type Hls from "hls.js";
 import { bufferedAhead } from "@/lib/playbackTimeline";
 import type { LinkMeter } from "@/lib/slowLink";
-import { PLAYBACK_MEASURE_WINDOW_MS, playbackLinkSlow, type StutterWatch } from "@/lib/slowLinkPolicy";
+import { PLAYBACK_MEASURE_WINDOW_MS, playbackLinkSlow, playbackLinkStarved, type StutterWatch } from "@/lib/slowLinkPolicy";
 import type { SlowLinkRunner } from "@/lib/slowLinkRunner";
 import type { SessionTally } from "@/lib/playerSessionTally";
 import { StallSignals } from "@/components/player/session/stallSignals";
@@ -76,7 +76,7 @@ export function useServerSessionWaits({
     const stalls = new StallSignals(() => stutterRef.current, {
       onSwitch: () => offerStutterRef.current(),
       onPrewarm: () => playbackDecisionRef.current(false, true),
-    });
+    }, () => playbackLinkStarved(linkMeterRef.current?.recentMeasure(PLAYBACK_MEASURE_WINDOW_MS), streamNeedRef.current));
     const networkStall = (ahead: number | null) =>
       hlsRef.current !== null &&
       (ahead === null || ahead < 1) &&

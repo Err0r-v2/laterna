@@ -1,5 +1,6 @@
 "use client";
 
+import { bufferedAhead } from "@/lib/playbackTimeline";
 import { LighterRepairs } from "@/lib/lighterRepair";
 import { assureStart, newReadyKey } from "@/lib/lighterReady";
 import { noteNativeHlsOpened } from "@/lib/nativeHlsOpened";
@@ -2522,6 +2523,7 @@ function ActivePlayer({
       playbackDecision: () => playbackDecisionRef.current(),
       seekBlocked: () => hlsRef.current === null || !!errorRef.current || document.visibilityState === "hidden",
       paused: () => videoRef.current?.paused === true,
+      ahead: () => (videoRef.current ? bufferedAhead(videoRef.current) : null),
       seekMeasure: (elapsedMs) => linkMeterRef.current?.recentMeasure(elapsedMs) ?? null,
       needBps: () => streamNeedRef.current,
       unstable: () => unstableRef.current,

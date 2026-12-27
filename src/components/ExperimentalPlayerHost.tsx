@@ -120,6 +120,7 @@ import {
   SlowLog,
   StutterWatch,
   playbackLinkSlow,
+  playbackLinkStarved,
 } from "@/lib/slowLinkPolicy";
 import { networkUnstable } from "@/lib/networkTrouble";
 import { StallSignals } from "@/components/player/session/stallSignals";
@@ -310,6 +311,16 @@ export function ExperimentalPlayerHost({
   // toujours un chargement pour les commandes. Sans lui, prêt et en pause, le gros bouton montrait
   // « Lecture » le temps de la retenue — à une réouverture, où aucune animation ne le couvre.
   const [startHeld, setStartHeld] = useState(false);
+  /**
+   * L'image a bougé (ou plus rien ne l'attend : en pause). « Prêt » veut dire lecteur construit : le 27/12/2026 (4G), il
+   * l'était à 10 s et le film est parti à 23,7 — quatorze secondes où plus aucune règle ne regardait le lien (§78).
+   */
+  const [moved, setMoved] = useState(false);
+  const movedRef = useRef(false);
+  const noteMoved = useCallback((value: boolean) => {
+    movedRef.current = value;
+    setMoved(value);
+  }, []);
   // Lu par la mesure des reprises, dans un rappel de la source posé une fois.
   const readyRef = useRef(false);
 
@@ -996,6 +1007,7 @@ export function ExperimentalPlayerHost({
     setOpenedAt(Date.now());
     setNetworkLost(null);
     setReady(false);
+    noteMoved(false);
     setStartHeld(false);
     // Rien ne joue pendant une reconstruction, et l'élément démonté ne le dira pas : ses écouteurs
     // sont déjà retirés. Resté vrai, `playing` comptait ce temps comme regardé et le rapportait
@@ -1004,7 +1016,7 @@ export function ExperimentalPlayerHost({
     clearStall();
     setRuntimeError(null);
     setRebuildCount((count) => count + 1);
-  }, [lifecycle, background, tally, clearStall]);
+  }, [lifecycle, background, tally, clearStall, noteMoved]);
 
   /**
    * Reconstruire sur place à la demande du spectateur — une piste audio, « Améliorer les dialogues »,
@@ -1795,18 +1807,18 @@ export function ExperimentalPlayerHost({
    * Ce que le lien livre pendant l'ouverture — de quoi dire, au moment de renoncer, si c'est lui
    * (« connexion trop lente », DECISIONS.md §77).
    *
-   * Armé tant qu'aucune image n'est prête, et réarmé à chaque reconstruction (`openedAt`) : la
+   * Armé tant qu'aucune image n'a bougé, et réarmé à chaque reconstruction (`openedAt`) : la
    * fenêtre mesurée est celle du minuteur d'abandon. Déclaré *avant* l'effet du pipeline, pour être
    * armé quand la source envoie ses premières requêtes (les effets partent dans l'ordre). Désarmé à
    * la première image : une lecture en cours ne passe jamais par le compteur.
    */
   useEffect(() => {
-    if (ready) return;
+    if (moved) return;
     const meter = armOpeningMeter();
     openingMeterRef.current = meter;
     return () => disarmOpeningMeter(meter);
     // `measureEpoch` : réarmé au retour du premier plan — voir sa déclaration (§78).
-  }, [ready, openedAt, measureEpoch]);
+  }, [moved, openedAt, measureEpoch]);
   useEffect(() => {
     needBpsRef.current = fileNeedBps(info?.sizeBytes, info?.runtimeSeconds);
   }, [info]);
@@ -2321,7 +2333,7 @@ export function ExperimentalPlayerHost({
       const stalls = new StallSignals(() => stutter, {
         onSwitch: (kind) => offerStutterRef.current(kind),
         onPrewarm: () => playbackDecisionRef.current(false, true),
-      });
+      }, () => playbackLinkStarved(diagLinkMeasure(PLAYBACK_MEASURE_WINDOW_MS), needBpsRef.current));
       /** L'attente en pleine lecture est finie (image, pause, saut, fin) : le mot s'en va avec elle. */
       const endStall = () => {
         if (stallAtRef.current === null) return;
@@ -2343,6 +2355,7 @@ export function ExperimentalPlayerHost({
       const onPlaying = () => {
         trace(`élément : repart à ${element.currentTime.toFixed(2)} s`);
         playedOnce = true;
+        if (!movedRef.current) noteMoved(true);
         // L'image est là : un saut qui l'attendait n'attend plus (§78).
         runner.seekDone();
         tally.waitEnded(Date.now());
@@ -2723,7 +2736,7 @@ export function ExperimentalPlayerHost({
   // `imageFeed` et `imageSubtitlesOpened` (§208) de même : l'essai est lu une fois au montage.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened]);
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved]);
 
   useNativeRecovery({
     path,
@@ -2776,6 +2789,8 @@ export function ExperimentalPlayerHost({
     error,
     intendedPosition,
     ready,
+    moved,
+    startHeld,
     openedAt,
     measureEpoch,
     handleClose,
@@ -2803,6 +2818,8 @@ export function ExperimentalPlayerHost({
     stallAtRef,
     mountedAtRef,
     offerStutterRef,
+    movedRef,
+    noteMoved,
   });
 
   // Below the threshold nothing is shown, and a resume that takes a moment reads as instant

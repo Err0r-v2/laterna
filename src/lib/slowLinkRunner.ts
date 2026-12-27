@@ -13,6 +13,8 @@
 
 import { cancelPrewarm, prewarmGone, prewarmStatusOf, startPrewarm, type Prewarm } from "@/lib/lighterPrewarm";
 import {
+  COMFORT_AHEAD_S,
+  COMFORT_LOST_S,
   EARLY_PREWARM_MS,
   SEEK_AS_OPENING_MS,
   SEEK_GIVE_UP_MS,
@@ -70,6 +72,10 @@ export interface SlowLinkHost {
   seekSignal(signal: SeekSignal | null): void;
   /** L'horloge de l'élément : avance-t-il encore ? (§209) */
   clock?(): number | null;
+  /** Depuis quand l'image est figée en pleine lecture, si elle l'est. */
+  stalledSince?(): number | null;
+  /** Les secondes de film d'avance dans le tampon. */
+  ahead?(): number | null;
 }
 
 /** Le film d'origine immobile depuis tant : il ne tient plus, on passe en version allégée même sans préparation. */
@@ -121,10 +127,10 @@ export class SlowLinkRunner {
   private current: SlowLinkHost | null = null;
   /**
    * En pleine lecture, la règle de bascule a joué (`StutterWatch` : 5 s, ou le 3e blocage) : le
-   * préchauffage prêt bascule. Faux tant que seul le 2e blocage a parlé — il préchauffe, sans plus.
+   * préchauffage prêt bascule. Faux tant que seul le 1er blocage a parlé — il préchauffe, sans plus.
    */
   private playbackArmed = false;
-  /** L'annulation du préchauffage du 2e blocage, si la bascule ne vient pas (`EARLY_PREWARM_MS`). */
+  /** L'annulation du préchauffage du 1er blocage, si la bascule ne vient pas (`EARLY_PREWARM_MS`). */
   private earlyTimer: ReturnType<typeof setTimeout> | null = null;
   /** La bascule de saccades qui attend la reprise de la lecture — voir `deferSwitch`. */
   private deferTimer: ReturnType<typeof setInterval> | null = null;
@@ -154,7 +160,7 @@ export class SlowLinkRunner {
       this.clearEarlyTimer();
     }
     const status = prewarmStatusOf(this.held, cause);
-    return status === "running" && this.held?.cause === cause && this.outOfPatience() ? "failed" : status;
+    return status === "running" && this.held?.cause === cause && this.outOfPatience(cause) ? "failed" : status;
   }
 
   /**
@@ -176,9 +182,16 @@ export class SlowLinkRunner {
    */
   private watchRaw(): void {
     this.stopRawWatch();
+    // Depuis le début du blocage, pas depuis la préparation (27/12/2026) : elle part après une à cinq secondes d'image
+    // figée, que le spectateur a déjà attendues — « figé depuis dix secondes » en voulait dire quinze.
     let last: number | null = null;
     this.rawSince = Date.now();
-    this.preparedSince = Date.now();
+    try {
+      last = this.host().clock?.() ?? null;
+      this.rawSince = this.host().stalledSince?.() ?? this.rawSince;
+    } catch {
+      /* compté d'ici */
+    }
     this.rawTimer = setInterval(() => {
       try {
         const host = this.host();
@@ -188,7 +201,7 @@ export class SlowLinkRunner {
           this.rawSince = Date.now();
         }
         if (!this.held) return this.stopRawWatch();
-        if (this.outOfPatience()) return host.playbackDecision();
+        if (this.outOfPatience("lecture")) return host.playbackDecision();
         if (this.held.prewarm.state !== "failed") return;
         this.restUntil ??= Date.now() + PREPARE_REST_MS;
         if (this.playbackArmed && this.rawFrozen()) return host.playbackDecision();
@@ -204,8 +217,19 @@ export class SlowLinkRunner {
   }
 
   /** Rien à perdre à recharger : l'image est figée, et attendre ici ou là-bas revient au même — là-bas, on le dit. */
-  private outOfPatience(): boolean {
-    return this.rawTimer !== null && this.playbackArmed && this.held?.prewarm.state === "running" && this.rawFrozen() && Date.now() - this.preparedSince >= (this.held.prewarm.data ? PREPARE_PATIENCE_MS : PREPARE_SILENCE_MS);
+  private outOfPatience(cause: SwitchCause): boolean {
+    if (this.held?.prewarm.key === undefined || this.held.prewarm.state !== "running") return false;
+    // À l'ouverture, l'image n'a encore jamais bougé : seuls le silence du serveur et sa lenteur comptent.
+    if (cause !== "ouverture" && !(this.rawTimer !== null && this.playbackArmed && this.rawFrozen())) return false;
+    return Date.now() - this.preparedSince >= (this.held.prewarm.data ? PREPARE_PATIENCE_MS : PREPARE_SILENCE_MS);
+  }
+
+  /**
+   * L'ouverture attend toujours son image, à cette position : une préparation faite pour ailleurs — le spectateur a
+   * déplacé le film avant qu'il parte — le ramènerait en arrière, comme pour un saut (`seekTick`).
+   */
+  openingAt(position: number): void {
+    if (this.held?.cause === "ouverture" && Math.abs(this.held.prewarm.startSeconds - position) > SEEK_PREWARM_SLACK_S) this.drop("saut ailleurs");
   }
 
   private stopRawWatch(): void {
@@ -223,8 +247,8 @@ export class SlowLinkRunner {
   }
 
   /**
-   * La première image du natif. La préparation d'ouverture ne servait plus, et partait — alors qu'elle n'est lancée que
-   * sur un lien mesuré bien trop lent : le 27/12/2026 (4G, 11 Mb/s pour 64), jetée à l'image, redemandée cinq secondes
+   * La première image du natif, celle qui bouge. La préparation d'ouverture ne servait plus, et partait — alors qu'elle n'est lancée que
+   * sur un lien mesuré bien trop lent : le 27/12/2026 (4G, 11 Mb/s pour 64), jetée au lecteur prêt, redemandée
    * plus tard sur un lien mort, 24 s sans image. Préparée par le serveur, elle ne coûte rien au lien : gardée une
    * minute pour les saccades qui suivent.
    */
@@ -245,7 +269,7 @@ export class SlowLinkRunner {
 
   /**
    * La règle de bascule ne vaut plus. Restée armée après un préchauffage abandonné ou un refus de la
-   * qualité « Originale », elle faisait basculer dès le 2e blocage, bien plus tard dans le film (24/12/2026).
+   * qualité « Originale », elle faisait basculer au premier blocage venu, bien plus tard dans le film (24/12/2026).
    */
   private disarm(): void {
     this.playbackArmed = false;
@@ -269,6 +293,33 @@ export class SlowLinkRunner {
           if (Date.now() - since < DEFERRED_SWITCH_MS) return;
           this.disarm();
           this.drop(`film en pause depuis ${DEFERRED_SWITCH_MS / 1000} s`);
+          return;
+        }
+        if (this.deferTimer !== null) clearInterval(this.deferTimer);
+        this.deferTimer = null;
+        host.playbackDecision();
+      } catch {
+        this.disarm();
+      }
+    }, 1000);
+  }
+
+  /**
+   * Préparée pendant un blocage, prête quand le film s'est rétabli : 13 bascules sur 95 se faisaient avec huit secondes
+   * d'avance ou plus — un rechargement et une image moins belle jusqu'à la fin, pour rien peut-être (27/12/2026). Elle
+   * attend que l'avance retombe ; au bout d'une minute, le lien suit : la préparation est rendue.
+   */
+  private holdWhileComfortable(log: SlowLog): void {
+    if (this.deferTimer !== null) return;
+    log.note("bascule en attente (le film a repris de l'avance)");
+    const since = Date.now();
+    this.deferTimer = setInterval(() => {
+      try {
+        const host = this.host();
+        if ((host.ahead?.() ?? 0) >= COMFORT_LOST_S) {
+          if (Date.now() - since < DEFERRED_SWITCH_MS) return;
+          this.disarm();
+          this.drop("le film s'est rétabli");
           return;
         }
         if (this.deferTimer !== null) clearInterval(this.deferTimer);
@@ -326,12 +377,13 @@ export class SlowLinkRunner {
         if (this.held || host.over()) return;
         const prewarm = startPrewarm({ itemId: host.itemId, step: action.step, startSeconds: at, audioStreamIndex: host.audioStreamIndex() });
         this.held = { prewarm, cause };
+        this.preparedSince = Date.now();
         if (prewarm.key !== undefined && cause === "lecture") this.watchRaw();
-        // En pleine lecture sans déclenchement : le 2e blocage. Préchauffé d'avance, annulé si la règle
+        // En pleine lecture sans déclenchement : le 1er blocage. Préchauffé d'avance, annulé si la règle
         // de bascule ne suit pas dans la minute — aucun transcodage tenu pour rien.
         const early = cause === "lecture" && !this.playbackArmed;
         if (early) this.dropUnlessArmed(prewarm);
-        log.note(`préchauffage (${early ? "2e blocage" : cause}) à ${Math.round(at)} s : ${mbps(action.step.targetBps)} Mb/s palier ${action.step.tier} (${mbps(reading.recvBps)}/${mbps(reading.needBps)})`);
+        log.note(`préchauffage (${early ? "blocage" : cause}) à ${Math.round(at)} s : ${mbps(action.step.targetBps)} Mb/s palier ${action.step.tier} (${mbps(reading.recvBps)}/${mbps(reading.needBps)})`);
         host.trace?.(`connexion lente : préchauffage de la version allégée (${cause}) — ${action.step.targetBps} b/s à ${at.toFixed(1)} s`);
         void prewarm.ready.then((ok) => {
           if (prewarm.state === "cancelled") return;
@@ -343,6 +395,7 @@ export class SlowLinkRunner {
       }
       if (action.kind === "switch") {
         if (cause === "lecture" && (host.paused() || pageHidden() || offline())) return this.deferSwitch(log);
+        if (cause === "lecture" && (host.ahead?.() ?? 0) >= COMFORT_AHEAD_S) return this.holdWhileComfortable(log);
         // Préparation en échec, film qui avance encore : il continue (`watchRaw`).
         if (this.rawTimer !== null && this.held?.prewarm.state === "failed" && !this.rawFrozen()) return;
         const held = this.held;
@@ -447,7 +500,7 @@ export class SlowLinkRunner {
       const measure = host.seekMeasure(elapsed);
       const needBps = host.needBps();
       if (elapsed >= SEEK_GIVE_UP_MS && !slowLinkVerdict(measure, needBps)) return;
-      // Un préchauffage fait pour une autre position — un saut précédent, ou le 2e blocage d'avant le
+      // Un préchauffage fait pour une autre position — un saut précédent, ou le blocage d'avant le
       // saut — ne sert plus : la bascule partait de SA position (`held.prewarm.startSeconds`), et un
       // spectateur qui avait sauté de 1000 à 3000 s pendant l'attente revenait à 1000 s (13/10/2026). Il
       // est refermé ; le préchauffage suivant se fait à la position demandée.
