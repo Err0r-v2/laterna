@@ -54,6 +54,8 @@ export interface FluidHost {
 export type FluidState = "original" | "light";
 
 interface Opened {
+  /** Où l'encodeur est parti. Un segment d'avant l'oblige à repartir, quelques secondes de plus. */
+  from: number;
   step: LighterStep;
   session: LightSession;
   stop: () => void;
@@ -237,6 +239,7 @@ export class FluidSwitch {
       throw error;
     }
     const opened: Opened = {
+      from: at,
       step,
       session,
       stop: () => {
@@ -287,6 +290,7 @@ export class FluidSwitch {
     this.busy = true;
     const before = this.playing;
     const from = fluid.leadS;
+    let loadMs: number | null = null;
     if (!before) fluid.yieldLink(true, true);
     try {
       // Le segment du raccord d'abord : tant qu'il n'est pas là, l'original continue de jouer et de se charger.
@@ -296,7 +300,12 @@ export class FluidSwitch {
         if (index === null) {
           if (from > 2) return;
           reload = true;
-        } else await withLimit(opened.session.bytes(index), JOIN_LIMIT_MS);
+        } else {
+          const askedAt = performance.now();
+          await withLimit(opened.session.bytes(index), JOIN_LIMIT_MS);
+          loadMs = Math.round(performance.now() - askedAt);
+          this.host.log().note(`segment allégé de ${Math.round(opened.session.segments[index].at)} s en ${(loadMs / 1000).toFixed(1)} s (encodé depuis ${Math.round(opened.from)} s)`);
+        }
       }
       if (this.closed || preparation.cancelled || this.host.playback()?.fluid !== fluid) return;
       const joined = await this.joined(fluid, () => fluid.toLight(opened.session, reload));
