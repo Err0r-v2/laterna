@@ -163,7 +163,7 @@ export class MseLabRun {
     /** L'horloge du lecteur, moins l'avance que le remultiplexage lui donne sur le fichier. */
     const position = () => video.currentTime - (original?.presentationDelay ?? 0);
     try {
-      original = await (await this.probe(this.at)).start(video);
+      original = await this.bounded((await this.probe(this.at)).start(video), (late) => late.destroy());
       await this.playing();
       // Préparées pendant que l'original joue, comme le ferait le lecteur.
       const plan: LabStep["to"][] = ["high", "low", "original"];
@@ -195,8 +195,8 @@ export class MseLabRun {
         light?.destroy();
         original = null;
         light = null;
-        if (probe) original = await probe.start(video);
-        else light = await attachLight(video, session!, from, { onError });
+        if (probe) original = await this.bounded(probe.start(video), (late) => late.destroy());
+        else light = await this.bounded(attachLight(video, session!, from, { onError }), (late) => late.destroy());
         this.watch();
         await this.playing();
         if (!(await this.wait(() => this.frames.length > cutAt, STEP_LIMIT_MS))) throw new Error("timeout");
@@ -219,9 +219,10 @@ export class MseLabRun {
   private async same(steps: LabStep[], mode: "picture" | "sound"): Promise<void> {
     const { video } = this;
     const probe = await this.probe(this.at);
-    const { sizeBytes } = await fetchDirectInfo(this.film.itemId);
+    const { sizeBytes } = await this.bounded(fetchDirectInfo(this.film.itemId));
     const seconds = probe.chosen.plan.durationSeconds;
-    const source = await SameSource.open(video, probe.chosen, this.at, true, sizeBytes && seconds ? (sizeBytes * 8) / seconds : 0).catch((error: unknown) => {
+    const opening = SameSource.open(video, probe.chosen, this.at, true, sizeBytes && seconds ? (sizeBytes * 8) / seconds : 0);
+    const source = await this.bounded(opening, (late) => late.destroy()).catch((error: unknown) => {
       probe.discard();
       throw error;
     });
@@ -240,7 +241,7 @@ export class MseLabRun {
         const began = performance.now();
         let session: LightSession | null = null;
         if (to === "original") {
-          await source.toOriginal();
+          await this.bounded(source.toOriginal());
           await this.wait(() => source.last !== null || source.error !== null, STEP_LIMIT_MS);
         } else {
           session = await this.bounded(this.session(to, video.currentTime - source.delay));
@@ -269,10 +270,10 @@ export class MseLabRun {
   // ——— les pièces ———
 
   private async probe(startSeconds: number) {
-    const info = await fetchDirectInfo(this.film.itemId);
+    const info = await this.bounded(fetchDirectInfo(this.film.itemId));
     if (info.refusedReason) throw new Error(info.refusedReason);
     this.check();
-    return probePlaybackPath({
+    const probing = probePlaybackPath({
       streamUrl: info.streamUrl,
       knownSize: info.sizeBytes,
       fileVersion: info.fileVersion ?? null,
@@ -280,6 +281,7 @@ export class MseLabRun {
       startSeconds,
       onError: (message) => (this.failure ??= message),
     });
+    return this.bounded(probing, (late) => late.discard());
   }
 
   private session(rung: Rung, at: number): Promise<LightSession> {
@@ -344,12 +346,21 @@ export class MseLabRun {
     return true;
   }
 
-  /** Une réponse du serveur, tenue aux mêmes délais : un encodage qui ne vient pas ne prolonge pas l'essai. */
-  private async bounded<T>(work: Promise<T>): Promise<T> {
+  /**
+   * Une réponse du serveur ou du navigateur, tenue aux mêmes délais : un encodage qui ne vient pas ne prolonge pas l'essai,
+   * ni un `play()` ou une ouverture que WebKit laisse en suspens (27/12/2026 : l'essai ne finissait jamais).
+   */
+  private async bounded<T>(work: Promise<T>, late?: (value: T) => void): Promise<T> {
     let settled = false;
     const mark = () => void (settled = true);
     work.then(mark, mark);
-    if (!(await this.wait(() => settled, STEP_LIMIT_MS))) throw new Error("timeout");
+    try {
+      if (!(await this.wait(() => settled, STEP_LIMIT_MS))) throw new Error("timeout");
+    } catch (error) {
+      // Abandonnée, elle peut encore aboutir : ce qu'elle ouvrirait n'aurait plus personne pour le fermer.
+      if (late) void work.then(late, () => {});
+      throw error;
+    }
     return work;
   }
 
@@ -357,11 +368,13 @@ export class MseLabRun {
     const { video } = this;
     if (this.watching === 0) this.watch();
     video.muted = this.muted;
-    await video.play().catch(async (error: unknown) => {
-      if (!(error instanceof DOMException) || error.name !== "NotAllowedError") return;
+    await this.bounded(video.play()).catch(async (error: unknown) => {
+      // Une panne, un arrêt ou le délai lèvent ; une demande que le navigateur interrompt se juge à l'image.
+      if (!(error instanceof DOMException)) throw error;
+      if (error.name !== "NotAllowedError") return;
       // Le geste n'a pas porté jusqu'ici : l'image d'abord, et le relevé le dit.
       this.muted = video.muted = true;
-      await video.play().catch(() => {});
+      await this.bounded(video.play().catch(() => {}));
     });
   }
 
