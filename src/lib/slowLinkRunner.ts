@@ -78,6 +78,11 @@ export const RAW_FROZEN_MS = 10_000;
 export const PREPARE_REST_MS = 60_000;
 /** Film figé et préparation toujours en cours après ce délai : la page rechargée la rejoint sous la même clé. */
 export const PREPARE_PATIENCE_MS = 30_000;
+/**
+ * Et si le serveur n'a rien répondu du tout : la demande n'est sans doute jamais partie d'un lien saturé (4G,
+ * 27/12/2026 : deux demandes perdues, 29 s d'attente). Recharger coupe les téléchargements du film et libère le lien.
+ */
+export const PREPARE_SILENCE_MS = 8_000;
 
 /**
  * L'écart toléré entre la position d'un préchauffage et celle qu'un saut attend : une seconde, le jeu des
@@ -96,6 +101,8 @@ const DEFERRED_SWITCH_MS = 60_000;
  * le palier recalculé, plus bas, l'emporte — le préchauffé recommencerait à saccader.
  */
 const HELD_STEP_SHARE = 2 / 3;
+/** Prête chez le serveur (§209) : gardée tant que le lien la porte (le palier est la moitié du débit) — en refaire une repart de zéro. */
+const READY_STEP_SHARE = 1 / 2;
 
 /** Le navigateur se dit hors ligne : recharger la page donnerait un écran vide au lieu d'un film figé. */
 const offline = (): boolean => typeof navigator !== "undefined" && navigator.onLine === false;
@@ -198,13 +205,37 @@ export class SlowLinkRunner {
 
   /** Rien à perdre à recharger : l'image est figée, et attendre ici ou là-bas revient au même — là-bas, on le dit. */
   private outOfPatience(): boolean {
-    return this.rawTimer !== null && this.playbackArmed && this.held?.prewarm.state === "running" && this.rawFrozen() && Date.now() - this.preparedSince >= PREPARE_PATIENCE_MS;
+    return this.rawTimer !== null && this.playbackArmed && this.held?.prewarm.state === "running" && this.rawFrozen() && Date.now() - this.preparedSince >= (this.held.prewarm.data ? PREPARE_PATIENCE_MS : PREPARE_SILENCE_MS);
   }
 
   private stopRawWatch(): void {
     if (this.rawTimer !== null) clearInterval(this.rawTimer);
     this.rawTimer = null;
     this.restUntil = null;
+  }
+
+  private dropUnlessArmed(prewarm: Prewarm): void {
+    this.clearEarlyTimer();
+    this.earlyTimer = setTimeout(() => {
+      this.earlyTimer = null;
+      if (this.held?.prewarm === prewarm && !this.playbackArmed) this.drop(`pas de bascule en ${EARLY_PREWARM_MS / 1000} s`);
+    }, EARLY_PREWARM_MS);
+  }
+
+  /**
+   * La première image du natif. La préparation d'ouverture ne servait plus, et partait — alors qu'elle n'est lancée que
+   * sur un lien mesuré bien trop lent : le 27/12/2026 (4G, 11 Mb/s pour 64), jetée à l'image, redemandée cinq secondes
+   * plus tard sur un lien mort, 24 s sans image. Préparée par le serveur, elle ne coûte rien au lien : gardée une
+   * minute pour les saccades qui suivent.
+   */
+  openingPicture(): void {
+    const held = this.held;
+    if (held?.cause !== "ouverture") return;
+    if (held.prewarm.key === undefined || held.prewarm.state === "failed") return this.drop("image du lecteur natif");
+    held.cause = "lecture";
+    this.watchRaw();
+    this.dropUnlessArmed(held.prewarm);
+    this.host().log().note("préparation gardée après l'image");
   }
 
   private clearEarlyTimer(): void {
@@ -299,20 +330,14 @@ export class SlowLinkRunner {
         // En pleine lecture sans déclenchement : le 2e blocage. Préchauffé d'avance, annulé si la règle
         // de bascule ne suit pas dans la minute — aucun transcodage tenu pour rien.
         const early = cause === "lecture" && !this.playbackArmed;
-        if (early) {
-          this.clearEarlyTimer();
-          this.earlyTimer = setTimeout(() => {
-            this.earlyTimer = null;
-            if (this.held?.prewarm === prewarm && !this.playbackArmed) this.drop(`pas de bascule en ${EARLY_PREWARM_MS / 1000} s`);
-          }, EARLY_PREWARM_MS);
-        }
+        if (early) this.dropUnlessArmed(prewarm);
         log.note(`préchauffage (${early ? "2e blocage" : cause}) à ${Math.round(at)} s : ${mbps(action.step.targetBps)} Mb/s palier ${action.step.tier} (${mbps(reading.recvBps)}/${mbps(reading.needBps)})`);
         host.trace?.(`connexion lente : préchauffage de la version allégée (${cause}) — ${action.step.targetBps} b/s à ${at.toFixed(1)} s`);
         void prewarm.ready.then((ok) => {
           if (prewarm.state === "cancelled") return;
           log.note(ok ? `préchauffage prêt en ${Math.round((prewarm.readyAt ?? 0) - prewarm.startedAt)} ms` : "préchauffage en échec");
           // En pleine lecture, la bascule suit le préchauffage dès qu'il est prêt.
-          if (cause === "lecture") this.host().playbackDecision();
+          if (cause === "lecture" || (this.held?.prewarm === prewarm && this.held.cause === "lecture")) this.host().playbackDecision();
         });
         return;
       }
@@ -329,7 +354,8 @@ export class SlowLinkRunner {
         // donnaient 3,0 puis 3,2, le lecteur serveur refusait le préchauffage pour 0,2 Mbit/s et refaisait
         // toute la négociation, un second ffmpeg avec (24/12/2026).
         const warmed = held && prewarmStatusOf(held, held.cause) !== "failed" ? held.prewarm.step : null;
-        const step = warmed && warmed.tier === action.step.tier && action.step.targetBps >= warmed.targetBps * HELD_STEP_SHARE ? warmed : action.step;
+        const share = held?.prewarm.key !== undefined && held.prewarm.state === "ready" ? READY_STEP_SHARE : HELD_STEP_SHARE;
+        const step = warmed && warmed.tier === action.step.tier && action.step.targetBps >= warmed.targetBps * share ? warmed : action.step;
         // Un préchauffage d'ouverture ou de saut fixe la position : le lecteur serveur part de son segment.
         const resumeAt = held && cause !== "lecture" ? held.prewarm.startSeconds : at;
         log.note(`bascule (${cause}) à ${Math.round(resumeAt)} s, ${mbps(step.targetBps)} Mb/s palier ${step.tier}${held ? "" : ", sans préchauffage"}`);

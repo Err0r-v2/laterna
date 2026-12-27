@@ -224,7 +224,7 @@ export function useNativeSlowLink({
   }, [runner, itemId, slowLog, tracks.audio, info?.audio, currentAudio, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, videoElRef, wantedAudioRef]);
   // La première image du natif : le préchauffage d'ouverture ne sert plus. Et au démontage, rien d'orphelin.
   useEffect(() => {
-    if (ready && runner.held?.cause === "ouverture") runner.drop("image du lecteur natif");
+    if (ready) runner.openingPicture();
   }, [ready, runner]);
   useEffect(
     () => () => {

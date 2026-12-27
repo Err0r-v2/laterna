@@ -11880,6 +11880,8 @@ rejouable : une clé choisie par la page (`lighterReady.ts`, elle passe le recha
 
 - **Tant que ce n'est pas prêt, l'original continue.** Deux échecs : une minute de repos (`SlowLinkRunner.watchRaw`). La bascule
   sans préparation n'a lieu que si l'image est figée depuis 10 s. Jamais de rechargement hors ligne.
+- **La préparation de l'ouverture survit à la première image** (`openingPicture`), une minute ; et une demande restée sans aucune
+  réponse sous un film figé recharge au bout de 10 s : le lien est mort, recharger le libère (essai 4G du 27/12/2026).
 - **Le segment d'abord, l'en-tête ensuite.** L'en-tête demandé avant tout segment lance ffmpeg au début du film.
 - **Huit segments avant la position** : un vrai saut de Safari redemande 5 à 6 segments avant sa cible (7 sur 7), et un segment
   d'avant le départ relance ffmpeg. Jamais plus de 24 s : au-delà, Jellyfin relance aussi.

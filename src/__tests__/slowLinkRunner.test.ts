@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // L'exécution commune de la connexion lente (DECISIONS.md §79) : ce qu'elle fait d'un préchauffage quand
 // le spectateur saute ailleurs pendant qu'un saut attend son image.
 
-const started: { startSeconds: number; state: string }[] = [];
+const started: { startSeconds: number; state: string; data?: unknown }[] = [];
 vi.mock("@/lib/lighterPrewarm", async (original) => {
   const real = await original<typeof import("@/lib/lighterPrewarm")>();
   return {
@@ -242,7 +242,7 @@ describe("une préparation tenue par le serveur, en échec", () => {
     runner.attach(value);
     runner.armPlayback(true);
     runner.execute({ kind: "prewarm", step: STEP }, "lecture", 1000, reading);
-    Object.assign(started[0], { key: "cle-1234", state });
+    Object.assign(started[0], { key: "cle-1234", state, data: {} });
     // La surveillance ne part que pour une préparation par le serveur : relancée une fois la clé posée.
     (runner as unknown as { watchRaw(): void }).watchRaw();
     return { runner, switches, clock };
@@ -279,5 +279,45 @@ describe("une préparation tenue par le serveur, en échec", () => {
     expect(switches).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(switches).toHaveLength(1);
+  });
+
+  it("aucune réponse du serveur et film figé dix secondes : la page se recharge sans attendre davantage", async () => {
+    const { switches } = armed("running");
+    started[0].data = null;
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(switches).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(switches).toHaveLength(1);
+  });
+});
+
+// Un vrai essai en 4G (27/12/2026) : préparée à l'ouverture, jetée à la première image, regrettée cinq secondes plus tard.
+describe("la préparation d'ouverture, à la première image", () => {
+  const STEP = { targetBps: 5_500_000, tier: 1 };
+  const reading = { recvBps: 11_000_000, needBps: 64_000_000 };
+  function opened(key: string | undefined) {
+    const { value, switches } = host({ at: 3 });
+    const runner = new SlowLinkRunner();
+    runner.attach(value);
+    runner.execute({ kind: "prewarm", step: STEP }, "ouverture", 0, reading);
+    Object.assign(started[0], { key });
+    runner.openingPicture();
+    return { runner, switches };
+  }
+
+  it("par le serveur : gardée, et la première saccade bascule aussitôt sur elle", () => {
+    const { runner, switches } = opened("cle-1234");
+    expect(runner.status("lecture")).toBe("ready");
+    runner.armPlayback(true);
+    runner.execute({ kind: "switch", step: { targetBps: 2_900_000, tier: 1 } }, "lecture", 2.8, reading);
+    expect(switches).toMatchObject([{ resumeAt: 2.8, held: { step: STEP } }]);
+  });
+  it("sans saccade : rendue au bout d'une minute", async () => {
+    const { runner } = opened("cle-1234");
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(runner.held).toBeNull();
+  });
+  it("par la page (hls.js) : arrêtée, comme avant", () => {
+    expect(opened(undefined).runner.held).toBeNull();
   });
 });
