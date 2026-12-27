@@ -91,6 +91,7 @@ features that depend on them (downloads, requests, missing episodes) are simply 
 | `TMDB_API_KEY` | — | Free key from themoviedb.org → Settings → API. **Required**: posters, synopses, cast, suggestions. |
 | `RADARR_URL` | `http://radarr:7878` | Radarr's address. Optional: movie management (additions, downloads, quality). |
 | `RADARR_API_KEY` | — | Radarr → Settings → General → API Key. |
+| `LIBRARY_HOOK_TOKEN` | — | Optional. Opens `POST /api/hooks/library` (`Authorization: Bearer …`): call it after an import so new titles show at once on open screens. Unset, the route answers 404. |
 | `RADARR_QUALITY_PROFILE` | first profile Radarr lists | Quality profile given to films added from the app (its numeric ID). Easier to pick from the list in the app. |
 | `SONARR_URL` | `http://sonarr:8989` | Sonarr's address. Optional: series management (additions, downloads, missing episodes). |
 | `SONARR_API_KEY` | — | Sonarr → Settings → General → API Key. |

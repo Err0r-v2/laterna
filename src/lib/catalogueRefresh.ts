@@ -63,11 +63,20 @@ interface ReadState {
 }
 
 const reads = new Map<string, ReadState>();
+
+/** Les catalogues à relire sans attendre le quart d'heure : le serveur a annoncé un changement. */
+const announced = new Set<string>();
+
+export function markCataloguesDue(): void {
+  for (const key of REFRESHED_CATALOGUE_KEYS) announced.add(key);
+}
+
 let seq = 0;
 
 /** Pour les tests. */
 export function resetCatalogueRefreshForTests(): void {
   reads.clear();
+  announced.clear();
   inFlight = null;
 }
 
@@ -180,7 +189,7 @@ export function noteCatalogueRead<T>(key: string, res: Response, data: T, now = 
  */
 export function catalogueRefreshDue(key: string, now = Date.now()): boolean {
   const state = reads.get(key);
-  return state !== undefined && now - state.readAt >= CATALOGUE_REFRESH_AFTER_MS;
+  return state !== undefined && (announced.has(key) || now - state.readAt >= CATALOGUE_REFRESH_AFTER_MS);
 }
 
 /** Ce que la relecture demande à l'écran — injecté, pour que le module reste sans React. */
@@ -268,7 +277,11 @@ export function refreshCatalogues(io: RefreshIo): Promise<RefreshOutcome[]> {
         outcomes.push("dropped");
         continue;
       }
-      outcomes.push(await refreshOne(key, io));
+      // Retiré avant la requête : une annonce reçue pendant qu'elle court en vaut une autre.
+      const wasAnnounced = announced.delete(key);
+      const outcome = await refreshOne(key, io);
+      if (wasAnnounced && outcome !== "applied" && outcome !== "unchanged") announced.add(key);
+      outcomes.push(outcome);
     }
     return outcomes;
   })();

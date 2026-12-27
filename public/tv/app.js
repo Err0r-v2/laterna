@@ -510,6 +510,28 @@
     readFeeds(resume, nextUp, watchlist);
     clearTimeout(wallTimer);
     wallTimer = setTimeout(keepWall, 5000);
+    watchLibrary();
+  }
+
+  // Le serveur annonce chaque import (`/api/library/events`). Relu hors d'un film, sans rien bloquer.
+  let libraryEvents, libraryVersion, catchTimer;
+  function watchLibrary() {
+    if (libraryEvents || !window.EventSource) return;
+    libraryEvents = new EventSource("/api/library/events");
+    libraryEvents.addEventListener("library", event => {
+      const changed = libraryVersion && libraryVersion !== event.data;
+      libraryVersion = event.data;
+      if (changed) catchUp();
+    });
+    libraryEvents.onerror = () => {
+      // Une coupure se répare seule ; un refus (séance finie) ferme le flux, rouvert au prochain chargement.
+      if (libraryEvents && libraryEvents.readyState === 2) libraryEvents = null;
+    };
+  }
+  function catchUp() {
+    clearTimeout(catchTimer);
+    if (!library || session || busy || mode || detail || document.hidden) { catchTimer = setTimeout(catchUp, 3000); return; }
+    load().then(() => { settle(); if (page === 4) refreshRequests(); }).catch(() => {});
   }
 
   // « S01E04 » côté serveur, « S1 E4 » partout sur la TV.
