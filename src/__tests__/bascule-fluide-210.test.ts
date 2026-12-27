@@ -96,6 +96,17 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(seen).toEqual(["prepare", "cancel"]);
   });
 
+  it("le lien continue de tomber : une plus légère se prépare, la première reste en secours", () => {
+    const policy = new FluidPolicy(NEED);
+    const at = (now: number, leadS: number, prepared: Prepared, spare: boolean) => policy.original({ now, leadS, linkBps: 3e6, prepared, spare, lightBps: LIGHT });
+    at(0, 24, "ready", false);
+    expect(at(4, 24, "ready", false)).toBe("lower");
+    expect(at(5, 20, "running", true)).toBe("none");
+    expect(at(9, 8, "running", true)).toBe("spare");
+    // Trop peu d'avance pour en refaire une : la version prête est prise.
+    expect(at(10, 12, "ready", false)).toBe("switch");
+  });
+
   it("à l'arrêt, sans rien recevoir, une version prête recharge la position", () => {
     const tick = { now: 0, leadS: 0, linkBps: null, prepared: "ready" as const, lightBps: LIGHT };
     expect(new FluidPolicy(NEED).original(tick)).toBe("reload");

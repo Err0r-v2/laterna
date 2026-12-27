@@ -18,6 +18,8 @@ export const SWITCH_LEAD_S = 12;
 export const SWITCH_LEAD_MAX_S = 18;
 /** Une avance qui reste pleine dit que le lien suffit, quoi qu'en dise la mesure : elle ne voit que de petits morceaux. */
 export const FULL_LEAD_S = 26;
+/** La plus légère n'est toujours pas prête : mieux vaut la première que rien. */
+export const SPARE_LEAD_S = 8;
 /** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
 export const STALLED_LEAD_S = 0.6;
 /** Le lien s'est remis : la préparation ne sert plus. */
@@ -53,11 +55,13 @@ export interface FluidTick {
   /** Débit pendant la réception ; `null` : trop peu reçu pour le dire. */
   linkBps: number | null;
   prepared: Prepared;
+  /** Une version prête attend derrière celle, plus légère, qui se prépare. */
+  spare?: boolean;
   /** Le débit d'un segment allégé, pour savoir ce que coûte le premier. */
   lightBps: number | null;
 }
 
-export type FluidAction = "none" | "prepare" | "cancel" | "switch" | "reload" | "lower" | "stage";
+export type FluidAction = "none" | "prepare" | "cancel" | "switch" | "reload" | "lower" | "spare" | "stage";
 
 /** Dans combien de temps l'avance est vide, à ce débit. */
 export function emptyInS(leadS: number, linkBps: number, needBps: number): number {
@@ -85,7 +89,7 @@ export class FluidPolicy {
   constructor(private readonly needBps: number) {}
 
   /** L'original joue. */
-  original({ now, leadS, linkBps, prepared, lightBps }: FluidTick): FluidAction {
+  original({ now, leadS, linkBps, prepared, spare, lightBps }: FluidTick): FluidAction {
     // Plus rien n'arrive et plus rien ne reste : la version prête est la seule issue.
     if (linkBps === null) return prepared === "ready" && leadS <= STALLED_LEAD_S ? "reload" : "none";
     if (prepared === "none") this.preparedAt = now;
@@ -101,9 +105,12 @@ export class FluidPolicy {
       if (now - this.slowSince < SLOW_FOR_S) return "none";
       if (prepared === "ready") {
         if (leadS <= STALLED_LEAD_S) return "reload";
+        // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
+        if (!spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps)) return "lower";
         if (leadS <= switchLeadS(linkBps, lightBps)) return "switch";
         return "none";
       }
+      if (prepared === "running" && spare && leadS <= SPARE_LEAD_S) return "spare";
       if (prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, this.needBps) < PREPARE_WHEN_EMPTY_IN_S) return "prepare";
       return "none";
     }

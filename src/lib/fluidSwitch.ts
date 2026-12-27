@@ -74,6 +74,7 @@ export class FluidSwitch {
   private policy: FluidPolicy | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private preparation: Preparation | null = null;
+  private spare: Preparation | null = null;
   private playing: Opened | null = null;
   private busy = false;
   private failures = 0;
@@ -132,12 +133,16 @@ export class FluidSwitch {
       this.lastHead = video.currentTime;
       if (video.paused || this.failures >= MAX_FAILURES) return;
       const { preparation } = this;
-      if (preparation?.state === "failed") this.preparation = null;
+      if (preparation?.state === "failed") {
+        this.preparation = null;
+        this.backToSpare();
+      }
       const tick = {
         now: performance.now() / 1000,
         leadS: fluid.leadS,
         linkBps: this.playing ? this.lightLinkBps() : this.linkBps(),
         prepared: this.preparation?.state ?? ("none" as const),
+        spare: this.spare !== null,
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
       };
       const action: FluidAction = this.playing ? this.policy.light({ ...tick, lightBps: this.playing.step.targetBps }) : this.policy.original(tick);
@@ -146,6 +151,9 @@ export class FluidSwitch {
         case "prepare":
         case "lower":
           return this.prepare(tick.linkBps, needBps);
+        case "spare":
+          this.backToSpare();
+          return void this.goLight(false);
         case "cancel":
           this.counts.cancelled += 1;
           return this.cancel("le lien s'est remis");
@@ -164,8 +172,11 @@ export class FluidSwitch {
   // ——— préparer ———
 
   private prepare(linkBps: number | null, needBps: number): void {
-    const step = nextLighter(linkBps, needBps, this.playing?.step);
-    if (!step || this.preparation) return;
+    const ready = this.preparation?.state === "ready" ? this.preparation : null;
+    if (this.preparation && !ready) return;
+    const step = nextLighter(linkBps, needBps, ready?.step ?? this.playing?.step);
+    if (!step) return;
+    this.spare = ready;
     const preparation: Preparation = { step, state: "running", opened: null, startedAt: performance.now(), readyMs: null, cancelled: false };
     this.preparation = preparation;
     this.host.log().note(`allégée préparée d'avance à ${Math.round(this.lastHead)} s : ${mbps(step.targetBps)} Mb/s (${mbps(linkBps)}/${mbps(needBps)})`);
@@ -179,6 +190,7 @@ export class FluidSwitch {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
         preparation.opened = opened;
         preparation.state = "ready";
+        this.dropSpare();
         preparation.readyMs = Math.round(performance.now() - preparation.startedAt);
         this.host.trace(`version allégée prête en ${preparation.readyMs} ms (${opened.session.video.mime}, ${opened.session.audio?.mime ?? "sans son"})`);
       })
@@ -187,6 +199,20 @@ export class FluidSwitch {
         clearTimeout(limit);
         if (!this.playing) fluid?.yieldLink(false);
       });
+  }
+
+  private backToSpare(): void {
+    if (!this.spare) return;
+    if (this.preparation) {
+      this.preparation.cancelled = true;
+      this.preparation.opened?.stop();
+    }
+    this.preparation = this.spare;
+    this.spare = null;
+  }
+  private dropSpare(): void {
+    this.spare?.opened?.stop();
+    this.spare = null;
   }
 
   private failed(preparation: Preparation, why: string): void {
@@ -256,6 +282,7 @@ export class FluidSwitch {
   }
 
   private cancel(why: string): void {
+    this.dropSpare();
     const { preparation } = this;
     if (!preparation) return;
     preparation.cancelled = true;
@@ -438,6 +465,7 @@ export class FluidSwitch {
     if (this.preparation) this.preparation.cancelled = true;
     this.preparation?.opened?.stop();
     this.playing?.stop();
+    this.dropSpare();
     this.preparation = null;
     this.playing = null;
   }
