@@ -206,6 +206,11 @@ function clean(fields: Record<string, unknown>): Record<string, string | number 
   return out;
 }
 
+/** Une interruption écrite hors du plafond des quarante champs : un nombre de millisecondes, une heure au plus. */
+function isGapMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 3_600_000;
+}
+
 /**
  * Au-delà, le chiffre est faux ou forgé : la file de l'appareil garde une semaine, et un bilan perdu
  * attend au pire que son compte revienne.
@@ -300,7 +305,9 @@ export function logPlaybackEvent(
   // `xray` de même (11/11/2026, `xrayUsage.ts`) : trois compteurs courts, l'usage des acteurs à l'écran.
   // `replaySubs` de même (13/11/2026, `replaySubtitles.ts`, §150) : les sous-titres d'un passage rejoué.
   // `lumenDec` de même (19/11/2026, `lumenFacts.ts`, §197) : les décodeurs du son ouverts et fermés.
-  const { build, version, resent, lateByMs, sleepTimer, sceneRestart, xray, replaySubs, lumenDec, ...rest } = fields;
+  // `reloadGapMs` et `reloadResumeMs` de même (27/12/2026, §78) : ce qu'une bascule rechargée a coûté, jusqu'à la
+  // première image puis jusqu'à la position de reprise. En queue d'un bilan plein, `reloadGapMs` tombait en silence.
+  const { build, version, resent, lateByMs, sleepTimer, sceneRestart, xray, replaySubs, lumenDec, reloadGapMs, reloadResumeMs, ...rest } = fields;
   const late = typeof lateByMs === "number" && Number.isFinite(lateByMs) && lateByMs >= 0 && lateByMs <= MAX_LATE_MS ? Math.round(lateByMs) : null;
   const head = {
     ...server,
@@ -313,6 +320,8 @@ export function logPlaybackEvent(
     ...(typeof xray === "string" && XRAY_USAGE_VALUE.test(xray) ? { xray } : {}),
     ...(typeof replaySubs === "string" && REPLAY_USAGE_VALUE.test(replaySubs) ? { replaySubs } : {}),
     ...(typeof lumenDec === "string" && LUMEN_DEC_VALUE.test(lumenDec) ? { lumenDec } : {}),
+    ...(isGapMs(reloadGapMs) ? { reloadGapMs: Math.round(reloadGapMs) } : {}),
+    ...(isGapMs(reloadResumeMs) ? { reloadResumeMs: Math.round(reloadResumeMs) } : {}),
   };
   // Lu à l'appel : un test bascule `NODE_ENV` sans recharger le module.
   const dev = process.env.NODE_ENV === "development";

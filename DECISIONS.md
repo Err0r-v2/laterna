@@ -4389,7 +4389,8 @@ l'onglet courant ; ailleurs `simulatorActive()` est faux et aucune de ses branch
 **Journal** — aucune ligne de plus : `slowLink` (fil borné) et `slowChoice` ; `lighterMbps`, `lighterTier`,
 `lighterCarried`, `lighterReloaded`, `lighterCleared`, `switch.*` (cause, position avant/après), `prewarm.*`
 (débit, palier, état, codecs, résolution, délai, `carried` repris après un rechargement), `switchGapMs`
-(interruption jusqu'à l'image du serveur), `reloadGapMs` (rechargement direct : décision → image), `why:
+(interruption jusqu'à l'image du serveur), `reloadGapMs` (rechargement direct : décision → image), `reloadResumeMs`
+(décision → image à la position de reprise ; les deux hors du plafond des quarante champs depuis le 27/12/2026), `why:
 "reload-direct"`, `quality` sur les lignes de bascule et de renoncement. Activité : tout motif commençant par « connexion trop lente » est
 rangé avec les connexions lentes, jamais contre le fichier.
 

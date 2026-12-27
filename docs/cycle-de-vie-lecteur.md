@@ -519,7 +519,8 @@ banc ou une touche média y arriveraient, et le code le traite (`wantedAudioRef`
 Trous connus côté serveur : aucune ligne quand les nouveaux essais hls.js ou l'échelle audio sont
 épuisés, ni pour l'escalade par rechargement WebKit, le bouton Réessayer ou le retour de
 diffusion. Le rechargement direct, lui, se lit : la ligne `fallback` du natif, puis le `start`
-`why: "reload-direct"` de la même séance, et `reloadGapMs` (décision → première image) au bilan.
+`why: "reload-direct"` de la même séance, et `reloadGapMs` (décision → première image) puis `reloadResumeMs`
+(décision → image à la position de reprise) au bilan.
 
 Les deux lecteurs, connexion lente (§78) : `slowLink` et `slowChoice` sur les lignes qui partent de toute
 façon (`opening`, `fallback`, `error`, `stop`, et `start` du serveur), jamais une ligne de plus ; une

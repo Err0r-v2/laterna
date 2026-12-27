@@ -225,8 +225,8 @@ describe("l'épisode enchaîné en place repart sans les mesures du précédent 
     act(() => void getByText("fermer").click());
     await waitFor(() => expect(reportPlayback.mock.calls.filter(([k]) => k === "stop")).toHaveLength(2));
     const [premier, second] = reportPlayback.mock.calls.filter(([k]) => k === "stop").map(([, f]) => f as Record<string, unknown>);
-    expect([premier.itemId, typeof premier.switchGapMs, typeof premier.reloadGapMs]).toEqual(["ep-1", "number", "number"]);
-    expect([second.itemId, second.switchGapMs, second.reloadGapMs]).toEqual(["ep-2", undefined, undefined]);
+    expect([premier.itemId, typeof premier.switchGapMs, typeof premier.reloadGapMs, typeof premier.reloadResumeMs]).toEqual(["ep-1", "number", "number", "number"]);
+    expect([second.itemId, second.switchGapMs, second.reloadGapMs, second.reloadResumeMs]).toEqual(["ep-2", undefined, undefined, undefined]);
   });
 });
 
