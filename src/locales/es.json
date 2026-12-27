@@ -4709,6 +4709,25 @@
       "requestedBy": "pedido por {who}"
     }
   },
+  "mseLab": {
+    "title": "Laboratorio: cambiar de calidad sin recargar",
+    "intro": "La película pasa a un vídeo más ligero, luego a otro aún más ligero y después vuelve al original, sin que la página se recargue. Se prueban tres formas seguidas. No se guarda nada en su cuenta.",
+    "how": "Menos de 3 minutos, con sonido. Mantenga la pantalla encendida y la página delante; las medidas se guardan solas.",
+    "run": "Iniciar la prueba",
+    "opening": "Reproducción normal antes del cambio…",
+    "m_fresh": "1 · Corte breve",
+    "m_picture": "2 · Sin corte, solo cambia la imagen",
+    "m_sound": "3 · Sin corte, cambian la imagen y el sonido",
+    "to_high": "Al vídeo ligero",
+    "to_low": "Al más ligero",
+    "to_original": "Vuelta al original",
+    "cut": ": {n} s sin imagen nueva",
+    "skipped": "No probada: se agotó el tiempo previsto.",
+    "e_timeout": "sin imagen a tiempo",
+    "e_direct": "esta película no necesita una versión ligera",
+    "e_hidden": "la página no permaneció en pantalla",
+    "e_stop": "detenido"
+  },
   "switchLab": {
     "open": "Laboratorio de cambio",
     "back": "Volver",

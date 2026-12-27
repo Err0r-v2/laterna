@@ -278,6 +278,10 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
                     <Timer size={16} />
                     {t("switchLab.open")}
                   </a>
+                  <a href="/labo-mse" className="btn btn-ghost w-full justify-center sm:w-auto">
+                    <Timer size={16} />
+                    {t("mseLab.title")}
+                  </a>
                 </>
               }
             />
