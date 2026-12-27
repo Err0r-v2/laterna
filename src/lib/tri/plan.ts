@@ -20,6 +20,7 @@ import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, TV_PATH } from "@/lib/media-paths"
 import { qbittorrent, type QbTorrent } from "@/lib/clients/qbittorrent";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
+import { jellyseerr } from "@/lib/clients/jellyseerr";
 import type { TriKind, TriPlan } from "./types";
 
 /** Un fichier du disque : son chemin vu d'ici, son inode (« périphérique:numéro »), ses liens, sa taille. */
@@ -161,7 +162,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     const local = localPath(content);
     // Ni une racine, ni un dossier de catégorie (enfant direct des partages) : ce serait les fichiers de
     // tous les torrents de la catégorie.
-    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH].includes(local) || path.dirname(local) === SEEDS_PATH) return [];
+    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH].includes(local) || local === path.join(SEEDS_PATH, t.category)) return [];
     return filesUnder(local);
   };
 
@@ -242,6 +243,11 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
     throw new Error(`dossier hors de la bibliothèque : ${item.path}`);
   }
   // Le disque d'abord, les services ensuite — jamais en même temps (voir `fsSlot`).
+  let jellyseerrMediaId = meta.jellyseerrMediaId;
+  if (jellyseerrMediaId === null && item.tmdbId) {
+    const media = await (kind === "movie" ? jellyseerr.getMovieMedia(item.tmdbId) : jellyseerr.getTvMedia(item.tmdbId)).catch(() => null);
+    jellyseerrMediaId = media?.mediaInfo?.id ?? null;
+  }
   const index = await diskIndex(freshDisk);
   const [torrents, history] = await Promise.all([
     qbittorrent.getTorrents(),
@@ -250,5 +256,5 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   const historyHashes = new Set<string>(
     (history as { downloadId?: string }[]).map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h))
   );
-  return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, ...meta });
+  return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, ...meta, jellyseerrMediaId });
 }

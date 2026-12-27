@@ -93,6 +93,7 @@ const VIDEO_TRANSCODE_REASONS = new Set([
   "VideoFramerateNotSupported",
   "AnamorphicVideoNotSupported",
   "InterlacedVideoNotSupported",
+  "ContainerBitrateExceedsLimit",
 ]);
 /** Le débit de la source (vidéo + son retenu), ou `null` sans débit vidéo connu. */
 function sourceBitrate(video: number | null | undefined, audio: number | null | undefined): number | null {
@@ -601,7 +602,20 @@ export async function POST(req: NextRequest) {
           height: videoStream.Height ?? null,
           bitDepth: videoStream.BitDepth ?? null,
           frameRate: videoStream.AverageFrameRate ?? null,
-          bitRate: videoStream.BitRate ?? null,
+          bitRate:
+            typeof videoStream.BitRate === "number" && videoStream.BitRate > 0
+              ? videoStream.BitRate
+              : typeof source.Bitrate === "number" && source.Bitrate > 0
+                ? Math.max(
+                    0,
+                    source.Bitrate -
+                      (typeof audioStreamForPlayback?.BitRate === "number" &&
+                      audioStreamForPlayback.BitRate > 0 &&
+                      audioStreamForPlayback.BitRate < source.Bitrate
+                        ? audioStreamForPlayback.BitRate
+                        : 0)
+                  )
+                : null,
           rangeType: videoStream.VideoRangeType ?? null,
         },
         audio: audioStreamForPlayback && {
@@ -619,7 +633,9 @@ export async function POST(req: NextRequest) {
             ? transcodeTargetBps(streamBitrate, {
                 maxBitrate,
                 lighter,
-                sourceBps: sourceBitrate(videoStream?.BitRate, audioStreamForPlayback?.BitRate),
+                sourceBps:
+                  sourceBitrate(videoStream?.BitRate, audioStreamForPlayback?.BitRate) ??
+                  (typeof source.Bitrate === "number" && source.Bitrate > 0 ? source.Bitrate : null),
               })
             : null,
         served,
