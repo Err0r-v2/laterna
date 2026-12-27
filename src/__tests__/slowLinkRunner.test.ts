@@ -229,17 +229,20 @@ describe("la règle armée ne survit ni à un refus ni à un changement de titre
 describe("une préparation tenue par le serveur, en échec", () => {
   const STEP = { targetBps: 1_500_000, tier: 1 };
   const reading = { recvBps: 300_000, needBps: 4_000_000 };
-  function armed() {
+  function armed(state = "failed") {
     const position = { at: 1000 };
     const { value, switches } = host(position);
     const clock = { at: 1000 };
     const runner = new SlowLinkRunner();
     value.clock = () => clock.at;
-    value.playbackDecision = () => runner.execute({ kind: "switch", step: STEP }, "lecture", clock.at, reading);
+    // Comme `decidePlayback` : on ne bascule que sur une préparation prête ou en échec.
+    value.playbackDecision = () => {
+      if (["ready", "failed"].includes(runner.status("lecture"))) runner.execute({ kind: "switch", step: STEP }, "lecture", clock.at, reading);
+    };
     runner.attach(value);
     runner.armPlayback(true);
     runner.execute({ kind: "prewarm", step: STEP }, "lecture", 1000, reading);
-    Object.assign(started[0], { key: "cle-1234", state: "failed" });
+    Object.assign(started[0], { key: "cle-1234", state });
     // La surveillance ne part que pour une préparation par le serveur : relancée une fois la clé posée.
     (runner as unknown as { watchRaw(): void }).watchRaw();
     return { runner, switches, clock };
@@ -264,6 +267,15 @@ describe("une préparation tenue par le serveur, en échec", () => {
   it("le film est figé depuis dix secondes : la bascule part quand même", async () => {
     const { switches } = armed();
     await vi.advanceTimersByTimeAsync(9_000);
+    expect(switches).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(switches).toHaveLength(1);
+  });
+
+  it("préparation encore en cours après trente secondes, film figé : la page rechargée la rejoindra", async () => {
+    const { runner, switches } = armed("running");
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(runner.status("lecture")).toBe("running");
     expect(switches).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(switches).toHaveLength(1);

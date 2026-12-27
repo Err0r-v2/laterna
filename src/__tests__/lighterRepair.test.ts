@@ -12,7 +12,6 @@ describe("classer la panne", () => {
   it.each([
     ["rien demandé", base],
     ["session", { ...base, status: 403 }],
-    ["session", { ...base, requests: [req("segment", 3, { status: 403 })] }],
     ["place", { ...base, requests: [req("master", undefined, { status: 429 })] }],
     ["fichier absent", { ...base, requests: [...served, req("segment", 11, { status: 502, whole: false })] }],
     ["corps coupé", { ...base, code: 3, requests: [...served, req("segment", 11, { whole: false })] }],

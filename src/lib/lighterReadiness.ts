@@ -91,6 +91,8 @@ interface Entry {
   playing: boolean;
   tag: { seconds: number; until: number } | null;
   seen: SeenRequest[];
+  /** Coupé avec la séance : une production restée en route relançait un ffmpeg que plus rien ne suivait. */
+  over: AbortController;
 }
 
 const KEY = Symbol.for("cine-app.lighterReadiness");
@@ -106,8 +108,8 @@ const jellyfinUrl = (target: LighterTarget): string => {
   return `${config.jellyfin.url}/videos/${target.itemId}/${path}${filterStreamQuery(parsed.search).search}`;
 };
 
-async function get(url: string, limitMs: number): Promise<Response> {
-  const res = await fetch(url, { headers: jellyfinAuthHeaders(config.jellyfin.apiKey), signal: AbortSignal.timeout(limitMs) });
+async function get(url: string, limitMs: number, over: AbortSignal): Promise<Response> {
+  const res = await fetch(url, { headers: jellyfinAuthHeaders(config.jellyfin.apiKey), signal: AbortSignal.any([over, AbortSignal.timeout(limitMs)]) });
   if (!res.ok) {
     await res.body?.cancel().catch(() => {});
     throw new Error(`jellyfin ${res.status}`);
@@ -116,16 +118,17 @@ async function get(url: string, limitMs: number): Promise<Response> {
 }
 
 /** Un segment, lu jusqu'au bout : Jellyfin ne répond qu'une fois le suivant commencé, il est donc complet. */
-async function produce(segment: ListedSegment, limitMs = PRODUCE_LIMIT_MS): Promise<void> {
-  const body = await (await get(segment.url, limitMs)).arrayBuffer();
+async function produce(segment: ListedSegment, over: AbortSignal, limitMs = PRODUCE_LIMIT_MS): Promise<void> {
+  over.throwIfAborted();
+  const body = await (await get(segment.url, limitMs, over)).arrayBuffer();
   if (body.byteLength === 0) throw new Error("segment vide");
 }
 
-async function readList(target: LighterTarget): Promise<NonNullable<Entry["list"]>> {
+async function readList(target: LighterTarget, over: AbortSignal): Promise<NonNullable<Entry["list"]>> {
   const url = jellyfinUrl(target);
-  const variant = firstVariant(await (await get(url, 15_000)).text(), url);
+  const variant = firstVariant(await (await get(url, 15_000, over)).text(), url);
   if (!variant) throw new Error("maître sans variante");
-  const list = listSegments(await (await get(variant.url, 15_000)).text(), variant.url);
+  const list = listSegments(await (await get(variant.url, 15_000, over)).text(), variant.url);
   if (list.segments.length === 0) throw new Error("variante sans segment");
   return list;
 }
@@ -133,6 +136,7 @@ async function readList(target: LighterTarget): Promise<NonNullable<Entry["list"
 function stop(key: string, entry: Entry): void {
   if (entry.timer) clearInterval(entry.timer);
   entry.timer = null;
+  entry.over.abort();
   if (entries().get(key) === entry) entries().delete(key);
 }
 
@@ -157,7 +161,7 @@ function keep(key: string, entry: Entry): void {
     if (entry.playing) return void (entry.timer && clearInterval(entry.timer));
     if (now - entry.touchedAt > ABANDON_MS) return void abandon(key, entry);
     const alive = entry.last !== null && !entry.work ? entry.list?.segments[entry.last] : undefined;
-    if (alive) void produce(alive, 10_000).catch(() => {});
+    if (alive) void produce(alive, entry.over.signal, 10_000).catch(() => {});
   }, KEEP_ALIVE_MS);
   entry.timer.unref?.();
 }
@@ -166,7 +170,7 @@ async function work(entry: Entry, seconds: number): Promise<Readiness> {
   const startedAt = Date.now();
   const spent = () => Date.now() - startedAt;
   try {
-    entry.list ??= await readList(entry.target);
+    entry.list ??= await readList(entry.target, entry.over.signal);
     const wanted = indexedAt(entry.list.segments, seconds);
     if (!wanted) throw new Error("position hors du film");
     // Au-delà de 24 s devant ce que ffmpeg écrit, Jellyfin le relance : la marge ne dépasse jamais ce saut.
@@ -175,11 +179,11 @@ async function work(entry: Entry, seconds: number): Promise<Readiness> {
     const covered = entry.first !== null && entry.last !== null && first >= entry.first && first <= entry.last;
     if (!covered) {
       // D'abord le plus ancien : c'est lui qui place ffmpeg, une seule fois.
-      await produce(entry.list.segments[first]);
+      await produce(entry.list.segments[first], entry.over.signal);
       entry.first = first;
       entry.last = first;
     }
-    await produce(wanted);
+    await produce(wanted, entry.over.signal);
     entry.last = Math.max(entry.last ?? wanted.index, wanted.index);
     entry.lastProducedAt = Date.now();
     return { state: "ready", serverMs: spent(), segment: wanted.index, first: entry.first ?? first, ...(spent() < 400 ? { hit: true } : {}) };
@@ -226,7 +230,7 @@ export async function ensureLighter(target: LighterTarget, seconds: number, opti
     }
     entry = {
       target, createdAt: now, touchedAt: now, list: null, first: null, last: null, work: null, workFor: null,
-      lastProducedAt: 0, timer: null, playing: false, tag: null, seen: [],
+      lastProducedAt: 0, timer: null, playing: false, tag: null, seen: [], over: new AbortController(),
     };
     all.set(key, entry);
     keep(key, entry);
@@ -237,10 +241,21 @@ export async function ensureLighter(target: LighterTarget, seconds: number, opti
   }
   entry.touchedAt = now;
   const current = entry;
+  // Armée d'abord : une réponse « en cours » laisse Safari partir tout de suite, balise et statut déjà en place.
+  const arm = () => {
+    if (!options.reloaded) return;
+    current.playing = true;
+    current.tag = { seconds, until: Date.now() + START_TAG_MS };
+  };
+  if (options.reloaded) current.seen = [];
+  arm();
   // Une demande à la fois : deux positions en même temps se relanceraient ffmpeg l'une l'autre.
   while (current.work && current.workFor !== seconds) {
     const before = await within(current.work, now, Math.max(0, (options.limitMs ?? ANSWER_WITHIN_MS) - (Date.now() - now)));
-    if (before.state === "running") return before;
+    if (before.state === "running") {
+      arm();
+      return before;
+    }
   }
   if (!current.work) {
     current.workFor = seconds;
@@ -252,21 +267,18 @@ export async function ensureLighter(target: LighterTarget, seconds: number, opti
   }
   const answer = await within(current.work, now, Math.max(0, (options.limitMs ?? ANSWER_WITHIN_MS) - (Date.now() - now)));
   current.touchedAt = Date.now();
-  if (options.reloaded) {
-    current.playing = true;
-    current.seen = [];
-    const end = current.list?.duration ?? 0;
-    // Au-delà de la durée, un lecteur part à la fin (RFC 8216 §4.3.5.2) : le film se terminait aussitôt.
-    current.tag = { seconds: end > 0 ? Math.min(seconds, Math.max(0, end - 10)) : seconds, until: Date.now() + START_TAG_MS };
-  }
+  arm();
   return answer;
 }
 
 /** La position d'`EXT-X-START` pour ce maître — `null` pour toute autre lecture, et passé vingt secondes. */
 export function lighterStartFor(account: string, playSessionId: string | null | undefined, now = Date.now()): number | null {
   if (entries().size === 0 || !playSessionId) return null;
-  const tag = entries().get(keyOf(account, playSessionId))?.tag;
-  return tag && now <= tag.until ? tag.seconds : null;
+  const entry = entries().get(keyOf(account, playSessionId));
+  if (!entry?.tag || now > entry.tag.until) return null;
+  // Au-delà de la durée, un lecteur part à la fin (RFC 8216 §4.3.5.2) : le film se terminait aussitôt.
+  const end = entry.list?.duration ?? 0;
+  return end > 0 ? Math.min(entry.tag.seconds, Math.max(0, end - 10)) : entry.tag.seconds;
 }
 
 export interface SeenStream {
@@ -279,7 +291,10 @@ export interface SeenStream {
 export function noteLighterStream(account: string, playSessionId: string, shape: string, file: string): SeenStream | null {
   if (entries().size === 0) return null;
   const entry = entries().get(keyOf(account, playSessionId));
-  if (!entry?.playing) return null;
+  if (!entry) return null;
+  // Nos propres demandes ne passent pas par le relais : une requête ici est un lecteur, quel que soit son chemin.
+  // Sans cela, une préparation reprise sans rechargement était arrêtée en pleine lecture par `ABANDON_MS`.
+  entry.playing = true;
   const startedAt = Date.now();
   const n = shape === "segment" ? Number.parseInt(file, 10) : Number.NaN;
   const seen: SeenRequest = {

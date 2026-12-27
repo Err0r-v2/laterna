@@ -26,10 +26,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** Une demande. `null` : aucune réponse (lien, ou réponse illisible). Ne lève jamais. */
 export async function askReady(
   body: Record<string, unknown>,
-  ready: { key: string; seconds: number; waitMs: number; reloaded?: boolean; held?: StartData | null },
+  ready: { key: string; seconds: number; waitMs: number; timeoutMs?: number; reloaded?: boolean; held?: StartData | null },
   signal?: AbortSignal
 ): Promise<ReadyAnswer | null> {
-  const timeout = AbortSignal.timeout(ready.waitMs + 12_000);
+  const timeout = AbortSignal.timeout(ready.timeoutMs ?? ready.waitMs + 12_000);
   try {
     const held = ready.held ?? null;
     const res = await fetch("/api/jellyfin/playback/start", {
@@ -73,13 +73,16 @@ export async function assureStart(
   let failures = 0;
   const as = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
   while (current()) {
-    const answer = await askReady(body, { ...ready, waitMs: VERIFY_WAIT_MS, reloaded: true });
+    // Une seule borne, échecs compris : au-delà, l'écran avec « Réessayer » plutôt que « Préparation… » sans fin.
+    const left = VERIFY_TOTAL_MS - (Date.now() - since);
+    const waitMs = Math.min(VERIFY_WAIT_MS, Math.max(1_000, left));
+    const answer = await askReady(body, { ...ready, waitMs, timeoutMs: Math.max(5_000, Math.min(waitMs + 12_000, left)), reloaded: true });
     if (answer && answer.status !== 200) return { response: as(answer.status, answer.data), prepared: null };
     // Sans état de préparation (lecture directe, réponse d'un serveur d'avant) : l'adresse suffit.
     if (answer && answer.prepared?.state !== "failed") return { response: as(200, answer.data), prepared: answer.prepared };
     if (answer) {
       failures += 1;
-      if (failures >= 3) return { response: as(502, { error: "", code: "lighter-not-produced" }), prepared: answer.prepared };
+      if (failures >= 3 || Date.now() - since >= VERIFY_TOTAL_MS) return { response: as(502, { error: "", code: "lighter-not-produced" }), prepared: answer.prepared };
     } else if (Date.now() - since >= VERIFY_TOTAL_MS) {
       return { response: null, prepared: null };
     }

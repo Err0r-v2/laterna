@@ -76,6 +76,8 @@ export interface SlowLinkHost {
 export const RAW_FROZEN_MS = 10_000;
 /** Après deux échecs de préparation, film qui avance : rien de neuf pendant une minute. */
 export const PREPARE_REST_MS = 60_000;
+/** Film figé et préparation toujours en cours après ce délai : la page rechargée la rejoint sous la même clé. */
+export const PREPARE_PATIENCE_MS = 30_000;
 
 /**
  * L'écart toléré entre la position d'un préchauffage et celle qu'un saut attend : une seconde, le jeu des
@@ -123,6 +125,7 @@ export class SlowLinkRunner {
   /** Le film d'origine surveillé pendant une préparation par le serveur — voir `watchRaw`. */
   private rawTimer: ReturnType<typeof setInterval> | null = null;
   private rawSince = 0;
+  private preparedSince = 0;
   private restUntil: number | null = null;
 
   /** L'hôte, tel qu'il est à son dernier rendu (posé par un effet). */
@@ -143,7 +146,8 @@ export class SlowLinkRunner {
       this.held = null;
       this.clearEarlyTimer();
     }
-    return prewarmStatusOf(this.held, cause);
+    const status = prewarmStatusOf(this.held, cause);
+    return status === "running" && this.held?.cause === cause && this.outOfPatience() ? "failed" : status;
   }
 
   /**
@@ -167,6 +171,7 @@ export class SlowLinkRunner {
     this.stopRawWatch();
     let last: number | null = null;
     this.rawSince = Date.now();
+    this.preparedSince = Date.now();
     this.rawTimer = setInterval(() => {
       try {
         const host = this.host();
@@ -176,6 +181,7 @@ export class SlowLinkRunner {
           this.rawSince = Date.now();
         }
         if (!this.held) return this.stopRawWatch();
+        if (this.outOfPatience()) return host.playbackDecision();
         if (this.held.prewarm.state !== "failed") return;
         this.restUntil ??= Date.now() + PREPARE_REST_MS;
         if (this.playbackArmed && this.rawFrozen()) return host.playbackDecision();
@@ -188,6 +194,11 @@ export class SlowLinkRunner {
 
   private rawFrozen(): boolean {
     return Date.now() - this.rawSince >= RAW_FROZEN_MS;
+  }
+
+  /** Rien à perdre à recharger : l'image est figée, et attendre ici ou là-bas revient au même — là-bas, on le dit. */
+  private outOfPatience(): boolean {
+    return this.rawTimer !== null && this.playbackArmed && this.held?.prewarm.state === "running" && this.rawFrozen() && Date.now() - this.preparedSince >= PREPARE_PATIENCE_MS;
   }
 
   private stopRawWatch(): void {

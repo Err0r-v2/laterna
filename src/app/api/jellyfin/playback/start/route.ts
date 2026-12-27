@@ -31,7 +31,7 @@ import { castSubtitleStream, parseCastSubtitle } from "@/lib/castSubtitle";
 import { subtitleSyncByIndex } from "@/lib/subtitleSync/store";
 import type { SessionPayload } from "@/lib/auth";
 import { dropLighter, ensureLighter, lighterRequests } from "@/lib/lighterReadiness";
-import { forgetStart, joinStart, readyRequestOf, type ReadyRequest } from "@/lib/lighterStarts";
+import { forgetStart, joinStart, readyRequestOf, sessionOf, startCancelled, type ReadyRequest } from "@/lib/lighterStarts";
 
 // Both "no Jellyfin identity in session" and "Jellyfin rejected our stored
 // token" boil down to the same user-facing action: log back in with Jellyfin
@@ -154,14 +154,16 @@ async function startWhenReady(req: NextRequest, session: SessionPayload, body: R
   });
   const { data } = joined;
   if (joined.status !== 200) return NextResponse.json(data, { status: joined.status });
-  const playSessionId = String(data.playSessionId ?? "");
+  const { playSessionId, deviceId, mediaSourceId } = sessionOf(data);
   // Un fichier que Jellyfin sert tel quel : rien à produire, l'adresse suffit.
   if (data.isDirectPlay === true) return NextResponse.json({ ...data, prepared: { state: "ready", serverMs: 0 } });
-  const params = new URL(String(data.manifestUrl ?? ""), "http://internal").searchParams;
-  const param = (name: string) => [...params].find(([key]) => key.toLowerCase() === name)?.[1] ?? "";
-  const deviceId = param("deviceid");
+  if (startCancelled(account, startKey)) {
+    forgetStart(account, startKey);
+    await dropLighter(account, playSessionId, deviceId);
+    return NextResponse.json({ playSessionId, prepared: { state: "failed", serverMs: 0, cause: "abandonnée" } });
+  }
   const prepared = await ensureLighter(
-    { account, itemId, playSessionId, mediaSourceId: param("mediasourceid") || itemId, deviceId, manifestUrl: String(data.manifestUrl ?? "") },
+    { account, itemId, playSessionId, mediaSourceId: mediaSourceId || itemId, deviceId, manifestUrl: String(data.manifestUrl ?? "") },
     ready.seconds,
     { reloaded: ready.reloaded, limitMs: ready.waitMs }
   );

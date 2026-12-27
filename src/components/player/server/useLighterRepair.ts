@@ -84,9 +84,11 @@ export function useLighterRepair(deps: {
       if (action === "palier le plus bas") deps.lowerToFloor();
       const same = action === "attendre" || action === "attendre le réseau" || action === "même séance";
       const opts = deps.lastPlaybackOpts.current;
+      // Relue : le spectateur a pu sauter ailleurs pendant l'attente du réseau.
+      const from = deps.lastKnownTime.current || at;
       await deps.startPlaybackRef.current({
         ...opts,
-        resumeAt: at,
+        resumeAt: from,
         lighterKey: same ? held.key : newReadyKey(),
         ...(action === "son ré-encodé" || action === "image en H.264" ? { forceAudioTranscode: true } : {}),
         ...(action === "image en H.264" ? { videoH264Only: true } : {}),

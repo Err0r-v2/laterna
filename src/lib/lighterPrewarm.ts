@@ -277,7 +277,7 @@ async function prepareOnServer(prewarm: Prewarm, step: LighterStep, settle: (ok:
   }
   if (gone()) return settle(false);
   if (prewarm.state === "running" || prewarm.state === "used") prewarm.state = "failed";
-  if (prewarm.data) void stopAtJellyfin(prewarm);
+  void stopAtJellyfin(prewarm);
   settle(false);
 }
 
@@ -318,7 +318,7 @@ export function discardTakenPrewarm(prewarm: Prewarm | null | undefined): void {
   prewarm.state = "cancelled";
   if (current === prewarm) current = null;
   prewarm.abort.abort();
-  if (prewarm.data) void stopAtJellyfin(prewarm);
+  if (prewarm.data || prewarm.key) void stopAtJellyfin(prewarm);
 }
 
 /** Le préchauffage de ce titre, pris par le lecteur serveur qui va le lire — une seule fois. */
@@ -466,7 +466,7 @@ export function cancelPrewarm(prewarm: Prewarm | null = current): void {
   prewarm.state = "cancelled";
   if (current === prewarm) current = null;
   prewarm.abort.abort();
-  if (prewarm.data) void stopAtJellyfin(prewarm);
+  if (prewarm.data || prewarm.key) void stopAtJellyfin(prewarm);
 }
 
 /**
@@ -504,7 +504,8 @@ function sessionParams(data: PrewarmedStart): { playSessionId: string; deviceId:
 
 async function stopAtJellyfin(prewarm: Prewarm): Promise<void> {
   try {
-    const params = prewarm.data ? sessionParams(prewarm.data) : null;
+    // Sans séance connue, la clé suffit au serveur pour la retrouver (§209).
+    const params = prewarm.data ? sessionParams(prewarm.data) : prewarm.key ? { key: prewarm.key } : null;
     if (!params) return;
     await fetch("/api/jellyfin/playback/stop", {
       method: "POST",

@@ -269,6 +269,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       playSessionId,
     };
     if (!admitTranscode(account, job)) {
+      if (req.cookies.get(SESSION_COOKIE)) noteLighterStream(account, playSessionId, shape.kind, path[path.length - 1])?.end(429, 0, false);
       if (shouldLogRefusal(account)) logError("stream.transcode-limit", "Transcodages simultanés refusés pour ce compte", { account, itemId });
       return NextResponse.json(errorBody("Trop de lectures transcodées en même temps sur ce compte", "transcode-limit"), { status: 429 });
     }

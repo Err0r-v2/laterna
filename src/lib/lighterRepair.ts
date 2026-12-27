@@ -34,7 +34,6 @@ export function classifyTrouble({ code, online, status, requests }: Signs): Trou
   if (status === 429) return "place";
   if (!online || status === null) return "lien";
   const seen = lastOfEach(requests);
-  if (seen.some((r) => r.status === 403)) return "session";
   if (seen.some((r) => r.status === 429)) return "place";
   if (seen.length === 0) return "rien demandé";
   if (seen.some((r) => r.status >= 400)) return "fichier absent";

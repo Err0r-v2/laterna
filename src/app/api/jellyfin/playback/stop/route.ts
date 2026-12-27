@@ -12,7 +12,8 @@ import { playbackDevice } from "@/lib/playbackDevice";
 import { recoverLostPosition } from "@/lib/lostStopPosition";
 import { takePrewarmSession } from "@/lib/prewarmSessions";
 import { forgetTranscode, sessionTranscodes } from "@/lib/transcodeBudget";
-import { forgetLighter } from "@/lib/lighterReadiness";
+import { cancelStart, forgetStart, sessionOf } from "@/lib/lighterStarts";
+import { dropLighter, forgetLighter } from "@/lib/lighterReadiness";
 
 export async function POST(req: NextRequest) {
   if (!config.player.enabled) {
@@ -70,6 +71,16 @@ export async function POST(req: NextRequest) {
    */
   if (body?.prewarm === true) {
     const deviceId = typeof body?.deviceId === "string" ? body.deviceId : "";
+    // Une préparation dont la page n'a que la clé (§209) : sa réponse s'est perdue, la séance n'est connue qu'ici.
+    if (typeof body?.key === "string" && !playSessionId && isJellyfinId(itemId)) {
+      const startKey = `${itemId}\n${body.key}`;
+      const data = await cancelStart(session.jfId, startKey);
+      if (!data) return NextResponse.json({ error: "Préchauffage inconnu" }, { status: 404 });
+      const known = sessionOf(data);
+      if (known.playSessionId) await dropLighter(session.jfId, known.playSessionId, known.deviceId);
+      forgetStart(session.jfId, startKey);
+      return NextResponse.json({ stopped: true });
+    }
     const safe = (v: string) => /^[A-Za-z0-9._-]{1,128}$/.test(v);
     if (!isJellyfinId(itemId) || !playSessionId || !safe(playSessionId) || !safe(deviceId)) {
       return NextResponse.json({ error: "Paramètres invalides" }, { status: 400 });

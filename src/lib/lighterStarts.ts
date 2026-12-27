@@ -42,7 +42,7 @@ const KEY = Symbol.for("cine-app.lighterStarts");
 const KEEP_MS = 10 * 60_000;
 const MAX = 60;
 
-type Held = { at: number; started: Promise<StartedOnce>; settled: StartedOnce | null };
+type Held = { at: number; started: Promise<StartedOnce>; settled: StartedOnce | null; cancelled?: true };
 
 function held(): Map<string, Held> {
   const holder = globalThis as unknown as Record<symbol, Map<string, Held> | undefined>;
@@ -54,7 +54,7 @@ export async function joinStart(account: string, key: string, start: () => Promi
   const id = `${account}\n${key}`;
   const known = all.get(id);
   // Une séance que le serveur a abandonnée depuis (ou qu'un redémarrage a oubliée) est à refaire.
-  if (known && now - known.at <= KEEP_MS && (!known.settled || known.settled.data.isDirectPlay === true || knowsLighter(account, String(known.settled.data.playSessionId ?? "")))) return known.started;
+  if (known && !known.cancelled && now - known.at <= KEEP_MS && (!known.settled || known.settled.data.isDirectPlay === true || knowsLighter(account, String(known.settled.data.playSessionId ?? "")))) return known.started;
   const entry: Held = { at: now, started: start(), settled: null };
   all.set(id, entry);
   while (all.size > MAX) all.delete(all.keys().next().value as string);
@@ -70,8 +70,31 @@ export async function joinStart(account: string, key: string, start: () => Promi
   }
 }
 
+/**
+ * La page abandonne une préparation dont elle n'a jamais reçu la séance (réponse perdue, page rechargée trop tôt) :
+ * elle n'en connaît que la clé. Rend la négociation, pour l'arrêter ; `null` si elle est inconnue.
+ */
+export async function cancelStart(account: string, key: string): Promise<Record<string, unknown> | null> {
+  const entry = held().get(`${account}\n${key}`);
+  if (!entry) return null;
+  entry.cancelled = true;
+  return entry.started.then((done) => done.data, () => null);
+}
+
+/** Abandonnée pendant qu'elle se négociait ? À lire avant de lui faire produire quoi que ce soit. */
+export function startCancelled(account: string, key: string): boolean {
+  return held().get(`${account}\n${key}`)?.cancelled === true;
+}
+
 export function forgetStart(account: string, key: string): void {
   held().delete(`${account}\n${key}`);
+}
+
+/** L'appareil et la séance, lus dans l'adresse que Jellyfin a écrite. */
+export function sessionOf(data: Record<string, unknown>): { playSessionId: string; deviceId: string; mediaSourceId: string } {
+  const params = new URL(String(data.manifestUrl ?? ""), "http://internal").searchParams;
+  const param = (name: string) => [...params].find(([key]) => key.toLowerCase() === name)?.[1] ?? "";
+  return { playSessionId: String(data.playSessionId ?? ""), deviceId: param("deviceid"), mediaSourceId: param("mediasourceid") };
 }
 
 /** Pour les tests. */

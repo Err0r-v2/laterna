@@ -8,7 +8,7 @@ vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { stopTranscode: (...a: unk
 vi.mock("@/lib/config", () => ({ config: { jellyfin: { url: "http://jellyfin", apiKey: "cle" } } }));
 
 import { ABANDON_MS, ensureLighter, forgetLighter, knowsLighter, lighterRequests, lighterStartFor, noteLighterStream, resetLighterReadiness, type LighterTarget } from "@/lib/lighterReadiness";
-import { forgetStart, joinStart, readyRequestOf, resetLighterStarts } from "@/lib/lighterStarts";
+import { cancelStart, startCancelled, forgetStart, joinStart, readyRequestOf, resetLighterStarts } from "@/lib/lighterStarts";
 import { admitTranscode, forgetTranscode, sessionTranscodes } from "@/lib/transcodeBudget";
 
 const ITEM = "0123456789abcdef0123456789abcdef";
@@ -102,6 +102,47 @@ describe("la séance", () => {
     expect(stopTranscode).not.toHaveBeenCalled();
     forgetLighter("victor", "ps1");
     expect(knowsLighter("victor", "ps1")).toBe(false);
+  });
+});
+
+describe("rien ne reste derrière", () => {
+  it("arrêtée entre deux segments : la production s'arrête là, aucun ffmpeg relancé", async () => {
+    let release = () => {};
+    answer = () => new Promise((resolve) => (release = () => resolve(new Response(new Uint8Array(1)))));
+    const pending = ensureLighter(target(), 90);
+    await vi.advanceTimersByTimeAsync(50);
+    forgetLighter("victor", "ps1");
+    release();
+    expect(await pending).toMatchObject({ state: "failed" });
+    expect(segments()).toEqual([22]);
+  });
+  it("« en cours » au rechargement : la balise est déjà armée, et la séance n'est plus abandonnée", async () => {
+    answer = () => new Promise(() => {});
+    const first = ensureLighter(target(), 6, { limitMs: 100 });
+    const reloaded = ensureLighter(target(), 60, { limitMs: 100, reloaded: true });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await first).toMatchObject({ state: "running" });
+    expect(await reloaded).toMatchObject({ state: "running" });
+    expect(lighterStartFor("victor", "ps1")).toBe(60);
+  });
+  it("lue sans rechargement : une requête du relais suffit à en faire une lecture", async () => {
+    await ensureLighter(target(), 90);
+    noteLighterStream("victor", "ps1", "master", "master.m3u8");
+    await vi.advanceTimersByTimeAsync(ABANDON_MS * 2);
+    expect(stopTranscode).not.toHaveBeenCalled();
+  });
+  it("abandonnée par sa seule clé, pendant la négociation : dite, et jamais rejointe", async () => {
+    let finish = () => {};
+    const start = vi.fn(() => new Promise<{ status: number; data: Record<string, unknown> }>((resolve) => (finish = () => resolve({ status: 200, data: { playSessionId: "ps3" } }))));
+    const joined = joinStart("victor", "cle-9999", start);
+    const cancelled = cancelStart("victor", "cle-9999");
+    finish();
+    expect(await cancelled).toEqual({ playSessionId: "ps3" });
+    await joined;
+    expect(startCancelled("victor", "cle-9999")).toBe(true);
+    void joinStart("victor", "cle-9999", start);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(await cancelStart("autre", "cle-9999")).toBeNull();
   });
 });
 
