@@ -10,11 +10,12 @@ export const SLOW_FOR_S = 3;
 /** L'avance sera vide dans moins de ceci : c'est le temps de préparer (négociation et encodage : 3 à 13 s mesurées). */
 export const PREPARE_WHEN_EMPTY_IN_S = 45;
 /**
- * L'avance sous laquelle on bascule : un segment allégé (3 s), la marge du raccord (1,5 s), et le temps de charger ce
- * segment — au-dessous, le raccord ne tiendrait plus dans ce qui est déjà là.
+ * L'avance sous laquelle on bascule. Le raccord se fait au bout de ce qui est déjà là, donc partir plus tôt ne se voit pas
+ * et n'enlève rien à l'original ; partir trop tard arrête le film. Le segment du raccord a mis 9,4 s à venir sur un lien
+ * de 5 Mb/s dont la file était pleine, là où le calcul disait 1,5 (28/12/2026) : d'où douze secondes au moins.
  */
-export const SWITCH_LEAD_S = 8;
-export const SWITCH_LEAD_MAX_S = 14;
+export const SWITCH_LEAD_S = 12;
+export const SWITCH_LEAD_MAX_S = 18;
 /** Une avance qui reste pleine dit que le lien suffit, quoi qu'en dise la mesure : elle ne voit que de petits morceaux. */
 export const FULL_LEAD_S = 26;
 /** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
@@ -67,7 +68,7 @@ export function emptyInS(leadS: number, linkBps: number, needBps: number): numbe
 export function switchLeadS(linkBps: number | null, lightBps: number | null): number {
   // Le premier segment partage encore le lien avec le morceau d'original en route.
   const loadS = linkBps && lightBps ? (2 * 3 * lightBps) / linkBps : 3;
-  return Math.min(SWITCH_LEAD_MAX_S, Math.max(SWITCH_LEAD_S, 5 + loadS));
+  return Math.min(SWITCH_LEAD_MAX_S, Math.max(SWITCH_LEAD_S, 8 + loadS));
 }
 
 export class FluidPolicy {

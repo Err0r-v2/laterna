@@ -105,8 +105,8 @@ describe("quand passer en allégée (FluidPolicy)", () => {
   it("les calculs : l'avance qui fond, et le temps du premier segment", () => {
     expect(emptyInS(10, 10e6, 20e6)).toBe(20);
     expect(emptyInS(10, 20e6, 20e6)).toBe(Infinity);
-    expect(switchLeadS(1e6, 4e6)).toBe(14);
-    expect(switchLeadS(20e6, 1e6)).toBe(8);
+    expect(switchLeadS(1e6, 4e6)).toBe(18);
+    expect(switchLeadS(20e6, 1e6)).toBe(12);
     expect(MIN_STAY_S).toBeLessThan(MAX_STAY_S);
   });
 });
