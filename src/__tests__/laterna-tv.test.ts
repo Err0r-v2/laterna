@@ -43,6 +43,10 @@ describe("Laterna TV", () => {
       images.push(img);
       return img;
     });
+    // jsdom ne dessine pas : le prolongement flou du bandeau (`hazeOf`) reçoit un crayon sans effet.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+      return { canvas: this, save() {}, restore() {}, translate() {}, scale() {}, drawImage() {}, fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }) } as unknown as CanvasRenderingContext2D;
+    } as never);
     vi.useFakeTimers();
     try {
       const html = readFileSync("public/tv.html", "utf8");
@@ -52,7 +56,7 @@ describe("Laterna TV", () => {
       const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode }));
       expect(document.activeElement?.textContent).toContain("Lecture");
       // Fond indisponible : montrer l'affiche, puis passer au voisin déjà décodé.
-      const banner = (id: number | string) => images.find(img => img.crossOrigin === "anonymous" && img.src.endsWith("kind=backdrop&itemId=" + id))!;
+      const banner = (id: number | string) => images.find(img => img.src.endsWith("kind=backdrop&itemId=" + id))!;
       const neighbor = banner("s");
       expect(neighbor).toBeDefined();
       banner(0).dispatchEvent(new Event("error"));
@@ -74,7 +78,7 @@ describe("Laterna TV", () => {
       // Le prochain fond est prêt avant la touche répétée. Le précédent, arrivé
       // en retard, ne doit plus remplacer l'affiche verticale.
       await vi.advanceTimersByTimeAsync(80);
-      const backdrop = (id: number) => images.find(img => !img.crossOrigin && img.src.endsWith("kind=backdrop&itemId=" + id))!;
+      const backdrop = (id: number) => images.filter(img => img.src.endsWith("kind=backdrop&itemId=" + id)).pop()!;
       const first = backdrop(0), second = backdrop(1);
       expect(second).toBeDefined();
       Object.defineProperties(second, { complete: { value: true }, naturalWidth: { value: 780 } });

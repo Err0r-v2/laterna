@@ -218,4 +218,42 @@ describe("proxy — inventaire des lectures d'un compte ordinaire", () => {
       expect(head, route.template).toBe(get);
     }
   });
+
+  it("l'app TV ne demande rien qu'un compte ordinaire se verrait refuser", async () => {
+    // 27/12/2026 : la TV lisait les épisodes par `/api/jellyfin/series/<id>/episodes`, réservée à la gestion. Tout
+    // marchait en administrateur ; un compte ordinaire voyait « Action réservée à l'administrateur » sur chaque série.
+    const { proxy } = await import("@/proxy");
+    const demandes = tvRequests(fs.readFileSync("public/tv/app.js", "utf8"));
+    expect(demandes).toContain("GET /api/cinema/series/x1/episodes");
+    expect(demandes).toContain("DELETE /api/watchlist");
+    const refusees: string[] = [];
+    for (const demande of demandes) {
+      const [method, pathname] = demande.split(" ");
+      if ((await proxy(req(method, pathname))).status === 403) refusees.push(demande);
+    }
+    expect(refusees).toEqual([]);
+  });
 });
+
+/** Chaque appel `api("/api/…", corps, méthode)` de l'app TV, un identifiant calculé devenant `x1`. */
+function tvRequests(source: string): string[] {
+  // `playback + event` : l'adresse y est une constante, les événements viennent du lecteur.
+  const out = new Set(["start", "playing", "progress", "stop"].map((event) => `POST /api/jellyfin/playback/${event}`));
+  for (const { index } of source.matchAll(/\bapi\("\/api\//g)) {
+    const args = [""];
+    let depth = 0;
+    let quoted = false;
+    for (let i = index + 4; depth >= 0; i++) {
+      const c = source[i];
+      if (c === '"') quoted = !quoted;
+      if (!quoted && "([{".includes(c)) depth++;
+      if (!quoted && ")]}".includes(c)) depth--;
+      if (!quoted && c === "," && depth === 0) args.push("");
+      else if (depth >= 0) args[args.length - 1] += c;
+    }
+    const pathname = args[0].split(" + ").map((part) => (part.startsWith('"') ? part.slice(1, -1) : "x1")).join("").split("?")[0];
+    const methods = args[2]?.match(/POST|PUT|DELETE/g) ?? [args[1] ? "POST" : "GET"];
+    for (const method of methods) out.add(`${method} ${pathname}`);
+  }
+  return [...out];
+}

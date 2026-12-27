@@ -35,7 +35,7 @@ L'interface utilise le cookie de session de Laterna. Elle se connecte au même s
 | Bas en vidéo | Audio, Sous-titres et apparence des sous-titres. |
 | Lecture | Lancer le titre sélectionné sans ouvrir sa fiche. |
 
-Le bandeau mêle films et séries et passe seul au titre suivant toutes les huit secondes, comme sur le site ; toute touche relance l’attente. Il montre l’image 16:9 entière, à droite ; sa couleur de bord continue sous le texte. Sur « Reprendre », l’avancement fait le tour du triangle.
+Le bandeau mêle films et séries et passe seul au titre suivant toutes les huit secondes, comme sur le site ; toute touche relance l’attente. Il montre l’image 16:9 entière, à droite ; elle se fond dans son propre prolongement, flou et sombre, sous le texte. Sur « Reprendre », l’avancement fait le tour du triangle.
 
 Dans une rangée, l’affiche sélectionnée s’élargit au format 16:9. OK ouvre la fiche ou reprend directement une vidéo en cours. Pour les titres associés à TMDB, le bandeau, la fiche et les options du lecteur (films) ajoutent ou retirent le titre de **Ma liste**.
 

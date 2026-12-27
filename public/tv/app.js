@@ -393,26 +393,33 @@
   }
   const logoReady = item => { const logo = logos.get(item.logoUrl); return !!logo && logo.complete && logo.naturalWidth > 0; };
 
-  // La couleur du bord gauche de l'image, assombrie : le bandeau la prolonge sous le texte. L'image s'y montre
-  // donc en entier, au lieu d'être agrandie puis coupée pour remplir un cadre deux fois plus large que haut.
-  const tints = new Map(), dab = document.createElement("canvas");
-  dab.width = dab.height = 8;
-  function tintOf(img) {
-    const key = img.getAttribute("src");
-    if (tints.has(key)) return tints.get(key);
-    let tint = "18,19,26";
-    try {
-      const pen = dab.getContext("2d");
-      pen.drawImage(img, 0, 0, img.naturalWidth * .3, img.naturalHeight, 0, 0, 8, 8);
-      const dots = pen.getImageData(0, 0, 8, 8).data, sum = [0, 0, 0];
-      for (let i = 0; i < dots.length; i++) if (i % 4 < 3) sum[i % 4] += dots[i] / 64;
-      const light = .3 * sum[0] + .59 * sum[1] + .11 * sum[2];
-      // Assez sombre pour du texte blanc, assez clair pour ne pas se perdre dans le noir du fond.
-      tint = sum.map(value => Math.round(Math.min(70, 8 + value * Math.min(1, 26 / (light || 1))))).join();
-    } catch (_) { /* Image sans autorisation de lecture : le gris bleuté. */ }
-    if (tints.size > 200) tints.clear();
-    tints.set(key, tint);
-    return tint;
+  // Le bandeau est deux fois plus large que l'image : à sa gauche, l'image continue en miroir, floue et sombre.
+  // Un aplat, même teinté, laissait voir où elle commence, surtout sur un fond clair. Flou par agrandissements
+  // successifs d'une vignette de dix points : le filtre CSS, lui, coûterait à chaque image sur la TV.
+  const haze = $("#haze"), specks = [10, 24, 72].map(width => {
+    const speck = document.createElement("canvas");
+    speck.width = width;
+    speck.height = Math.round(width * .4);
+    return speck;
+  });
+  function hazeOf(img) {
+    const pens = specks.concat(haze).map(speck => speck.getContext("2d")), first = specks[0];
+    // La part du bandeau que l'image couvre. À gauche, seul son bord se reflète : le milieu y ferait une tache.
+    const wide = first.width * .61, left = first.width - wide;
+    pens.forEach(pen => { pen.imageSmoothingQuality = "high"; });
+    pens[0].drawImage(img, left, 0, wide, first.height);
+    pens[0].save();
+    pens[0].translate(left, 0);
+    pens[0].scale(-1, 1);
+    pens[0].drawImage(img, 0, 0, img.naturalWidth * .3, img.naturalHeight, 0, 0, left, first.height);
+    pens[0].restore();
+    for (let i = 1; i < pens.length; i++) pens[i].drawImage(specks[i - 1], 0, 0, pens[i].canvas.width, pens[i].canvas.height);
+    // Assez sombre pour du texte blanc, quelle que soit l'image.
+    const pen = pens[pens.length - 1], shade = pen.createLinearGradient(0, 0, haze.width, 0);
+    shade.addColorStop(0, "rgba(8,9,13,.86)");
+    shade.addColorStop(1, "rgba(8,9,13,.7)");
+    pen.fillStyle = shade;
+    pen.fillRect(0, 0, haze.width, haze.height);
   }
 
   function duration(minutes) {
@@ -742,7 +749,7 @@
   // Conserver les nœuds décodés : sur Tizen, réaffecter la même URL peut relancer
   // le chargement. Le carrousel et les fiches partagent les mêmes images.
   const banners = new Map();
-  let bannerVersion = 0;
+  let bannerVersion = 0, hazed;
   function bannerImage(item) {
     const art = picture(item, "backdrop"), poster = picture(item, "poster");
     const key = art || poster;
@@ -753,10 +760,9 @@
       return known;
     }
     const entry = {};
-    const load = (url, cors) => new Promise(resolve => {
+    const load = url => new Promise(resolve => {
       const img = new Image();
       img.alt = "";
-      if (cors) img.crossOrigin = "anonymous";
       img.onload = async () => {
         if (img.decode) await img.decode().catch(() => {});
         resolve(img.naturalWidth ? img : null);
@@ -765,11 +771,9 @@
       img.src = url;
     });
     entry.ready = (async () => {
-      let img = art && await load(art, true);
-      // Certains hébergeurs autorisent l'affichage mais pas la lecture des pixels.
-      if (!img && /^https?:/.test(art)) img = await load(art, false);
+      let img = art && await load(art);
       if (!img && poster && poster !== art) {
-        img = await load(poster, false);
+        img = await load(poster);
         if (img) img.style.objectFit = "contain";
       }
       entry.img = img;
@@ -795,8 +799,7 @@
         scene.id = "scene";
       }
       scene.hidden = !!mode && mode !== "story";
-      const tint = img.crossOrigin ? tintOf(img) : "18,19,26";
-      $("#hero").style.setProperty("--tint", tint);
+      if (hazed !== img) hazeOf(hazed = img);
     };
     if (entry.img) show(entry.img);
     else entry.ready.then(show);
@@ -1334,19 +1337,21 @@
     const id = item.seriesId || item.jellyfinItemId;
     // Tenue à jour ici après chaque lecture. Relue au bout de cinq minutes, pour les autres appareils.
     if (serial && serial.id === id && Date.now() - serial.at < 300000) return serial;
-    const data = await api("/api/jellyfin/series/" + encodeURIComponent(id) + "/episodes");
-    const series = byJellyfin.get(id) || item;
-    // Un épisode absent du disque n’est ni une suite, ni un choix.
-    const list = data.episodes.filter(ep => ep.LocationType !== "Virtual").map((ep, order) => {
-      const user = ep.UserData || {}, season = ep.ParentIndexNumber || 0;
-      const code = "S" + season + (ep.IndexNumber == null ? "" : " E" + ep.IndexNumber + (ep.IndexNumberEnd > ep.IndexNumber ? "-" + ep.IndexNumberEnd : ""));
-      return {
-        id: ep.Id, seriesId: id, order, season, code, type: "series", tmdbId: series.tmdbId, year: series.year, posterUrl: series.posterUrl,
-        title: series.title, logoUrl: series.logoUrl, name: ep.Name || "", subtitle: ep.Name ? code + " · " + ep.Name : code,
-        overview: ep.Overview || "", positionTicks: user.PlaybackPositionTicks || 0, runtimeTicks: ep.RunTimeTicks, seen: !!user.Played
-      };
-    }).sort((a, b) => (a.season || 1e9) - (b.season || 1e9) || a.order - b.order); // hors-série en dernier
-    return serial = { id, list, next: data.nextUp && data.nextUp.Id, at: Date.now() };
+    // La liste du site. Celle de `/api/jellyfin/series` appartient à la gestion : refusée à un compte ordinaire.
+    const data = await api("/api/cinema/series/" + encodeURIComponent(id) + "/episodes");
+    const series = byJellyfin.get(id) || item, list = [];
+    // Déjà rangée : les saisons dans l'ordre, les hors-série en dernier.
+    data.seasons.forEach(({ seasonNumber: season, episodes }) => episodes.forEach(ep => {
+      // Un épisode absent du disque n’est ni une suite, ni un choix.
+      if (ep.fileMissing) return;
+      const code = "S" + season + " E" + ep.episodeNumber + (ep.episodeNumberEnd > ep.episodeNumber ? "-" + ep.episodeNumberEnd : "");
+      list.push({
+        id: ep.jellyfinItemId, seriesId: id, season, code, type: "series", tmdbId: series.tmdbId, year: series.year, posterUrl: series.posterUrl,
+        title: series.title, logoUrl: series.logoUrl, name: ep.title || "", subtitle: ep.title ? code + " · " + ep.title : code,
+        overview: ep.overview || "", positionTicks: ep.resumeTicks || 0, runtimeTicks: ep.runtimeTicks, seen: ep.watched
+      });
+    }));
+    return serial = { id, list, next: data.nextEpisode && data.nextEpisode.itemId, at: Date.now() };
   }
 
   // L'épisode que « Lecture » lance : celui de Jellyfin, sinon la suite du dernier vu, sinon le premier.
