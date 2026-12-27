@@ -393,10 +393,10 @@
   }
   const logoReady = item => { const logo = logos.get(item.logoUrl); return !!logo && logo.complete && logo.naturalWidth > 0; };
 
-  // Le bandeau est deux fois plus large que l'image : à sa gauche, l'image continue en miroir, floue et sombre.
+  // Le bandeau est deux fois plus large que l'image : à sa gauche, l'image continue en miroir, floue et voilée.
   // Un aplat, même teinté, laissait voir où elle commence, surtout sur un fond clair. Flou par agrandissements
-  // successifs d'une vignette de dix points : le filtre CSS, lui, coûterait à chaque image sur la TV.
-  const haze = $("#haze"), specks = [10, 24, 72].map(width => {
+  // successifs d'une vignette de seize points : le filtre CSS, lui, coûterait à chaque image sur la TV.
+  const haze = $("#haze"), specks = [16, 48].map(width => {
     const speck = document.createElement("canvas");
     speck.width = width;
     speck.height = Math.round(width * .4);
@@ -404,20 +404,20 @@
   });
   function hazeOf(img) {
     const pens = specks.concat(haze).map(speck => speck.getContext("2d")), first = specks[0];
-    // La part du bandeau que l'image couvre. À gauche, seul son bord se reflète : le milieu y ferait une tache.
+    // La part du bandeau que l'image couvre. À gauche, un peu moins de sa moitié se reflète : au-delà, on devinait un visage.
     const wide = first.width * .61, left = first.width - wide;
     pens.forEach(pen => { pen.imageSmoothingQuality = "high"; });
     pens[0].drawImage(img, left, 0, wide, first.height);
     pens[0].save();
     pens[0].translate(left, 0);
     pens[0].scale(-1, 1);
-    pens[0].drawImage(img, 0, 0, img.naturalWidth * .3, img.naturalHeight, 0, 0, left, first.height);
+    pens[0].drawImage(img, 0, 0, img.naturalWidth * .45, img.naturalHeight, 0, 0, left, first.height);
     pens[0].restore();
     for (let i = 1; i < pens.length; i++) pens[i].drawImage(specks[i - 1], 0, 0, pens[i].canvas.width, pens[i].canvas.height);
-    // Assez sombre pour du texte blanc, quelle que soit l'image.
+    // Le voile le plus léger qui laisse lire du texte blanc sur un fond de neige.
     const pen = pens[pens.length - 1], shade = pen.createLinearGradient(0, 0, haze.width, 0);
-    shade.addColorStop(0, "rgba(8,9,13,.86)");
-    shade.addColorStop(1, "rgba(8,9,13,.7)");
+    shade.addColorStop(0, "rgba(8,9,13,.6)");
+    shade.addColorStop(1, "rgba(8,9,13,.32)");
     pen.fillStyle = shade;
     pen.fillRect(0, 0, haze.width, haze.height);
   }
