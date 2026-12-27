@@ -37,6 +37,7 @@ export function useServerSessionRecord({
   slowLogRef,
   switchGapRef,
   reloadGapRef,
+  reloadResumeRef,
   lighterClearedRef,
   linkMeterRef,
   streamNeedRef,
@@ -59,6 +60,7 @@ export function useServerSessionRecord({
   slowLogRef: RefObject<SlowLog>;
   switchGapRef: RefObject<number | null>;
   reloadGapRef: RefObject<number | null>;
+  reloadResumeRef: RefObject<number | null>;
   lighterClearedRef: RefObject<boolean>;
   linkMeterRef: RefObject<LinkMeter | null>;
   streamNeedRef: RefObject<number | null>;
@@ -108,6 +110,7 @@ export function useServerSessionRecord({
       ...slowLogRef.current.fields(),
       ...(switchGapRef.current !== null ? { switchGapMs: switchGapRef.current } : {}),
       ...(reloadGapRef.current !== null ? { reloadGapMs: reloadGapRef.current } : {}),
+      ...(reloadResumeRef.current !== null ? { reloadResumeMs: reloadResumeRef.current } : {}),
       ...(lighterClearedRef.current ? { lighterCleared: true } : {}),
       // « Revenir au début de la scène » (§143) : ce qui a été décidé — rien sans les acteurs à l'écran.
       ...sceneRestartLogFields(logContext.current.itemId),
@@ -116,7 +119,7 @@ export function useServerSessionRecord({
       ...xrayLogFields(logContext.current.itemId),
       ...replayLogFields(logContext.current.itemId) };
     },
-    [watched, videoRef, linkMeterRef, streamNeedRef, startupRef, logContext, positionNow, tallyRef, subtitleSwitchesRef, restartsRef, errorRef, sessionPlayedRef, sessionStartedAtRef, slowLogRef, switchGapRef, reloadGapRef, lighterClearedRef]
+    [watched, videoRef, linkMeterRef, streamNeedRef, startupRef, logContext, positionNow, tallyRef, subtitleSwitchesRef, restartsRef, errorRef, sessionPlayedRef, sessionStartedAtRef, slowLogRef, switchGapRef, reloadGapRef, reloadResumeRef, lighterClearedRef]
   );
   /** La main est rendue au lecteur natif (fin de diffusion) : la copie gardée n'a plus lieu d'être. */
   const markHandedOver = useCallback(() => {

@@ -1598,8 +1598,10 @@ describe("les écarts entre les copies du lecteur, corrigés (§116)", () => {
     const seance = sansCommentaires(lire("src/components/player/server/serverTitleSession.ts"));
     expect(seance).toMatch(/switchGap: null/);
     expect(seance).toMatch(/reloadGap: null/);
+    expect(seance).toMatch(/reloadResume: null/);
     expect(codeDe(SERVEUR)).toMatch(/switchGap: switchGapRef/);
     expect(codeDe(SERVEUR)).toMatch(/reloadGap: reloadGapRef/);
+    expect(codeDe(SERVEUR)).toMatch(/reloadResume: reloadResumeRef/);
   });
 
   it("« a renoncé » (gaveUpAfterMs) se décide dans gaveUpFields seulement, sur la séance", () => {

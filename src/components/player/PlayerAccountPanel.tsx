@@ -4,7 +4,7 @@ import { useSignOut } from "@/components/offline/useSignOut";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import Link from "next/link";
-import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2 } from "lucide-react";
+import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2, Timer } from "lucide-react";
 import { fetcher } from "@/lib/swr";
 import { apiAction } from "@/lib/apiAction";
 import { LOCALES, LOCALE_LABELS, getDateLocale, type Locale } from "@/lib/i18n";
@@ -259,6 +259,12 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
                   <a href="/pip-test" className="btn btn-ghost w-full justify-center sm:w-auto">
                     <PictureInPicture2 size={16} />
                     {t("player.account.openPipTest")}
+                  </a>
+                  {/* Le passage en vidéo allégée sur iPhone, essayé de quatre façons (27/12/2026, §207). Une page à
+                      part : chaque essai la recharge, comme la vraie bascule. */}
+                  <a href="/labo-bascule" className="btn btn-ghost w-full justify-center sm:w-auto">
+                    <Timer size={16} />
+                    {t("switchLab.open")}
                   </a>
                 </>
               }

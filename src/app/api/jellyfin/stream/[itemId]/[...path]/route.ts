@@ -35,6 +35,8 @@ import type { SessionPayload } from "@/lib/auth";
 import { logError } from "@/lib/logger";
 import { errorBody } from "@/lib/apiErrorCodes";
 import { lengthHeader, upstreamLengthHeader } from "@/lib/responseFraming";
+import { labRunOf, noteLabRequest } from "@/lib/switchLab/relay";
+import { withStartTag } from "@/lib/switchLab/startTag";
 
 // Root cause found live via temporary request logging: right after a fresh remux job starts
 // (e.g. on an audio-track switch, which always requests a brand new PlaySessionId/ffmpeg job),
@@ -271,6 +273,10 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     }
   }
 
+  // Un essai du labo de bascule (administrateur, DECISIONS.md §207) ; `null` pour toute lecture ordinaire.
+  const lab = transcode ? labRunOf(query.params.get("playsessionid"), itemId) : null;
+  const labAnswered = lab ? noteLabRequest(lab, shape, path) : null;
+
   try {
     // Root cause found live: Safari issues a speculative byte-Range request for the manifest
     // itself on a second load of the same path (e.g. an audio-track switch) — never seen on a
@@ -307,6 +313,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     } finally {
       clearTimeout(headerTimer);
     }
+    labAnswered?.(res.status);
     if (!res.ok || !res.body) {
       // The one log kept from the debugging era: an upstream failure that survived the retry
       // budget is a genuine ops signal (Jellyfin down, dead session), and it's low-volume.
@@ -380,7 +387,8 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       const withPass = castPass
         ? withCastPass(castMasterPlaylist(rewritten), itemId, req.nextUrl.searchParams.get(CAST_TOKEN_PARAM) ?? "")
         : rewritten;
-      const buf = Buffer.from(withoutAdminKey(withPass), "utf-8");
+      const listed = lab && shape.kind === "master" ? withStartTag(withPass, lab.startAt) : withPass;
+      const buf = Buffer.from(withoutAdminKey(listed), "utf-8");
 
       // Playlists are ALWAYS served whole, with Range requests deliberately ignored (a plain 200
       // full-body response is a valid answer to a Range request) and NO Accept-Ranges header.
@@ -464,11 +472,13 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     // aussi l'adresse signée (`castUrl`), mais il porte le cookie de session — un récepteur AirPlay ou
     // Chromecast n'en a jamais. Sans ce filtre, toute lecture serveur en pause était « relayée »
     // (chasse aux bugs du 11/10/2026).
-    if (pass && !req.cookies.get(SESSION_COOKIE)) castProgressRelay().noteCastSegment({ jfId: pass.jfId, user: pass.user, itemId, restPath, search: req.nextUrl.searchParams });
+    // Ni un essai du labo : il ne doit laisser aucune position chez Jellyfin.
+    if (pass && !lab && !req.cookies.get(SESSION_COOKIE)) castProgressRelay().noteCastSegment({ jfId: pass.jfId, user: pass.user, itemId, restPath, search: req.nextUrl.searchParams });
     return new NextResponse(res.body, {
       headers: { "Content-Type": contentType, "Cache-Control": "private, max-age=21600, immutable" },
     });
   } catch {
+    labAnswered?.(0);
     return new NextResponse(null, { status: 502 });
   }
 }

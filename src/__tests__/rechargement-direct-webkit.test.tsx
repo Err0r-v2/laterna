@@ -199,9 +199,13 @@ describe("WebKit : la bascule natif → serveur recharge la page tout de suite",
 
     // La première image : l'interruption depuis la décision, au bilan ; une vraie bascule retient son palier.
     act(() => void document.querySelector("video")!.dispatchEvent(new Event("loadeddata")));
+    // Puis l'image à la position de reprise : `reloadResumeMs`, jamais avant le `seeked`.
+    act(() => vi.advanceTimersByTime(2_000));
+    act(() => void document.querySelector("video")!.dispatchEvent(new Event("seeked")));
     cleanup();
     const stop = reported.find((r) => r.kind === "stop")!.fields;
     expect(stop.reloadGapMs).toBeTypeOf("number");
+    expect(Number(stop.reloadResumeMs) - Number(stop.reloadGapMs)).toBeGreaterThanOrEqual(2_000);
     expect(String(stop.slowLink)).toContain("rechargement direct");
     expect(carriedLighter()).toEqual(STEP);
   }, 15_000);

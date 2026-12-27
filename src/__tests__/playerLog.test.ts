@@ -296,6 +296,19 @@ describe("une ligne renvoyée après coup", () => {
 });
 
 describe("la minuterie de veille", () => {
+  it("garde `reloadGapMs` et `reloadResumeMs` sur un bilan plein : ce qu'une bascule rechargée a coûté", async () => {
+    // 27/12/2026 : en queue d'un bilan de quarante champs, `reloadGapMs` tombait sans un mot.
+    const { logPlaybackEvent } = await import("@/lib/playerLog");
+    const many = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`champ${i}`, i]));
+    logPlaybackEvent("victor", "stop", { ...many, reloadGapMs: 10_250.4, reloadResumeMs: 21_004 });
+    logPlaybackEvent("victor", "stop", { reloadGapMs: "vite", reloadResumeMs: -1 });
+    const [full, forged] = lines();
+    expect(full).toMatchObject({ reloadGapMs: 10_250, reloadResumeMs: 21_004, champ39: 39 });
+    expect(full).not.toHaveProperty("champ40");
+    expect(forged).not.toHaveProperty("reloadGapMs");
+    expect(forged).not.toHaveProperty("reloadResumeMs");
+  });
+
   it("accepte la ligne `pause` et garde `sleepTimer` hors plafond, sur un bilan plein", async () => {
     const { logPlaybackEvent, isPlayerEventKind } = await import("@/lib/playerLog");
     expect(isPlayerEventKind("pause")).toBe(true);

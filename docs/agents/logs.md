@@ -31,7 +31,8 @@ activity page's file-or-device diagnosis. A handover to it *to cast* is logged a
 `cast-relaunch`, `ladder` with `rung` and `trigger`, `retry-reload`, and since 2026-10-12
 `reload-direct` — on WebKit a native → server handover reloads the page at once instead of trying
 native HLS in a page that served the native player, its stop carrying `reloadGapMs`, decision to
-first picture, DECISIONS §78) — four identical « transcodé
+first picture, and since 2026-12-27 `reloadResumeMs`, decision to the picture at the resume position — both
+written outside the forty-field cap, which used to drop the first, DECISIONS §78) — four identical « transcodé
 par le serveur » lines used to hide whether a Fire TV was climbing the audio ladder or a viewer
 was changing tracks — and its `stop` is a summary like the native one (`waits`/`waitedMs`/
 `longestWaitMs`, `seeks`/`seekWaitMs`, `audioSwitches`, `subtitleSwitches`, `backgrounds`,
@@ -198,4 +199,6 @@ bench"). **The player lines a bench causes do not go to `player.log`**: any line
 is written to `data/logs/bench-player.log` (same format, same cleaning, two archives). A full
 bench used to rotate the previous day's viewers out of `player.log`, and the bench plan — which
 picks its films from that log — counted the bench's own stalls as a viewer's.
+The switch lab (`/labo-bascule`, DECISIONS §207) writes there too, one line per trial: `facts.essai: "bascule"`, the timings, and
+`facts.requests` — every playlist, init segment and segment the browser asked for, with Jellyfin's answer time.
 Likewise every player line written by a `next dev` server goes to `data/logs/dev-player.log`: the dev stack shares `data/`, and StrictMode's double mount wrote a `stop "unmount"` into production's `player.log` at each opening.

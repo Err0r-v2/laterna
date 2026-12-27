@@ -661,10 +661,13 @@ function ActivePlayer({
   const switchGapRef = useRef<number | null>(null);
   /**
    * Le rechargement direct (bascule natif → serveur sur WebKit, `serverReload.ts`) : l'instant de sa
-   * décision, et l'interruption jusqu'à la première image — `reloadGapMs` au bilan.
+   * décision, et l'interruption jusqu'à la première image — `reloadGapMs` au bilan. `reloadResumeMs` :
+   * jusqu'à l'image à la position de reprise (le `seeked` qui suit) — ce que le spectateur attend vraiment ;
+   * la première image de Safari peut être celle du début du film, neuf secondes plus tôt (27/12/2026).
    */
   const reloadDecidedAtRef = useRef<number | null>(session.reloadCarry?.direct?.decidedAt ?? null);
   const reloadGapRef = useRef<number | null>(null);
+  const reloadResumeRef = useRef<number | null>(null);
   /** Le palier emporté par le rechargement (`reloadCarry.lighter`) : vient-il d'une vraie bascule ? */
   const reloadLighterRef = useRef(session.reloadCarry?.lighter);
   /**
@@ -852,8 +855,9 @@ function ActivePlayer({
       lighterCleared: lighterClearedRef,
       switchGap: switchGapRef,
       reloadGap: reloadGapRef,
+      reloadResume: reloadResumeRef,
     }),
-    [tallyRef, restartsRef, subtitleSwitchesRef, sessionPlayedRef, sessionStartedAtRef, slowLogRef, stutterRef, recoveryRef, lighterClearedRef, switchGapRef, reloadGapRef]
+    [tallyRef, restartsRef, subtitleSwitchesRef, sessionPlayedRef, sessionStartedAtRef, slowLogRef, stutterRef, recoveryRef, lighterClearedRef, switchGapRef, reloadGapRef, reloadResumeRef]
   );
   useEffect(() => {
     if (logSession.current.itemId !== itemId) {
@@ -982,6 +986,7 @@ function ActivePlayer({
     slowLogRef,
     switchGapRef,
     reloadGapRef,
+    reloadResumeRef,
     lighterClearedRef,
     linkMeterRef,
     streamNeedRef,
@@ -1449,8 +1454,9 @@ function ActivePlayer({
             slowLogRef.current.note(`bascule : image ${switchGapRef.current} ms après`);
             switchedAtRef.current = null;
           }
-          if (reloadDecidedAtRef.current !== null) {
-            reloadGapRef.current = Date.now() - reloadDecidedAtRef.current;
+          const reloadDecidedAt = reloadDecidedAtRef.current;
+          if (reloadDecidedAt !== null) {
+            reloadGapRef.current = Date.now() - reloadDecidedAt;
             slowLogRef.current.note(`rechargement direct : image ${reloadGapRef.current} ms après la décision`);
             reloadDecidedAtRef.current = null;
           }
@@ -1464,7 +1470,14 @@ function ActivePlayer({
             // L'image à la position de reprise, au bilan (`diag.resume*`, LECTEUR-2) : `pictureMs` ci-dessus
             // est celle d'avant ce saut.
             startup.resumeSeek();
-            video.addEventListener("seeked", () => startup.resumePicture(), { once: true });
+            video.addEventListener(
+              "seeked",
+              () => {
+                startup.resumePicture();
+                if (reloadDecidedAt !== null && generation === playbackGeneration.current) reloadResumeRef.current = Date.now() - reloadDecidedAt;
+              },
+              { once: true }
+            );
             resumeSeekPendingRef.current = true;
             video.currentTime = resumeAt;
           }

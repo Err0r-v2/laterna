@@ -4389,7 +4389,8 @@ l'onglet courant ; ailleurs `simulatorActive()` est faux et aucune de ses branch
 **Journal** — aucune ligne de plus : `slowLink` (fil borné) et `slowChoice` ; `lighterMbps`, `lighterTier`,
 `lighterCarried`, `lighterReloaded`, `lighterCleared`, `switch.*` (cause, position avant/après), `prewarm.*`
 (débit, palier, état, codecs, résolution, délai, `carried` repris après un rechargement), `switchGapMs`
-(interruption jusqu'à l'image du serveur), `reloadGapMs` (rechargement direct : décision → image), `why:
+(interruption jusqu'à l'image du serveur), `reloadGapMs` (rechargement direct : décision → image), `reloadResumeMs`
+(décision → image à la position de reprise ; les deux hors du plafond des quarante champs depuis le 27/12/2026), `why:
 "reload-direct"`, `quality` sur les lignes de bascule et de renoncement. Activité : tout motif commençant par « connexion trop lente » est
 rangé avec les connexions lentes, jamais contre le fichier.
 
@@ -11800,3 +11801,33 @@ cette famille relevés depuis le 13/11/2026 ; reproduit dans WebKit par le lab �
 
 **Tests.** `webcodecs-mseSource.test.ts`, `playerLifecycle.test.ts`, `ExperimentalPlayerHost-correctifs-23-10.test.tsx` (« §206 ») ;
 simulations du lab dans WebKit.
+
+## 207. Le labo de bascule : partir au bon endroit, et ne pas attendre (27/12/2026)
+
+**Règle.** Deux idées pour raccourcir le passage en version allégée sur iPhone (§78) ne se jugent que dans le labo
+(`/labo-bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. La production ne change pas.
+- **A** : `EXT-X-START:TIME-OFFSET=…,PRECISE=YES` dans la liste maître (`withStartTag`) au lieu de `#t=`. Le saut exact au
+  `loadeddata` **reste** : une reprise atterrit à la seconde.
+- **B** : pas d'attente de 3 s dans la page rechargée. Cette attente a été écrite pour une page qui quittait un **HLS
+  natif** (iOS rend sa session en différé) ; une page qui ne jouait que par MediaSource n'en a pas ouvert.
+
+**Pourquoi ne pas l'avoir fait d'emblée.** Un saut lancé trop tôt a déjà coûté des erreurs « code 4 » (14/08/2026) : Safari
+visait la cible pendant que Jellyfin démarrait au début du film, ce ffmpeg était tué, et l'en-tête demandé tombait dans le vide.
+
+**Mesuré contre Jellyfin (27/12/2026), demandes de Safari rejouées en HTTP, deux films.**
+- **L'en-tête (`-1.mp4`) lance à lui seul un ffmpeg au début du film.** Sans préparation d'avance, A ne supprime donc pas ce
+  démarrage : il évite le segment 0 et les segments d'avant la cible.
+- Avec la préparation prête, l'en-tête est déjà là : si Safari part de la cible et y reste, un seul ffmpeg sert tout.
+- **Si le saut exact redemande un segment d'avant le départ de la préparation, ffmpeg repart en arrière** et le gain fond ; une
+  préparation partie plus tôt (huit segments avant au lieu de quatre) l'évite. Sans préparation, A est alors **plus lent**
+  qu'aujourd'hui, et un segment redemandé pendant sa réécriture a été coupé en route une fois.
+
+**Le labo.** `labStore.ts` (déroulé à travers les rechargements), `phases.ts` (les deux moitiés, avec les pièces de production),
+`plan.ts` (lecture des relevés), `relay.ts` : le relais de flux ne pose la balise et ne note les demandes que pour une séance
+inscrite par `/api/lab/switch`. La négociation y est toujours marquée `prewarm` : ni position, ni « vu ». Résultats dans `bench.log`
+(`facts.essai: "bascule"`).
+
+**Ce que le banc ne peut pas dire.** Le WebKit de Playwright ne lit pas le HLS natif : les segments que Safari redemande après
+le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
+
+**Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
