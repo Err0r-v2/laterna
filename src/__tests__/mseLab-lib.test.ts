@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SegmentRemuxer } from "@/components/mseLab/segmentRemuxer";
-import type { LightSession } from "@/components/mseLab/lightSession";
+import type { LightSession } from "@/lib/webcodecs/lightSession";
 import { continuity, longestAround } from "@/lib/mseLab/continuity";
 import { simulate } from "@/lib/mseLab/policy";
-import { firstVariantUrl, laneChunk, laneInit, readInit, readPlaylist, readSamples, segmentIndexAt, stretchFirst } from "@/lib/mseLab/segments";
+import { firstVariantUrl, laneChunk, laneInit, readInit, readPlaylist, readSamples, segmentIndexAt, stretchFirst } from "@/lib/webcodecs/lightSegments";
 
 // Le labo « même lecteur, autre source » : lire les morceaux allégés, les raccorder, décider quand changer.
 

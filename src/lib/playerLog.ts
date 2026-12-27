@@ -74,7 +74,7 @@ export function benchPlayerLogFiles(): string[] {
 }
 
 /** What the browser is allowed to report. Anything else is dropped rather than written. */
-const KINDS = new Set(["start", "fallback", "network", "rebuild", "error", "stop", "audio", "seek", "stall", "cast", "reserve", "pause", "opening", "subtitle-gen", "fluidite", "debut-scene"]);
+const KINDS = new Set(["start", "fallback", "network", "rebuild", "error", "stop", "audio", "seek", "stall", "cast", "reserve", "pause", "opening", "subtitle-gen", "fluidite", "source", "debut-scene"]);
 
 /**
  * `audio` est arrivé le 20/09/2026, et pour une raison qui vaut d'être dite : le changement de
@@ -124,8 +124,11 @@ const KINDS = new Set(["start", "fallback", "network", "rebuild", "error", "stop
  * `debut-scene` (10/11/2026, DECISIONS.md §143) : « Revenir au début de la scène » montré, une ligne par séance
  * — `outcome` (`utilisé`, `ignoré`, `saut`, `fermé`), la position, la cible et le recul. Seulement le bouton
  * allumé pour ce compte ; coupé, la décision n'est que mesurée, sur le bilan (`sceneRestart`).
+ *
+ * `source` (28/12/2026, DECISIONS.md §210) : le lecteur a changé de source sans s'arrêter — `to` (`light`, `original`), le
+ * palier, l'avance au moment de passer, le trou refermé. Une ligne par passage, sous le budget horaire.
  */
-export type PlayerEventKind = "start" | "fallback" | "network" | "rebuild" | "error" | "stop" | "audio" | "seek" | "stall" | "cast" | "reserve" | "pause" | "opening" | "subtitle-gen" | "fluidite" | "debut-scene";
+export type PlayerEventKind = "start" | "fallback" | "network" | "rebuild" | "error" | "stop" | "audio" | "seek" | "stall" | "cast" | "reserve" | "pause" | "opening" | "subtitle-gen" | "fluidite" | "source" | "debut-scene";
 
 /** Les valeurs de `sleepTimer` qu'une ligne peut porter — celles du menu, et rien d'autre. */
 const SLEEP_TIMER_VALUES = new Set(["15", "30", "60", "90", "episode"]);
@@ -136,6 +139,9 @@ const SLEEP_TIMER_VALUES = new Set(["15", "30", "60", "90", "episode"]);
  * décide d'allumer le bouton.
  */
 const SCENE_RESTART_VALUE = /^(?:aurait-proposé|proposé:(?:utilisé|ignoré|saut|fermé)|non:[a-zà-ÿ-]{1,40}(?::\d{1,6})?)$/;
+
+/** `fluid` du bilan (§210) — `FluidSwitch.fields`. */
+const FLUID_VALUE = /^b\d{1,3} r\d{1,3} e\d{1,3} a\d{1,3} c\d{1,3} s\d{1,6} m\d{1,6}$/;
 
 export function isPlayerEventKind(value: unknown): value is PlayerEventKind {
   return typeof value === "string" && KINDS.has(value);
@@ -307,7 +313,8 @@ export function logPlaybackEvent(
   // `lumenDec` de même (19/11/2026, `lumenFacts.ts`, §197) : les décodeurs du son ouverts et fermés.
   // `reloadGapMs` et `reloadResumeMs` de même (27/12/2026, §78) : ce qu'une bascule rechargée a coûté, jusqu'à la
   // première image puis jusqu'à la position de reprise. En queue d'un bilan plein, `reloadGapMs` tombait en silence.
-  const { build, version, resent, lateByMs, sleepTimer, sceneRestart, xray, replaySubs, lumenDec, reloadGapMs, reloadResumeMs, ...rest } = fields;
+  // `fluid` de même (28/12/2026, §210) : bascules, retours, essais, annulations, rechargements, secondes allégées, pire raccord en ms.
+  const { build, version, resent, lateByMs, fluid, sleepTimer, sceneRestart, xray, replaySubs, lumenDec, reloadGapMs, reloadResumeMs, ...rest } = fields;
   const late = typeof lateByMs === "number" && Number.isFinite(lateByMs) && lateByMs >= 0 && lateByMs <= MAX_LATE_MS ? Math.round(lateByMs) : null;
   const head = {
     ...server,
@@ -315,6 +322,7 @@ export function logPlaybackEvent(
     ...(typeof version === "string" && version ? { version: version.slice(0, 20) } : {}),
     ...(resent === true ? { resent: true } : {}),
     ...(late !== null ? { lateByMs: late } : {}),
+    ...(typeof fluid === "string" && FLUID_VALUE.test(fluid) ? { fluid } : {}),
     ...(typeof sleepTimer === "string" && SLEEP_TIMER_VALUES.has(sleepTimer) ? { sleepTimer } : {}),
     ...(typeof sceneRestart === "string" && SCENE_RESTART_VALUE.test(sceneRestart) ? { sceneRestart } : {}),
     ...(typeof xray === "string" && XRAY_USAGE_VALUE.test(xray) ? { xray } : {}),

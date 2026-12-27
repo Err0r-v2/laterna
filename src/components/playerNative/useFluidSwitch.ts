@@ -1,0 +1,127 @@
+// La bascule fluide dans le lecteur natif (DECISIONS.md §210) : ce que l'hôte lui prête, et ce qu'il fait quand la source
+// change — les sous-titres, que le fichier n'apporte plus pendant une version allégée, et la réserve d'avance.
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
+import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
+import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
+import { networkUnstable } from "@/lib/networkTrouble";
+import type { SlowLog } from "@/lib/slowLinkPolicy";
+import { ExternalSubtitleTrack, isExternalTrack } from "@/lib/webcodecs/externalSubtitles";
+import { diagLinkMeasure } from "@/lib/webcodecs/playbackDiagnosis";
+import type { PlayerTrack } from "@/lib/webcodecs/playerTrack";
+import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
+import { trace } from "@/lib/webcodecs/trace";
+
+export function useFluidSwitch({
+  itemId,
+  info,
+  audioTracks,
+  subtitleTracks,
+  shown,
+  slowLog,
+  remuxRef,
+  videoElRef,
+  needBpsRef,
+  autoLighterRef,
+  wantedAudioRef,
+  blocked,
+  report,
+  onSource,
+}: {
+  itemId: string;
+  info: DirectPlayInfo | undefined;
+  audioTracks: PlayerTrack[];
+  subtitleTracks: PlayerTrack[];
+  /** Les sous-titres à l'écran, le principal et le second. */
+  shown: (number | null)[];
+  slowLog: SlowLog;
+  remuxRef: RefObject<RemuxPlayback | null>;
+  videoElRef: RefObject<HTMLVideoElement | null>;
+  needBpsRef: RefObject<number | null>;
+  autoLighterRef: RefObject<boolean>;
+  wantedAudioRef: RefObject<number | null>;
+  /** Une erreur ou une coupure à l'écran. */
+  blocked: boolean;
+  report: (fields: Record<string, unknown>) => void;
+  /** La source vient de changer : ce que l'hôte tenait sur l'autre est à reprendre. */
+  onSource: (state: FluidState) => void;
+}) {
+  const [source, setSource] = useState<FluidState>("original");
+  const fluidRef = useRef<FluidSwitch | null>(null);
+  const latest = useRef({ info, audioTracks, blocked, report, onSource });
+  useEffect(() => {
+    latest.current = { info, audioTracks, blocked, report, onSource };
+  }, [info, audioTracks, blocked, report, onSource]);
+
+  /** Un lecteur vient de s'ouvrir : la bascule fluide repart de l'original avec lui. */
+  const opened = useCallback(
+    (playback: RemuxPlayback) => {
+      const before = fluidRef.current;
+      before?.close();
+      fluidRef.current = null;
+      setSource("original");
+      if (!playback.fluid) return;
+      const fluid = new FluidSwitch({
+        itemId,
+        playback: () => (remuxRef.current === playback ? playback : null),
+        video: () => videoElRef.current,
+        needBps: () => needBpsRef.current,
+        measure: diagLinkMeasure,
+        allowed: () => autoLighterRef.current,
+        blocked: () => latest.current.blocked || networkUnstable() || document.visibilityState === "hidden",
+        audioStreamIndex: () =>
+          jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1),
+        log: () => slowLog,
+        trace,
+        report: (fields) => latest.current.report(fields),
+        changed: (state) => {
+          setSource(state);
+          latest.current.onSource(state);
+        },
+      });
+      // Ce que la reconstruction d'avant avait compté fait partie de la même séance.
+      if (before) Object.assign(fluid.counts, before.counts);
+      fluidRef.current = fluid;
+      fluid.start();
+    },
+    [itemId, slowLog, remuxRef, videoElRef, needBpsRef, autoLighterRef, wantedAudioRef]
+  );
+  const closed = useCallback(() => {
+    fluidRef.current?.close();
+  }, []);
+
+  // Le texte des pistes à l'écran, entier : pendant une version allégée, le fichier qui les apportait n'est plus lu.
+  const wantedText = source === "light" ? shown.filter((id): id is number => id !== null && !isExternalTrack(id)).join(",") : "";
+  useEffect(() => {
+    const playback = remuxRef.current;
+    if (!wantedText || !playback) return;
+    const abort = new AbortController();
+    const held: number[] = [];
+    for (const track of wantedText.split(",").map(Number)) {
+      const index = jellyfinSubtitleIndex(track, subtitleTracks, info?.embeddedSubtitleIndexes, []);
+      // Une image (§208), que le lecteur relit d'après l'index du fichier ; ou une piste que Jellyfin ne sait pas nommer.
+      if (index === null) continue;
+      void ExternalSubtitleTrack.load(
+        { id: track, language: null, title: null, url: `/api/jellyfin/stream/subtitle/${itemId}?mediaSourceId=${encodeURIComponent(itemId)}&index=${index}` },
+        abort.signal
+      )
+        .then((text) => {
+          if (abort.signal.aborted || remuxRef.current !== playback || text.count === 0) return;
+          held.push(track);
+          playback.adoptText(track, text);
+        })
+        .catch(() => trace(`sous-titre ${track} : texte entier indisponible`));
+    }
+    return () => {
+      abort.abort();
+      for (const track of held) playback.adoptText(track, null);
+    };
+  }, [wantedText, subtitleTracks, info?.embeddedSubtitleIndexes, itemId, remuxRef]);
+
+  /** Un blocage, ou un saut sans image : vrai si la bascule fluide s'en charge — celle d'avant (§78) n'a rien à faire. */
+  const urgent = useCallback(() => fluidRef.current?.urgent() ?? false, []);
+  const fields = useCallback(() => fluidRef.current?.fields() ?? {}, []);
+  /** Le palier allégé qui joue, ou `null` : l'original. */
+  const step = useCallback(() => fluidRef.current?.step ?? null, []);
+  return { source, opened, closed, urgent, fields, step };
+}

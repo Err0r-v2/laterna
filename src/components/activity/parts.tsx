@@ -736,6 +736,13 @@ export function describeLine(line: Record<string, unknown>, t: T): string {
         t("activity.line.frames", { n: numOf(line.frames) ?? 0, long: numOf(line.longFrames) ?? 0 }),
         t("activity.line.worst", { worst: secs(numOf(line.worstMs)), p95: secs(numOf(line.p95Ms)) })
       );
+    // La source a changé sans arrêt (§210) : vers quoi, où, l'avance qu'il restait.
+    case "source":
+      return join(
+        line.to === "light" ? t("activity.line.sourceLight", { mbps: numOf(line.lighterMbps) ?? "?" }) : t("activity.line.sourceOriginal"),
+        numOf(line.at) != null && clock(numOf(line.at)),
+        numOf(line.leadS) != null && t("activity.line.sourceLead", { n: numOf(line.leadS) ?? 0 })
+      );
     // « Revenir au début de la scène » montré (§143) : son issue, la cible et le recul.
     case "debut-scene":
       return join(t("activity.line.sceneRestart", { outcome: strOf(line.outcome) ?? "?" }), numOf(line.target) != null && clock(numOf(line.target)), numOf(line.back) != null && `−${numOf(line.back)} s`);

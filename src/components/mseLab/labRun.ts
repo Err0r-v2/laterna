@@ -1,5 +1,5 @@
 import { attachLight } from "@/components/mseLab/segmentRemuxer";
-import { LightSession } from "@/components/mseLab/lightSession";
+import { LightSession } from "@/lib/webcodecs/lightSession";
 import { SameSource } from "@/components/mseLab/sameSource";
 import { jellyfinAudioIndex } from "@/components/player/nativeHostHelpers";
 import { negotiationBody } from "@/components/player/server/negotiationBody";

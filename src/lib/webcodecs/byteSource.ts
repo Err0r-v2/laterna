@@ -1162,6 +1162,11 @@ export class HttpByteSource implements ByteSource {
     this.readaheadHeld = held;
   }
 
+  /** Cette plage et rien de plus, sans la garder — voir `ThriftySource`. */
+  readExactly(start: number, end: number): Promise<Uint8Array> {
+    return this.fetchWithRetries(start, end, this.controller.signal);
+  }
+
   private prefetchAfter(index: number): void {
     if (this.controller.signal.aborted || !this.readahead || this.readaheadHeld) return;
     const depth = performance.now() < this.focusUntil ? SEEK_PREFETCH_CHUNKS : PREFETCH_CHUNKS;

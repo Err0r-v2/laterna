@@ -248,6 +248,8 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
    * le profil le décide (`buildDeviceProfile`, `lighter`). Absente, le profil est l'ordinaire.
    */
   const lighter = body?.lighter === true;
+  /** Le lecteur copie déjà ce son : Jellyfin aussi, sans le replier (`keepAudio`, §210). */
+  const keepAudio = body?.keepAudio === true;
   /**
    * Un préchauffage (§78, `lighterPrewarm.ts`) : la négociation est faite, mais rien n'est annoncé à
    * Jellyfin — ce n'est pas encore une lecture. Le lecteur serveur l'annoncera s'il la reprend.
@@ -311,6 +313,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
               ...(burnIndex !== undefined ? { burnSubtitles: true } : {}),
               reencodeAudio,
               ...(secondaryAudio !== undefined ? { onlyFirstAudioDirect: true } : {}),
+              ...(keepAudio ? { keepAudio: true } : {}),
               ...(lighter || videoH264Only ? { lighter: { targetBps: maxBitrate } } : {}),
             }),
       });

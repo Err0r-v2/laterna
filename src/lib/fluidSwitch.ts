@@ -1,0 +1,468 @@
+"use client";
+
+import { detectCodecSupport } from "@/lib/codecSupport";
+import { touchHintHeaders } from "@/lib/deviceLabel";
+import {
+  FluidPolicy,
+  STAGE_ABORT_LEAD_S,
+  STAGE_LIMIT_S,
+  STAGE_MAX_BYTES,
+  STAGE_SECONDS,
+  type FluidAction,
+  type Prepared,
+} from "@/lib/fluidPolicy";
+import { mbps, nextLighter, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
+import { MIN_RECEIVED_BYTES, type LinkMeasure } from "@/lib/slowLink";
+import { LightSession } from "@/lib/webcodecs/lightSession";
+import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
+import { isWebKit } from "@/lib/webkitEngine";
+
+/**
+ * La bascule fluide (DECISIONS.md §210) : pendant que le film joue, elle prépare une version allégée quand l'avance fond,
+ * y passe au dernier moment dans le même lecteur, puis revient à l'original quand le lien le porte de nouveau.
+ *
+ * Elle ne remplace pas la bascule d'avant (§78, §209) : dès qu'elle ne peut rien — négociation refusée, codec que ce
+ * navigateur ne prend pas, raccord impossible —, elle s'efface (`usable` faux) et l'autre reprend la main.
+ */
+
+const TICK_MS = 500;
+const MEASURE_MS = 15_000;
+/** La négociation et le premier segment : au-delà, la préparation est perdue. */
+const PREPARE_LIMIT_MS = 45_000;
+/** Deux échecs, et la bascule d'avant reprend la main jusqu'à la fin du film. */
+const MAX_FAILURES = 2;
+/** Un raccord demandé et jamais posé : le segment n'est pas venu. */
+const JOIN_LIMIT_MS = 20_000;
+
+export interface FluidHost {
+  itemId: string;
+  playback(): RemuxPlayback | null;
+  video(): HTMLVideoElement | null;
+  needBps(): number | null;
+  measure(windowMs: number): LinkMeasure | null;
+  /** « Automatique », et la version allégée permise à ce compte. */
+  allowed(): boolean;
+  /** Une coupure, une erreur à l'écran, une page cachée : rien à décider. */
+  blocked(): boolean;
+  audioStreamIndex(): number | undefined;
+  log(): SlowLog;
+  trace(text: string): void;
+  report(fields: Record<string, unknown>): void;
+  changed(state: FluidState): void;
+}
+
+export type FluidState = "original" | "light";
+
+interface Opened {
+  step: LighterStep;
+  session: LightSession;
+  stop: () => void;
+}
+
+interface Preparation {
+  step: LighterStep;
+  state: Exclude<Prepared, "none">;
+  opened: Opened | null;
+  startedAt: number;
+  readyMs: number | null;
+  cancelled: boolean;
+}
+
+export class FluidSwitch {
+  private policy: FluidPolicy | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private preparation: Preparation | null = null;
+  private playing: Opened | null = null;
+  private busy = false;
+  private failures = 0;
+  private closed = false;
+  private lastHead = 0;
+  /** Bascules, retours, essais ratés — au bilan de la séance. */
+  readonly counts = { down: 0, up: 0, tries: 0, cancelled: 0, reloads: 0 };
+  private lightSince: number | null = null;
+  private lightMs = 0;
+  worstJoinMs = 0;
+
+  constructor(private readonly host: FluidHost) {}
+
+  start(): void {
+    this.timer ??= setInterval(() => this.tick(), TICK_MS);
+  }
+
+  get state(): FluidState {
+    return this.playing ? "light" : "original";
+  }
+  /** Le palier qui joue, ou `null`. */
+  get step(): LighterStep | null {
+    return this.playing?.step ?? null;
+  }
+  /** Sait-elle encore agir ici ? Sinon la bascule d'avant garde ses règles. */
+  get usable(): boolean {
+    return !this.closed && this.failures < MAX_FAILURES && this.host.allowed() && this.host.playback()?.fluid !== null;
+  }
+
+  private linkBps(): number | null {
+    const measure = this.host.measure(MEASURE_MS);
+    if (!measure || measure.receivingMs < 1000 || measure.bytes < MIN_RECEIVED_BYTES) return null;
+    return (measure.bytes * 8) / (measure.receivingMs / 1000);
+  }
+
+  private tick(): void {
+    try {
+      const { host } = this;
+      const fluid = host.playback()?.fluid;
+      const video = host.video();
+      const needBps = host.needBps();
+      if (this.closed || this.busy || !fluid || !video || !needBps || host.blocked()) return;
+      this.policy ??= new FluidPolicy(needBps);
+      if (!host.allowed()) {
+        this.cancel("qualité Originale");
+        if (this.playing && video.currentTime > 0) void this.goBack("qualité Originale");
+        return;
+      }
+      // Un saut en cours se charge d'abord ; et la pente d'avant ne dit rien d'ici.
+      if (Math.abs(video.currentTime - this.lastHead) > 2) this.policy.moved();
+      this.lastHead = video.currentTime;
+      if (video.paused || this.failures >= MAX_FAILURES) return;
+      const { preparation } = this;
+      if (preparation?.state === "failed") this.preparation = null;
+      const tick = {
+        now: performance.now() / 1000,
+        leadS: fluid.leadS,
+        linkBps: this.linkBps(),
+        prepared: this.preparation?.state ?? ("none" as const),
+        lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
+      };
+      const action: FluidAction = this.playing ? this.policy.light({ ...tick, lightBps: this.playing.step.targetBps }) : this.policy.original(tick);
+      if (video.seeking && action !== "prepare" && action !== "reload") return;
+      switch (action) {
+        case "prepare":
+        case "lower":
+          return this.prepare(tick.linkBps, needBps);
+        case "cancel":
+          this.counts.cancelled += 1;
+          return this.cancel("le lien s'est remis");
+        case "switch":
+          return void this.goLight(false);
+        case "reload":
+          return void this.goLight(true);
+        case "stage":
+          return void this.goBack(`lien à ${mbps(tick.linkBps)} pour ${mbps(needBps)}`);
+      }
+    } catch (error) {
+      this.host.trace(`bascule fluide : ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  // ——— préparer ———
+
+  private prepare(linkBps: number | null, needBps: number): void {
+    const step = nextLighter(linkBps, needBps, this.playing?.step);
+    if (!step || this.preparation) return;
+    const preparation: Preparation = { step, state: "running", opened: null, startedAt: performance.now(), readyMs: null, cancelled: false };
+    this.preparation = preparation;
+    this.host.log().note(`allégée préparée d'avance à ${Math.round(this.lastHead)} s : ${mbps(step.targetBps)} Mb/s (${mbps(linkBps)}/${mbps(needBps)})`);
+    const limit = setTimeout(() => this.failed(preparation, "trop long"), PREPARE_LIMIT_MS);
+    void this.open(step)
+      .then((opened) => {
+        if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
+        preparation.opened = opened;
+        preparation.state = "ready";
+        preparation.readyMs = Math.round(performance.now() - preparation.startedAt);
+        this.host.trace(`version allégée prête en ${preparation.readyMs} ms (${opened.session.video.mime}, ${opened.session.audio?.mime ?? "sans son"})`);
+      })
+      .catch((error: unknown) => this.failed(preparation, error instanceof Error ? error.message : String(error)))
+      .finally(() => clearTimeout(limit));
+  }
+
+  private failed(preparation: Preparation, why: string): void {
+    if (preparation.cancelled || preparation.state !== "running") return;
+    preparation.state = "failed";
+    this.failures += 1;
+    this.policy?.prepareFailed(performance.now() / 1000);
+    this.host.log().note(`préparation allégée en échec (${why.slice(0, 80)})`);
+  }
+
+  private async open(step: LighterStep): Promise<Opened> {
+    const { host } = this;
+    const fluid = host.playback()?.fluid;
+    if (!fluid) throw new Error("lecteur parti");
+    // Là où la version allégée commencera : au bout de ce qui est déjà là. L'encodeur part de cet endroit.
+    const at = fluid.joinTargetS;
+    const sound = soundAsked(fluid.sound);
+    const support = await detectCodecSupport();
+    const res = await fetch("/api/jellyfin/playback/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...touchHintHeaders() },
+      body: JSON.stringify({
+        itemId: host.itemId,
+        maxBitrate: step.targetBps,
+        lighter: true,
+        // Rien d'annoncé à Jellyfin : la séance du film reste celle du lecteur.
+        prewarm: true,
+        audioStreamIndex: host.audioStreamIndex(),
+        startTicks: at > 0 ? Math.floor(at * 10_000_000) : undefined,
+        codecSupport: { video: support.video, audio: sound ? { [sound.codec]: true } : {} },
+        ...(sound?.copied ? { keepAudio: true } : {}),
+        disableAudioCodecs: [],
+        forCast: false,
+        nativeHls: false,
+      }),
+      signal: AbortSignal.timeout(PREPARE_LIMIT_MS),
+    });
+    if (!res.ok) throw new Error(`négociation ${res.status}`);
+    const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string };
+    const stop = () => stopAtJellyfin(host.itemId, data);
+    if (data.isDirectPlay || !data.manifestUrl) {
+      stop();
+      throw new Error("rien à alléger");
+    }
+    let session: LightSession;
+    try {
+      session = await LightSession.open(data.manifestUrl, at, { peek: true });
+    } catch (error) {
+      stop();
+      throw error;
+    }
+    const opened: Opened = {
+      step,
+      session,
+      stop: () => {
+        session.close();
+        stop();
+      },
+    };
+    const refusal = refusalOf(session, fluid.sound);
+    if (refusal) {
+      opened.stop();
+      throw new Error(refusal);
+    }
+    return opened;
+  }
+
+  private cancel(why: string): void {
+    const { preparation } = this;
+    if (!preparation) return;
+    preparation.cancelled = true;
+    preparation.opened?.stop();
+    this.preparation = null;
+    this.host.log().note(`préparation allégée rendue (${why})`);
+  }
+
+  // ——— basculer ———
+
+  /** Un blocage visible, ou un saut sans image : si une version allégée est prête, elle est prise tout de suite. */
+  urgent(): boolean {
+    if (!this.usable) return false;
+    if (this.busy || this.preparation?.state === "running") return true;
+    if (this.preparation?.state === "ready") {
+      void this.goLight(true);
+      return true;
+    }
+    if (this.playing) return true;
+    const needBps = this.host.needBps();
+    if (!needBps) return false;
+    // Rien de prêt : la préparation part maintenant, et le tour qui la trouve prête sans avance recharge la position.
+    this.prepare(this.linkBps(), needBps);
+    return this.preparation !== null;
+  }
+
+  private async goLight(reload: boolean): Promise<void> {
+    const preparation = this.preparation;
+    const opened = preparation?.opened;
+    const fluid = this.host.playback()?.fluid;
+    if (this.busy || !preparation || !opened || !fluid) return;
+    this.busy = true;
+    const before = this.playing;
+    const from = fluid.leadS;
+    try {
+      // Le segment du raccord d'abord : tant qu'il n'est pas là, l'original continue de jouer et de se charger.
+      if (!reload) {
+        const index = fluid.joinIndex(opened.session);
+        // Une image clé allégée trop loin ou trop près : le tour suivant regardera de nouveau, l'avance fond.
+        if (index === null) {
+          if (from > 2) return;
+          reload = true;
+        } else await withLimit(opened.session.bytes(index), JOIN_LIMIT_MS);
+      }
+      if (this.closed || preparation.cancelled || this.host.playback()?.fluid !== fluid) return;
+      const joined = await this.joined(fluid, () => fluid.toLight(opened.session, reload));
+      if (!joined) {
+        // Refusée au moment de passer (un saut, une coupure) : la préparation reste, elle resservira.
+        return;
+      }
+      this.playing = opened;
+      this.preparation = null;
+      before?.stop();
+      this.policy?.switchedToLight(performance.now() / 1000);
+      this.counts.down += 1;
+      if (reload) this.counts.reloads += 1;
+      this.lightSince ??= performance.now();
+      this.failures = 0;
+      this.host.changed("light");
+      this.note(reload ? "rechargée" : "allégée", opened.step, from, preparation.readyMs);
+    } catch (error) {
+      this.failures += 1;
+      this.host.log().note(`bascule fluide impossible (${(error instanceof Error ? error.message : String(error)).slice(0, 80)})`);
+      if (this.preparation === preparation && this.playing !== opened) this.cancel("raccord impossible");
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Lit l'original à côté ; s'il arrive nettement plus vite qu'il ne se joue, y revient. */
+  private async goBack(why: string): Promise<void> {
+    const fluid = this.host.playback()?.fluid;
+    const video = this.host.video();
+    if (this.busy || !fluid || !video || !this.playing) return;
+    this.busy = true;
+    const forced = !this.host.allowed();
+    this.counts.tries += 1;
+    const began = performance.now();
+    const tookS = () => (performance.now() - began) / 1000;
+    let read = 0;
+    const watch = setInterval(() => {
+      if (this.closed || video.seeking || (!forced && (fluid.leadS < STAGE_ABORT_LEAD_S || tookS() > STAGE_LIMIT_S))) fluid.cancelStage();
+    }, 250);
+    try {
+      const enough = await fluid
+        .stage((seconds, bytes) => {
+          read = seconds;
+          return seconds >= STAGE_SECONDS || bytes >= STAGE_MAX_BYTES;
+        })
+        .catch(() => false);
+      const stageS = tookS();
+      if (!enough || this.closed || (!forced && !FluidPolicy.carries(read, stageS))) {
+        fluid.cancelStage();
+        this.policy?.stageFailed(performance.now() / 1000);
+        this.host.log().note(`retour à l'original remis (${read.toFixed(0)} s lues en ${stageS.toFixed(0)} s, ${why})`);
+        return;
+      }
+      const from = fluid.leadS;
+      // L'image clé préparée est devant : la version allégée joue jusqu'à elle.
+      const until = performance.now() + JOIN_LIMIT_MS;
+      let joined = false;
+      while (!joined && !this.closed && performance.now() < until && fluid.stageAhead) {
+        joined = await this.joined(fluid, () => fluid.toOriginal());
+        if (!joined) await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      if (!joined) {
+        fluid.cancelStage();
+        this.policy?.stageFailed(performance.now() / 1000);
+        this.host.log().note("retour à l'original manqué");
+        return;
+      }
+      this.playing.stop();
+      this.playing = null;
+      this.policy?.switchedToOriginal(performance.now() / 1000);
+      this.counts.up += 1;
+      if (this.lightSince !== null) this.lightMs += performance.now() - this.lightSince;
+      this.lightSince = null;
+      this.host.changed("original");
+      this.note("originale", null, from, Math.round(stageS * 1000));
+    } catch (error) {
+      this.host.log().note(`retour à l'original impossible (${(error instanceof Error ? error.message : String(error)).slice(0, 80)})`);
+      this.policy?.stageFailed(performance.now() / 1000);
+    } finally {
+      clearInterval(watch);
+      this.busy = false;
+    }
+  }
+
+  /** Le changement est accepté, puis posé : la suite n'a de sens qu'une fois la nouvelle source dans le tampon. */
+  private async joined(fluid: NonNullable<RemuxPlayback["fluid"]>, change: () => Promise<boolean>): Promise<boolean> {
+    const joins = fluid.joins;
+    if (!(await change())) return false;
+    const until = performance.now() + JOIN_LIMIT_MS;
+    while (fluid.joins === joins) {
+      if (this.closed || fluid.gone) throw new Error("lecteur parti");
+      if (performance.now() > until) throw new Error("segment jamais arrivé");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    this.worstJoinMs = Math.max(this.worstJoinMs, fluid.lastJoin?.tookMs ?? 0);
+    return true;
+  }
+
+  private note(to: string, step: LighterStep | null, leadS: number, readyMs: number | null): void {
+    const { host } = this;
+    const join = host.playback()?.fluid?.lastJoin ?? null;
+    host.log().note(`source ${to}${step ? ` ${mbps(step.targetBps)} Mb/s` : ""} à ${Math.round(join?.joinAt ?? this.lastHead)} s, ${leadS.toFixed(1)} s d'avance`);
+    host.report({
+      to: step ? "light" : "original",
+      ...(step ? { lighterMbps: Math.round(step.targetBps / 1e5) / 10, lighterTier: step.tier } : {}),
+      reloaded: to === "rechargée",
+      leadS: Math.round(leadS * 10) / 10,
+      readyMs,
+      ...(join ? { at: Math.round(join.joinAt * 10) / 10, holeMs: join.holeMs, gapMs: join.gapMs, joinMs: join.tookMs } : {}),
+      recvMbps: Math.round((this.linkBps() ?? 0) / 1e5) / 10,
+      needMbps: Math.round((host.needBps() ?? 0) / 1e5) / 10,
+    });
+  }
+
+  /** Pour le bilan de la séance ; rien quand rien n'a changé de source. */
+  fields(): Record<string, string> {
+    const { down, up, tries, cancelled, reloads } = this.counts;
+    if (down + tries + cancelled === 0) return {};
+    const lightS = Math.round((this.lightMs + (this.lightSince !== null ? performance.now() - this.lightSince : 0)) / 1000);
+    return { fluid: `b${down} r${up} e${tries} a${cancelled} c${reloads} s${lightS} m${Math.round(this.worstJoinMs)}` };
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.preparation) this.preparation.cancelled = true;
+    this.preparation?.opened?.stop();
+    this.playing?.stop();
+    this.preparation = null;
+    this.playing = null;
+  }
+}
+
+/** Le son que le tampon reçoit aujourd'hui : son type, et s'il vient du fichier tel quel. */
+export interface SoundNow {
+  mime: string | null;
+  copied: boolean;
+}
+
+/**
+ * Le codec à demander pour le son : celui qui est déjà dans le tampon, pour que rien ne change à l'oreille ni pour le
+ * décodeur. Copié par le lecteur, il l'est aussi par Jellyfin — les mêmes octets (écart mesuré : 0,00 dB). Ré-encodé
+ * par le lecteur (DTS, TrueHD), Jellyfin en fait de l'AAC lui aussi (0,02 dB en 5.1).
+ */
+export function soundAsked({ mime, copied }: SoundNow): { codec: string; copied: boolean } | null {
+  if (!mime) return null;
+  const codec = /codecs="([^"]+)"/.exec(mime)?.[1].toLowerCase() ?? "";
+  if (copied && codec === "ec-3") return { codec: "eac3", copied };
+  if (copied && codec === "ac-3") return { codec: "ac3", copied };
+  return { codec: "aac", copied: copied && codec.startsWith("mp4a") };
+}
+
+const family = (mime: string | null | undefined) => (/codecs="([a-z0-9-]+)/i.exec(mime ?? "")?.[1] ?? "").toLowerCase();
+
+/** Ce navigateur prend-il ces morceaux, et le son garde-t-il son codec là où en changer le casse (WebKit) ? */
+function refusalOf(session: LightSession, sound: SoundNow): string | null {
+  const Source = (globalThis as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ?? MediaSource;
+  if (!Source.isTypeSupported(session.video.mime)) return `image refusée ici (${session.video.mime})`;
+  if (sound.mime && !session.audio) return "version allégée sans son";
+  if (session.audio && !Source.isTypeSupported(session.audio.mime)) return `son refusé ici (${session.audio.mime})`;
+  if (session.audio && isWebKit() && family(session.audio.mime) !== family(sound.mime)) return `le son changerait de codec (${session.audio.mime})`;
+  return null;
+}
+
+function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("segment jamais arrivé")), ms))]);
+}
+
+/** L'encodage de cette séance est arrêté chez Jellyfin. Part même pendant une fermeture de page. */
+function stopAtJellyfin(itemId: string, data: { manifestUrl?: string; playSessionId?: string; mediaSourceId?: string }): void {
+  if (!data.playSessionId) return;
+  const deviceId = data.manifestUrl ? new URL(data.manifestUrl, location.href).searchParams.get("DeviceId") : null;
+  void fetch("/api/jellyfin/playback/stop", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, deviceId: deviceId ?? "", prewarm: true }),
+    keepalive: true,
+  }).catch(() => {});
+}

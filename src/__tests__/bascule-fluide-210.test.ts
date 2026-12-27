@@ -1,0 +1,182 @@
+// La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
+import { describe, expect, it } from "vitest";
+import { FluidPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import { soundAsked } from "@/lib/fluidSwitch";
+import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
+import { DualReader } from "@/lib/webcodecs/dualReader";
+import type { LightSession } from "@/lib/webcodecs/lightSession";
+import type { RemuxPlan, Remuxer } from "@/lib/webcodecs/remuxer";
+
+const NEED = 20e6;
+const LIGHT = 4e6;
+
+/** Un film de dix minutes sur un lien donné, une demi-seconde à la fois. */
+function play(link: (t: number) => number, { start = 25, seconds = 600, openS = 6 } = {}) {
+  const policy = new FluidPolicy(NEED);
+  let [lead, source, prepared, readyAt, frozen] = [start, "original" as "original" | "light", "none" as Prepared, 0, 0];
+  const done: { t: number; action: FluidAction; lead: number }[] = [];
+  let recent: number[] = [];
+  for (let t = 0; t < seconds; t += 0.5) {
+    const cost = source === "light" ? LIGHT : NEED;
+    lead = Math.min(source === "light" ? 60 : 30, lead + (0.5 * link(t)) / cost) - 0.5;
+    if (lead < 0) {
+      frozen += -lead;
+      lead = 0;
+    }
+    recent = [...recent, link(t)].slice(-30);
+    const linkBps = recent.reduce((a, b) => a + b, 0) / recent.length;
+    if (prepared === "running" && t >= readyAt) prepared = "ready";
+    const tick = { now: t, leadS: lead, linkBps: linkBps < 1e4 ? null : linkBps, prepared, lightBps: LIGHT };
+    const action = source === "light" ? policy.light(tick) : policy.original(tick);
+    if (action === "none") continue;
+    done.push({ t, action, lead });
+    if (action === "prepare" || action === "lower") [prepared, readyAt] = ["running", t + openS];
+    if (action === "cancel") prepared = "none";
+    if (action === "switch" || action === "reload") {
+      [source, prepared] = ["light", "none"];
+      policy.switchedToLight(t);
+    }
+    if (action === "stage") {
+      const tookS = (STAGE_SECONDS * NEED) / link(t);
+      if (FluidPolicy.carries(STAGE_SECONDS, tookS)) {
+        source = "original";
+        policy.switchedToOriginal(t);
+      } else policy.stageFailed(t);
+    }
+  }
+  return { done, frozen, source, of: (a: FluidAction) => done.filter((d) => d.action === a) };
+}
+
+describe("quand passer en allégée (FluidPolicy)", () => {
+  it("un bon lien ne prépare rien", () => {
+    expect(play(() => 60e6).done).toEqual([]);
+  });
+
+  it("un lien trop lent : préparée tôt, prise tard, sans arrêt", () => {
+    const { of, frozen } = play(() => 10e6);
+    expect(of("prepare")).toHaveLength(1);
+    expect(of("switch")).toHaveLength(1);
+    expect(of("switch")[0].t - of("prepare")[0].t).toBeGreaterThan(5);
+    expect(of("switch")[0].lead).toBeGreaterThan(5);
+    expect(frozen).toBe(0);
+  });
+
+  it("le lien se remet avant la bascule : la préparation est rendue, l'original n'a jamais cessé", () => {
+    const { of, source, frozen } = play((t) => (t < 14 ? 15e6 : 60e6));
+    expect(of("cancel").length).toBe(of("prepare").length);
+    expect(of("switch")).toEqual([]);
+    expect(source).toBe("original");
+    expect(frozen).toBe(0);
+  });
+
+  it("le lien se remet après : retour à l'original, une seule fois", () => {
+    const { of, source, frozen } = play((t) => (t < 60 ? 8e6 : 60e6));
+    expect(of("switch")).toHaveLength(1);
+    expect(of("stage")).toHaveLength(1);
+    expect(source).toBe("original");
+    expect(frozen).toBe(0);
+  });
+
+  it("un lien en dents de scie ne fait pas la navette : l'attente double", () => {
+    const { of, frozen } = play((t) => (Math.floor(t / 60) % 2 === 0 ? 6e6 : 60e6), { seconds: 1800 });
+    expect(of("switch").length + of("reload").length).toBeLessThanOrEqual(6);
+    expect(frozen).toBeLessThan(1);
+  });
+
+  it("à l'arrêt, sans rien recevoir, une version prête recharge la position", () => {
+    const tick = { now: 0, leadS: 0, linkBps: null, prepared: "ready" as const, lightBps: LIGHT };
+    expect(new FluidPolicy(NEED).original(tick)).toBe("reload");
+    expect(new FluidPolicy(NEED).original({ ...tick, leadS: 10 })).toBe("none");
+  });
+
+  it("les calculs : l'avance qui fond, et le temps du premier segment", () => {
+    expect(emptyInS(10, 10e6, 20e6)).toBe(20);
+    expect(emptyInS(10, 20e6, 20e6)).toBe(Infinity);
+    expect(switchLeadS(1e6, 4e6)).toBe(12);
+    expect(switchLeadS(20e6, 1e6)).toBe(7);
+    expect(MIN_STAY_S).toBeLessThan(MAX_STAY_S);
+  });
+});
+
+it("le son demandé garde le codec du tampon, et n'est dit copié que s'il l'est", () => {
+  expect(soundAsked({ mime: 'audio/mp4; codecs="ec-3"', copied: true })).toEqual({ codec: "eac3", copied: true });
+  expect(soundAsked({ mime: 'audio/mp4; codecs="ac-3"', copied: true })).toEqual({ codec: "ac3", copied: true });
+  expect(soundAsked({ mime: 'audio/mp4; codecs="mp4a.40.2"', copied: false })).toEqual({ codec: "aac", copied: false });
+  expect(soundAsked({ mime: null, copied: true })).toBeNull();
+});
+
+/** Segments de 3 s ; l'original a une image clé toutes les 5 s et rend 5 s par morceau. */
+function reader() {
+  const delay = 0.08;
+  let [at, start] = [0, 0];
+  const asked: number[] = [];
+  const original = {
+    seekable: true,
+    seekTo: (s: number) => void (at = Math.floor(s / 5) * 5),
+    nextSegment: async () => {
+      start = at;
+      at += 5;
+      return { video: [new Uint8Array(100)], audio: null, subtitles: [], endSeconds: at };
+    },
+    diagnostics: () => ({ segmentStartSeconds: start, presentationDelaySeconds: delay }),
+    keyframeAfter: (s: number) => (Math.floor(s / 5) + 1) * 5,
+    keyframeAtOrBefore: (s: number) => Math.floor(s / 5) * 5,
+    abandonReads: () => {},
+    stopAhead: false,
+    stoppedShort: false,
+  };
+  const segments = Array.from({ length: 100 }, (_, i) => ({ at: i * 3, duration: 3 }));
+  const session = {
+    segments,
+    video: { mime: "video/mp4", timescale: 1000 },
+    audio: null,
+    init: () => new Uint8Array(1),
+    warm: (i: number) => void asked.push(i),
+    abandon: () => {},
+    chunk: async (i: number) => ({ bytes: new Uint8Array([i]), start: i * 3 + delay, end: i * 3 + 3 + delay }),
+  };
+  const dual = new DualReader(original as unknown as Remuxer, { audioInit: null, videoInit: new Uint8Array() } as unknown as RemuxPlan);
+  return { dual, session: session as unknown as LightSession, asked };
+}
+
+describe("un lecteur, deux sources (DualReader)", () => {
+  it("se raccorde au dernier segment qui commence dans l'avance, et refuse s'il est trop près de la tête", async () => {
+    const { dual, session } = reader();
+    expect(dual.joinIndex(session, { head: 20, image: 31, sound: 31 })).toBe(10);
+    expect(dual.joinIndex(session, { head: 29, image: 31, sound: 31 })).toBeNull();
+    expect(dual.toLight(session, { head: 20, image: 31, sound: 31 })?.at).toBe(30);
+    expect(dual.active).toBe("light");
+    expect((await dual.nextSegment())?.video[0]).toEqual(new Uint8Array([10]));
+    expect((await dual.nextSegment())?.video[0]).toEqual(new Uint8Array([11]));
+  });
+
+  it("un saut pendant une version allégée reste dedans, et le segment d'avant n'avance plus rien", async () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    const late = dual.nextSegment();
+    dual.seekTo(100);
+    await expect(late).rejects.toBeInstanceOf(ReadAbandoned);
+    expect((await dual.nextSegment())?.video[0]).toEqual(new Uint8Array([33]));
+    expect(dual.keyframeAtOrBefore(100)).toBe(99);
+  });
+
+  it("l'élagage épargne l'image clé de la source qui a rempli chaque instant", () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    expect(dual.keyframeAtOrBefore(28)).toBe(25);
+    expect(dual.keyframeAtOrBefore(35)).toBe(33);
+  });
+
+  it("l'original préparé à côté ne se rejoint que lorsqu'il tombe dans l'avance ; un saut l'efface", async () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    expect(await dual.stage(37, (seconds) => seconds >= 8)).toBe(true);
+    expect(dual.stagedAt).toBe(40);
+    expect(dual.originalFits({ head: 33, image: 36, sound: null })).toBe(false);
+    expect(dual.originalFits({ head: 33, image: 48, sound: null })).toBe(true);
+    expect(dual.originalFits({ head: 41, image: 48, sound: null })).toBe(false);
+    dual.seekTo(200);
+    expect(dual.stagedAt).toBeNull();
+    expect(dual.active).toBe("light");
+  });
+});

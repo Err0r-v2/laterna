@@ -19,10 +19,16 @@ import { MseSource, type RecoveryFacts, type UnreadableZoneEvent } from "./mseSo
 import { choosePlaybackPath, NATIVE_PATH, type ChosenPath } from "./pathSelector";
 import type { AudioLeadGap } from "./audioLeadGap";
 import type { SeekServed } from "./mseTypes";
-import { Remuxer, playableAudio, deliveredAudio, primeAudioDelivery, audioDelivery, dialogueCanShape, type TrackedCue } from "./remuxer";
+import { Remuxer, playableAudio, deliveredAudio, primeAudioDelivery, audioDelivery, dialogueCanShape, type RemuxPlan, type TrackedCue } from "./remuxer";
 import { chooseAudioTrack, isAudioDescription, isCommentary, type TrackPreferences } from "@/lib/trackPreferences";
 import { trace, traceReset } from "./trace";
 import { diagMedia } from "./playbackDiagnosis";
+import { DualReader } from "./dualReader";
+import type { ExternalSubtitleTrack } from "./externalSubtitles";
+import type { LightSession } from "./lightSession";
+import type { JoinReport } from "./mseJoin";
+import { ThriftySource } from "./thriftySource";
+import type { SoundNow } from "@/lib/fluidSwitch";
 import { isImageSubtitleCodec, simultaneousText } from "./subtitleMarkup";
 
 /** L'attente maximale des octets gardés sur l'appareil, à l'ouverture — voir `RemuxPlaybackOptions.disk`. */
@@ -64,6 +70,8 @@ export interface RemuxPlaybackOptions {
    * le chemin d'avant. Lu ici une fois et passé au remultiplexeur de cette ouverture seulement.
    */
   dialogue?: DialogueMode;
+  /** Cette lecture pourra changer de source en route (DECISIONS.md §210, `FluidPort`). Absent : le lecteur d'avant. */
+  fluid?: boolean;
   /** `facts` : ce que le relais emporte d'une zone illisible (`facts.unreadableZone`, §93). */
   onError: (message: string, kind?: "network" | "playback", facts?: Record<string, unknown>) => void;
   /** Une zone illisible tient la lecture, ou un saut l'a quittée — voir `MseCallbacks.onUnreadableZone`. */
@@ -382,8 +390,38 @@ function cueKey(cue: TrackedCue): string {
   return `${cue.track}:${cue.startSeconds.toFixed(3)}:${cue.text}`;
 }
 
+/**
+ * Changer la source du film sans changer de lecteur (DECISIONS.md §210) — ce que `FluidSwitch` voit de cette lecture.
+ * Absent d'une lecture ouverte sans `fluid` : le lecteur est alors, octet pour octet, celui d'avant.
+ */
+export interface FluidPort {
+  /** L'avance sous la tête, et où une version allégée commencerait (horloge du fichier). */
+  readonly leadS: number;
+  readonly joinTargetS: number;
+  readonly sound: SoundNow;
+  readonly joins: number;
+  readonly lastJoin: JoinReport | null;
+  /** Le lecteur est détruit, ou sa source perdue. */
+  readonly gone: boolean;
+  /** L'original préparé est encore devant la tête. */
+  readonly stageAhead: boolean;
+  joinIndex(session: LightSession): number | null;
+  toLight(session: LightSession, reload: boolean): Promise<boolean>;
+  stage(enough: (seconds: number, bytes: number) => boolean): Promise<boolean>;
+  cancelStage(): void;
+  toOriginal(): Promise<boolean>;
+}
+
+/** L'original se prépare un peu devant la tête : le temps de le lire, et la version allégée joue jusque-là. */
+const STAGE_AHEAD_S = 7;
+
 export class RemuxPlayback {
   private mse: MseSource | null = null;
+  private dual: DualReader | null = null;
+  /** Les pistes de texte lues entières pendant une version allégée : le fichier, qui les apporte, n'est plus lu. */
+  private readonly whole = new Map<number, ExternalSubtitleTrack>();
+  /** Voir `FluidPort`. `null` quand cette lecture ne sait pas changer de source. */
+  readonly fluid: FluidPort | null;
   private cues: TrackedCue[] = [];
   private currentSubtitle: number | null = null;
   private destroyed = false;
@@ -396,7 +434,10 @@ export class RemuxPlayback {
     private audioTrack: MatroskaTrack | null,
     private remuxer: Remuxer,
     private readonly options: RemuxPlaybackOptions
-  ) {}
+  ) {
+    // Sans index, aucun instant de l'original ne se rejoint : rien ne s'y prépare à côté.
+    this.fluid = options.fluid && file.cues.length > 0 && source instanceof HttpByteSource ? this.fluidPort() : null;
+  }
 
   static async start(
     video: HTMLVideoElement,
@@ -475,9 +516,11 @@ export class RemuxPlayback {
     diagMedia(this.source.size, plan.durationSeconds, this.video);
     // Mesuré seulement : ce que le navigateur prédit (fluide, économe) entre dans la trace de l'ouverture.
     probeDecodingInfo(plan.videoMimeType, this.videoTrack, this.source.size, plan.durationSeconds);
+    this.dual = this.fluid ? new DualReader(this.remuxer, plan) : null;
+    this.plan = plan;
     this.mse = await MseSource.attach(
       this.video,
-      this.remuxer,
+      this.dual ?? this.remuxer,
       plan,
       {
         onError: this.options.onError,
@@ -532,7 +575,78 @@ export class RemuxPlayback {
    * choix automatique, qui ne doit pas les voir. Et de quoi relire un de leurs blocs.
    */
   imageSubtitles(): { tracks: PlayerTrack[]; file: MatroskaFile; source: ByteSource } {
-    return { tracks: this.remuxer.imageSubtitleTracks().map(fromMatroskaTrack), file: this.file, source: this.source };
+    // Version allégée : un bloc de sous-titre se lit seul, pas avec le mégaoctet d'image qui l'entoure.
+    const source = this.dual?.active === "light" && this.source instanceof HttpByteSource ? new ThriftySource(this.source) : this.source;
+    return { tracks: this.remuxer.imageSubtitleTracks().map(fromMatroskaTrack), file: this.file, source };
+  }
+
+  /** Une piste de texte du fichier, donnée entière (horloge du fichier) — voir `whole`. `null` : la rendre au fichier. */
+  adoptText(track: number, text: ExternalSubtitleTrack | null): void {
+    if (text) this.whole.set(track, text);
+    else this.whole.delete(track);
+  }
+
+  private plan: RemuxPlan | null = null;
+
+  private fluidPort(): FluidPort {
+    // Le port lit l'instance au moment où on l'interroge : la source n'existe pas encore quand il est créé.
+    const self = this;
+    const ends = () => self.mse?.ends ?? { head: 0, image: 0, sound: null };
+    const delay = () => self.mse?.presentationDelay ?? 0;
+    return {
+      get leadS() {
+        return self.mse?.bufferedLead ?? 0;
+      },
+      get joinTargetS() {
+        const { head, image, sound } = ends();
+        // Un segment plus tôt : le raccord se prend au dernier qui commence dans ce qui est déjà là.
+        return Math.max(0, Math.max(head, Math.min(image, sound ?? Infinity) - 3) - delay());
+      },
+      get sound() {
+        return { mime: self.plan?.audioMimeType ?? null, copied: !self.remuxer.diagnostics().transcodedAudio };
+      },
+      get joins() {
+        return self.mse?.joins ?? 0;
+      },
+      get lastJoin() {
+        return self.mse?.lastJoin ?? null;
+      },
+      get gone() {
+        return self.destroyed || (self.mse?.lost ?? true);
+      },
+      get stageAhead() {
+        const at = self.dual?.stagedAt ?? null;
+        return at !== null && at + delay() > ends().head + 0.75;
+      },
+      joinIndex: (session) => self.dual?.joinIndex(session, ends()) ?? null,
+      toLight: async (session, reload) => {
+        const { mse, dual } = self;
+        if (!mse || !dual) return false;
+        const done = await mse.changeSource((at) => dual.toLight(session, at, reload), reload);
+        // Ce que l'original téléchargeait d'avance prendrait le lien que la version allégée attend.
+        if (done) self.source.holdReadahead?.(true);
+        return done;
+      },
+      stage: async (enough) => {
+        const { dual } = self;
+        if (!dual || !self.mse) return false;
+        self.source.holdReadahead?.(false);
+        const done = await dual.stage(ends().head - delay() + STAGE_AHEAD_S, enough);
+        return done;
+      },
+      cancelStage: () => {
+        self.dual?.cancelStage();
+        if (self.dual?.active === "light") self.source.holdReadahead?.(true);
+      },
+      toOriginal: async () => {
+        const { mse, dual } = self;
+        // Tant que la version allégée n'est pas arrivée à l'image clé préparée, sa lecture n'est pas interrompue.
+        if (!mse || !dual || !dual.originalFits(mse.ends)) return false;
+        const done = await mse.changeSource((at) => dual.toOriginal(at));
+        if (done) self.source.holdReadahead?.(false);
+        return done;
+      },
+    };
   }
 
   get currentAudioTrack(): number | null {
@@ -634,6 +748,8 @@ export class RemuxPlayback {
    */
   subtitleAt(seconds: number, track: number | null = this.currentSubtitle): string | null {
     if (track === null) return null;
+    const whole = this.whole.get(track);
+    if (whole) return whole.textAt(seconds - this.presentationDelay);
     return simultaneousText(
       this.cues.filter((cue) => cue.track === track && cue.startSeconds <= seconds && seconds <= cue.endSeconds)
     );
@@ -743,6 +859,7 @@ export class RemuxPlayback {
     this.video.removeEventListener("seeked", this.keepAroundHead);
     this.mse?.destroy();
     this.mse = null;
+    this.dual?.close();
     // Releases the software decoder and the encoder, when the sound was going through both.
     this.remuxer.close();
     this.source.close();

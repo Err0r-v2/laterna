@@ -1,0 +1,152 @@
+/**
+ * Quand passer en version allégée sans que le film s'arrête, et quand en revenir (DECISIONS.md §210) : préparer tôt,
+ * basculer tard, annuler si le lien se remet. Pure et sans horloge : `FluidSwitch` mesure, demande, exécute.
+ *
+ * La règle des blocages (`decidePlayback`, §78) attend qu'un arrêt se voie. Celle-ci regarde l'avance fondre.
+ */
+
+/** Trois secondes de suite sous le besoin : une seule mesure basse est un creux, pas une lenteur. */
+export const SLOW_FOR_S = 3;
+/** L'avance sera vide dans moins de ceci : c'est le temps de préparer (négociation et encodage : 3 à 13 s mesurées). */
+export const PREPARE_WHEN_EMPTY_IN_S = 45;
+/**
+ * L'avance sous laquelle on bascule : un segment allégé (3 s), la marge du raccord (1,5 s), et le temps de charger ce
+ * segment — au-dessous, le raccord ne tiendrait plus dans ce qui est déjà là.
+ */
+export const SWITCH_LEAD_S = 7;
+export const SWITCH_LEAD_MAX_S = 12;
+/** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
+export const STALLED_LEAD_S = 0.6;
+/** Le lien s'est remis : la préparation ne sert plus. */
+export const CANCEL_AFTER_S = 30;
+/** Préparation ratée : l'original continue, et on ne redemande pas tout de suite. */
+export const REST_AFTER_FAILURE_S = 60;
+
+/** Avant de penser au retour : le temps qu'un lien instable montre ce qu'il vaut. */
+export const MIN_STAY_S = 40;
+export const MAX_STAY_S = 600;
+/** L'avance allégée qu'il faut pour que l'essai du retour ne coûte rien à la lecture. */
+export const STAGE_LEAD_S = 12;
+/** L'essai s'arrête si l'avance allégée fond jusque-là. */
+export const STAGE_ABORT_LEAD_S = 7;
+/** Un lien qui porte à peine l'original ne le ferait pas longtemps : il faut le lire nettement plus vite qu'il ne se joue. */
+export const STAGE_RATIO = 1.3;
+/** Ce que l'essai lit : assez pour juger, et l'avance avec laquelle l'original repart. */
+export const STAGE_SECONDS = 8;
+export const STAGE_MAX_BYTES = 48e6;
+export const STAGE_LIMIT_S = 25;
+/** Sous cette part du besoin, inutile d'essayer : le lien se mesure déjà sur les segments allégés. */
+const TRY_SHARE = 0.7;
+/** Un retour suivi d'une bascule en moins de ce temps était une erreur : l'attente suivante double. */
+const FAILED_RETURN_S = 180;
+
+export type Prepared = "none" | "running" | "ready" | "failed";
+
+export interface FluidTick {
+  /** Secondes, horloge quelconque. */
+  now: number;
+  /** Secondes de film devant la tête. */
+  leadS: number;
+  /** Débit pendant la réception ; `null` : trop peu reçu pour le dire. */
+  linkBps: number | null;
+  prepared: Prepared;
+  /** Le débit d'un segment allégé, pour savoir ce que coûte le premier. */
+  lightBps: number | null;
+}
+
+export type FluidAction = "none" | "prepare" | "cancel" | "switch" | "reload" | "lower" | "stage";
+
+/** Dans combien de temps l'avance est vide, à ce débit. */
+export function emptyInS(leadS: number, linkBps: number, needBps: number): number {
+  return linkBps >= needBps ? Infinity : leadS / (1 - linkBps / needBps);
+}
+
+/** L'avance à laquelle basculer : plus le premier segment allégé met de temps à venir, plus tôt il faut partir. */
+export function switchLeadS(linkBps: number | null, lightBps: number | null): number {
+  const loadS = linkBps && lightBps ? (3 * lightBps) / linkBps : 2;
+  return Math.min(SWITCH_LEAD_MAX_S, Math.max(SWITCH_LEAD_S, 5 + loadS));
+}
+
+export class FluidPolicy {
+  private slowSince: number | null = null;
+  private goodSince: number | null = null;
+  private lightAt: number | null = null;
+  private returnedAt = -Infinity;
+  private nextTryAt = 0;
+  private restUntil = -Infinity;
+  private stayS = MIN_STAY_S;
+
+  constructor(private readonly needBps: number) {}
+
+  /** L'original joue. */
+  original({ now, leadS, linkBps, prepared, lightBps }: FluidTick): FluidAction {
+    // Plus rien n'arrive et plus rien ne reste : la version prête est la seule issue.
+    if (linkBps === null) return prepared === "ready" && leadS <= STALLED_LEAD_S ? "reload" : "none";
+    if (linkBps < this.needBps) {
+      this.goodSince = null;
+      this.slowSince ??= now;
+      if (now - this.slowSince < SLOW_FOR_S) return "none";
+      if (prepared === "ready") {
+        if (leadS <= STALLED_LEAD_S) return "reload";
+        if (leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+        return "none";
+      }
+      if (prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, this.needBps) < PREPARE_WHEN_EMPTY_IN_S) return "prepare";
+      return "none";
+    }
+    this.slowSince = null;
+    this.goodSince ??= now;
+    return prepared !== "none" && now - this.goodSince >= CANCEL_AFTER_S ? "cancel" : "none";
+  }
+
+  /** La version allégée joue. */
+  light({ now, leadS, linkBps, prepared, lightBps }: FluidTick): FluidAction {
+    if (linkBps === null) return "none";
+    // Elle non plus ne passe pas : le palier d'en dessous, de la même façon.
+    if (lightBps !== null && linkBps < lightBps) {
+      this.slowSince ??= now;
+      if (now - this.slowSince < SLOW_FOR_S) return "none";
+      if (prepared === "ready") return leadS <= STALLED_LEAD_S ? "reload" : leadS <= switchLeadS(linkBps, lightBps / 2) ? "switch" : "none";
+      return prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, lightBps) < PREPARE_WHEN_EMPTY_IN_S ? "lower" : "none";
+    }
+    this.slowSince = null;
+    if (now < this.nextTryAt || leadS < STAGE_LEAD_S || linkBps < TRY_SHARE * this.needBps) return "none";
+    return "stage";
+  }
+
+  /** L'original lu à côté a-t-il prouvé que le lien le porte ? */
+  static carries(seconds: number, tookS: number): boolean {
+    return seconds >= STAGE_RATIO * Math.max(0.1, tookS);
+  }
+
+  prepareFailed(now: number): void {
+    this.restUntil = now + REST_AFTER_FAILURE_S;
+  }
+
+  switchedToLight(now: number): void {
+    // Le retour d'avant n'a pas tenu : on attend plus longtemps avant le prochain.
+    if (this.lightAt === null) this.stayS = now - this.returnedAt < FAILED_RETURN_S ? Math.min(MAX_STAY_S, this.stayS * 2) : this.stayS;
+    this.lightAt = now;
+    this.nextTryAt = now + this.stayS;
+    this.slowSince = null;
+    this.goodSince = null;
+  }
+
+  /** L'essai du retour n'a pas suffi. */
+  stageFailed(now: number): void {
+    this.stayS = Math.min(MAX_STAY_S, this.stayS * 1.5);
+    this.nextTryAt = now + this.stayS;
+  }
+
+  switchedToOriginal(now: number): void {
+    this.lightAt = null;
+    this.returnedAt = now;
+    this.slowSince = null;
+    this.goodSince = null;
+  }
+
+  /** Un saut : l'avance repart de rien, ce qu'on savait de sa pente aussi. */
+  moved(): void {
+    this.slowSince = null;
+  }
+}
