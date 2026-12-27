@@ -145,6 +145,9 @@
   function clear() {
     [turnTimer, artTimer, nameTimer, searchTimer, tileTimer, imageTimer, previewTimer].forEach(clearTimeout);
     library = saved = wanted = returnTo = detail = lastFocus = pad = shelves = genres = serial = paintPlay = null;
+    tiles.clear();
+    tileQueue = [];
+    logos.clear();
     rows = [];
     spotlight = [];
     ongoing = [];
@@ -312,6 +315,63 @@
     img.style.visibility = src ? "" : "hidden";
     img.onerror = () => { img.style.visibility = "hidden"; };
     if (src) img.src = src;
+  }
+
+  // Réutiliser le nœud décodé, y compris sur les TV qui rechargent une URL déjà vue.
+  // Deux chargements spéculatifs à la fois, sans accumuler les rangées traversées.
+  const tiles = new Map();
+  let tileQueue = [], tileLoads = 0;
+  function pumpTiles() {
+    if (session || mode || detail || document.hidden) return;
+    while (tileLoads < 2 && tileQueue.length) {
+      const url = tileQueue.shift();
+      if (tiles.has(url)) continue;
+      tileLoads++;
+      loadTile(url, () => { tileLoads--; pumpTiles(); });
+    }
+  }
+
+  function loadTile(url, done) {
+    const img = new Image();
+    img.alt = "";
+    img.decoding = "async";
+    img.onload = img.onerror = () => {
+      img.onload = img.onerror = null;
+      if (!img.naturalWidth && tiles.get(url) === img) tiles.delete(url);
+      if (done) done();
+    };
+    tiles.set(url, img);
+    if (tiles.size > 9) tiles.delete(tiles.keys().next().value);
+    img.src = url;
+    if (img.decode) img.decode().catch(() => {});
+    return img;
+  }
+
+  function warmTiles(items) {
+    tileQueue = items.filter(item => item && (item.backdropUrl || !item.remote && !item.absent))
+      .map(item => picture(item, "tile")).filter(Boolean);
+    pumpTiles();
+  }
+
+  function paintTile(card, item) {
+    const url = picture(item, "tile");
+    if (!url) return;
+    const img = tiles.get(url) || loadTile(url);
+    tiles.delete(url);
+    tiles.set(url, img);
+    // Garder l'affiche tant que le fond manque. Une réponse tardive ne doit jamais
+    // remettre un fond horizontal sur une carte redevenue verticale.
+    const show = () => {
+      if (!card.classList.contains("selected") || card.tvTile !== img || !img.naturalWidth) return;
+      const previous = card.querySelector("img:not(.logo)");
+      if (previous === img) return;
+      if (previous) card.replaceChild(img, previous);
+      else card.insertBefore(img, card.firstChild);
+    };
+    if (card.tvTile === img) return;
+    card.tvTile = img;
+    if (img.complete) show();
+    else img.addEventListener("load", show, { once: true });
   }
 
   // Les logos des titres voisins, chargés d'avance : la sélection qui arrive montre le sien tout de suite.
@@ -968,6 +1028,7 @@
   function drawRows(repeating, quiet) {
     clearTimeout(imageTimer);
     clearTimeout(tileTimer);
+    tileQueue = [];
     clearTimeout(previewTimer);
     const held = !quiet || rails.contains(document.activeElement) || document.activeElement === document.body;
     const r = Math.max(0, rowIndex);
@@ -1019,12 +1080,25 @@
       card.className = (selectedCard ? "selected" : "") + (row.style === "ranked" && j === 9 ? " ten" : "");
       const oldLogo = card.querySelector(".logo");
       if (oldLogo && !selectedCard) oldLogo.remove();
-      card.querySelector("label").hidden = selectedCard && !!item.logoUrl && !item.logoMissing;
+      card.querySelector("label").hidden = selectedCard && !!oldLogo;
       if (selectedCard) focus = card;
       if (row.style === "wide") fillBar(card.querySelector("i"), item);
-      const kind = selectedCard ? "tile" : row.style === "wide" && (!expanded || !item.posterUrl) ? "thumb" : "poster";
-      const paint = () => image(card, item, kind);
-      if (repeating) deferred.push(paint);
+      const kind = row.style === "wide" && (!expanded || !item.posterUrl) ? "thumb" : "poster";
+      if (!selectedCard && card.tvTile) {
+        if (card.tvTile.parentNode === card) card.tvTile.remove();
+        card.tvTile = null;
+        if (card.tvPoster) card.insertBefore(card.tvPoster, card.firstChild);
+        card.tvPoster = null;
+      }
+      const paint = () => {
+        if (!selectedCard) return image(card, item, kind);
+        if (!card.tvTile) {
+          if (!card.querySelector("img:not(.logo)")) image(card, item, kind);
+          card.tvPoster = card.querySelector("img:not(.logo)");
+        }
+        paintTile(card, item);
+      };
+      if (repeating && !(selectedCard && tiles.has(picture(item, "tile")))) deferred.push(paint);
       else paint();
     }
     // Top 10 : la place du chiffre s'ajoute à celle de l'affiche, et « 10 » en prend deux.
@@ -1032,7 +1106,10 @@
       ? "translateX(" + (column === 9 ? -28.9 : column ? -26 : -1.7) + "vw)" : column ? "translateX(-17.7vw)" : "";
     strip.tvColumn = column;
     if (deferred.length) imageTimer = setTimeout(() => deferred.forEach(load => load()), 135);
-    if (!focus) { $("#peek").textContent = ""; $("#peek").tvRow = null; return; }
+    if (!focus) {
+      if (!detail) tileTimer = setTimeout(() => warmTiles(row.items.slice(0, 3)), 100);
+      $("#peek").textContent = ""; $("#peek").tvRow = null; return;
+    }
     if (held) focus.focus();
     if (!repeating && !quiet) {
       if (changed || !wasExpanded) glide(rails, 0, 1.6, true);
@@ -1048,20 +1125,24 @@
       logo.alt = "";
       logo.onload = () => {
         if (!focus.classList.contains("selected") || focus.querySelector(".logo")) return;
+        focus.querySelector("label").hidden = true;
         focus.appendChild(logo);
       };
       logo.onerror = () => { current.logoMissing = true; focus.querySelector("label").hidden = false; };
       logo.src = current.logoUrl;
       if (logo.complete && logo.naturalWidth) logo.onload();
     };
-    if (!repeating && logoReady(current)) sign();
+    if (logoReady(current)) sign();
     tileTimer = setTimeout(() => {
       if (current.remote && !current.backdropUrl) enrich(current);
       sign();
       const above = rows[r - 1], below = rows[r + 1];
+      const direction = !changed && column < from ? -1 : 1;
+      const around = [1, 2, -1, 3, -2].map(step => row.items[column + step * direction]);
+      warmTiles(around.concat([below && below.items[0], above && above.items[0]]));
       warmLogos(row.items.slice(column + 1, column + 5).concat(row.items.slice(Math.max(0, column - 2), column),
         below ? below.items.slice(0, 2) : [], above ? above.items.slice(0, 1) : []));
-    }, 160);
+    }, repeating ? 125 : 55);
     $("#context").className = row.style || "";
     const summary = $("#summary"), wide = row.style === "wide", special = !wide && callout(current);
     summary.textContent = "";

@@ -37,6 +37,12 @@ describe("Laterna TV", () => {
       throw new Error(url);
     });
     vi.stubGlobal("fetch", fetcher);
+    const images: HTMLImageElement[] = [];
+    vi.stubGlobal("Image", function () {
+      const img = document.createElement("img");
+      images.push(img);
+      return img;
+    });
     vi.useFakeTimers();
     try {
       const html = readFileSync("public/tv.html", "utf8");
@@ -51,7 +57,20 @@ describe("Laterna TV", () => {
       // Pas de bandeau hors de l'accueil : la sélection arrive droit sur la première affiche.
       expect(document.querySelector("main")).toHaveClass("browse");
       expect(document.activeElement?.textContent).toBe("Film 0");
-      for (let i = 0; i < 17; i++) press(39);
+      // Le prochain fond est prêt avant la touche répétée. Le précédent, arrivé
+      // en retard, ne doit plus remplacer l'affiche verticale.
+      await vi.advanceTimersByTimeAsync(80);
+      const backdrop = (id: number) => images.find(img => img.src.endsWith("kind=backdrop&itemId=" + id))!;
+      const first = backdrop(0), second = backdrop(1);
+      expect(second).toBeDefined();
+      Object.defineProperties(second, { complete: { value: true }, naturalWidth: { value: 780 } });
+      second.dispatchEvent(new Event("load"));
+      document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 39, repeat: true }));
+      expect(document.querySelector(".selected img")).toBe(second);
+      Object.defineProperty(first, "naturalWidth", { value: 780 });
+      first.dispatchEvent(new Event("load"));
+      expect(first.isConnected).toBe(false);
+      for (let i = 1; i < 17; i++) press(39);
       expect(document.querySelectorAll("#rails img")).toHaveLength(5);
       expect(document.querySelectorAll(".row button.selected")).toHaveLength(1);
       expect(document.activeElement).toHaveClass("selected");
