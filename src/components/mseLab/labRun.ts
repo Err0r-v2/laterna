@@ -1,6 +1,7 @@
 import { attachLight } from "@/components/mseLab/segmentRemuxer";
 import { LightSession } from "@/components/mseLab/lightSession";
 import { SameSource } from "@/components/mseLab/sameSource";
+import { jellyfinAudioIndex } from "@/components/player/nativeHostHelpers";
 import { negotiationBody } from "@/components/player/server/negotiationBody";
 import { stopLabStream, type LabStream } from "@/components/switchLab/phases";
 import { detectCodecSupport } from "@/lib/codecSupport";
@@ -50,6 +51,8 @@ export interface LabStep {
   /** Écart entre la dernière image d'avant et la première d'après, en secondes de film. */
   jumpS?: number;
   soundBytes?: number;
+  /** La piste demandée à Jellyfin (son index) et ce qu'il en a fait. Sans index, il a pris sa piste par défaut. */
+  sound?: string;
   waits?: number;
   spans?: string;
   error?: string;
@@ -88,6 +91,11 @@ export class MseLabRun {
   private failure: string | null = null;
   private muted = false;
   private at: number;
+  /**
+   * La piste son de l'original, en index Jellyfin. Sans elle, Jellyfin prenait la piste par défaut — une stéréo — quand
+   * Lumen avait ouvert le 5.1 : le niveau du son changeait à chaque bascule (27/12/2026).
+   */
+  private audioIndex: number | undefined;
 
   constructor(
     private readonly video: LabVideo,
@@ -206,6 +214,7 @@ export class MseLabRun {
         step.jumpS = round(first.media - (original?.presentationDelay ?? 0) - beforeS);
         await this.wait(() => false, this.playMs);
         step.picture = continuity(this.frames.slice(cutAt));
+        if (session) step.sound = `piste ${this.audioIndex ?? "par défaut"} · ${session.audio?.mime ?? "aucun son"}`;
         this.finish(step, sound, session?.video.mime);
         this.at = position();
       }
@@ -257,6 +266,7 @@ export class MseLabRun {
         step.picture = continuity(seen);
         step.cutMs = longestAround(seen, joinAt) ?? undefined;
         step.spans = source.spans();
+        if (session) step.sound = `piste ${this.audioIndex ?? "par défaut"} · ${session.audio?.mime ?? "aucun son"}`;
         this.finish(step, sound, session?.video.mime);
         if (source.error || !passed) throw new Error(source.error ?? "timeout");
         this.at = video.currentTime - source.delay;
@@ -281,7 +291,9 @@ export class MseLabRun {
       startSeconds,
       onError: (message) => (this.failure ??= message),
     });
-    return this.bounded(probing, (late) => late.discard());
+    const probe = await this.bounded(probing, (late) => late.discard());
+    this.audioIndex = jellyfinAudioIndex(probe.chosen.remuxer.audioTracks(), info.audio, probe.audioTrackNumber ?? -1);
+    return probe;
   }
 
   private session(rung: Rung, at: number): Promise<LightSession> {
@@ -299,7 +311,7 @@ export class MseLabRun {
     const body = negotiationBody({
       itemId: this.film.itemId,
       cap: { maxBitrate: mbps * 1e6, step: { targetBps: mbps * 1e6, tier: 1 } },
-      opts: { resumeAt: at, ...(h264 ? { videoH264Only: true } : {}) },
+      opts: { resumeAt: at, audioStreamIndex: this.audioIndex, ...(h264 ? { videoH264Only: true } : {}) },
       codecSupport: await detectCodecSupport(),
       disableAudioCodecs: [],
       castSession: false,

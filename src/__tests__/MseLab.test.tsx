@@ -8,9 +8,9 @@ const item = "b".repeat(32);
 vi.mock("swr", () => ({ default: () => ({ data: { items: [{ jellyfinItemId: item, title: "Un film", runtimeMinutes: 100 }], rows: {}, spotlight: [] } }) }));
 vi.mock("@/components/TranslationProvider", () => ({ useT: () => (key: string) => key }));
 vi.mock("@/lib/codecSupport", () => ({ detectCodecSupport: async () => ({ video: {}, audio: {} }) }));
-vi.mock("@/lib/directInfo", () => ({ fetchDirectInfo: async () => ({ streamUrl: "/f", sizeBytes: 1000 }) }));
+vi.mock("@/lib/directInfo", () => ({ fetchDirectInfo: async () => ({ streamUrl: "/f", sizeBytes: 1000, audio: [{ index: 1 }, { index: 2 }] }) }));
 vi.mock("@/lib/webcodecs/remuxPlayback", () => ({
-  probePlaybackPath: async () => ({ chosen: { plan: { durationSeconds: 1 } }, start: async () => ({ presentationDelay: 0, destroy: () => {} }), discard: () => {} }),
+  probePlaybackPath: async () => ({ chosen: { plan: { durationSeconds: 1 }, remuxer: { audioTracks: () => [{ number: 5 }, { number: 9 }] } }, audioTrackNumber: 9, start: async () => ({ presentationDelay: 0, destroy: () => {} }), discard: () => {} }),
 }));
 
 let calls: { url: string; body: Record<string, unknown> }[] = [];
@@ -42,7 +42,7 @@ describe("le labo « même lecteur, autre source »", () => {
     fireEvent.click(screen.getByText("mseLab.run"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/jellyfin/playback/start")).toBe(true));
     // Jamais annoncée à Jellyfin : ni position, ni « vu ».
-    expect(calls.find((c) => c.url === "/api/jellyfin/playback/start")?.body).toMatchObject({ prewarm: true, lighter: true });
+    expect(calls.find((c) => c.url === "/api/jellyfin/playback/start")?.body).toMatchObject({ prewarm: true, lighter: true, audioStreamIndex: 2 });
     fireEvent.click(screen.getByText("switchLab.stop"));
     await screen.findByText("mseLab.run");
     answerStart();
