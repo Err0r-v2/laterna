@@ -181,7 +181,8 @@ language here applies in the Jellyfin apps too.
 ### Playing something
 
 Playback happens in the page, over the rows, and can be shrunk into a **draggable mini-player**
-that keeps playing while you browse. The player carries resume, audio and subtitle track
+that keeps playing while you browse. Blu-ray (PGS) and DVD (VobSub) image subtitles are drawn in the browser,
+with no re-encoding. The player carries resume, audio and subtitle track
 selection with size and manual offset, chapters, playback speed, trickplay scrubbing previews,
 skip-intro and automatic next-episode advance, AirPlay and Chromecast, and
 [downloads for offline viewing](#downloads-for-offline-viewing).

@@ -13,7 +13,7 @@
 import { aacPlan, parseAacConfig, type AacPlan } from "./aacConfig";
 import { effectivePceAnswer, notePceDecision, primePceProbe, resetPceCopyState } from "./aacPceProbe";
 import { deriveDurations, assignDecodeTimes } from "./decodeOrder";
-import { isPgsCodec, subtitleText, TEXT_SUBTITLE_CODECS, type SubtitleCue } from "./subtitleMarkup";
+import { isPgsCodec, isVobSubCodec, subtitleText, TEXT_SUBTITLE_CODECS, type SubtitleCue } from "./subtitleMarkup";
 import { av1CodecString, joinBytes, strayUnits, avcCodecString, hevcCodecString, isRandomAccessPoint, isRaslPicture, nalLengthSize, dolbyVisionCodecString, withCappedLightLevels } from "./codecConfig";
 import type { MatroskaFile, MatroskaTrack, MediaSample, TrackColour } from "./matroska";
 import { clusterOffsetForTime, cueTimeAfter, cueTimeAtOrBefore } from "./matroska";
@@ -1134,9 +1134,9 @@ export class Remuxer {
     );
   }
 
-  /** Les pistes d'images que l'essai sait dessiner (DECISIONS.md §208). */
+  /** Les pistes d'images que le lecteur sait dessiner : Blu-ray et DVD (DECISIONS.md §208). */
   imageSubtitleTracks(): MatroskaTrack[] {
-    return this.file.tracks.filter((t) => t.type === "subtitle" && t.isEnabled && isPgsCodec(t.codecId));
+    return this.file.tracks.filter((t) => t.type === "subtitle" && t.isEnabled && (isPgsCodec(t.codecId) || isVobSubCodec(t.codecId)));
   }
 
   audioTracks(): MatroskaTrack[] {

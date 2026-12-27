@@ -11832,43 +11832,47 @@ le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
 
 **Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
 
-## 208. Les sous-titres en images des Blu-ray, à l'essai (27/12/2026)
+## 208. Les sous-titres en images des Blu-ray et des DVD (27/12/2026, pour tous le 28/12/2026)
 
-**Règle.** Essai réservé à l'administrateur, éteint d'office, rangé par appareil (`cine:image-subtitles`, Compte → Lab). Allumé,
-les pistes PGS du fichier s'ajoutent au menu des sous-titres du lecteur natif, avec la mention « images ». Elles ne se
-choisissent qu'à la main : ni la langue du compte, ni les deux sous-titres, ni l'aide d'un passage rejoué ne les voient.
-Éteint, rien n'est chargé et le menu est celui d'avant.
+**Règle.** Les pistes PGS (Blu-ray) et VobSub (DVD) du fichier sont au menu des sous-titres du lecteur natif, pour tous les
+comptes, avec la mention « images ». Elles ne se choisissent qu'à la main : ni la langue du compte, ni les deux sous-titres, ni
+l'aide d'un passage rejoué ne les voient. Un film qui n'en a pas ne charge rien. Essai réservé à l'administrateur jusqu'au
+28/12/2026 (interrupteur du Compte, retiré).
 
 **Pourquoi ici et pas chez Jellyfin.** Jellyfin ne sait que les incruster en ré-encodant l'image, et les tait selon le réglage
 de la bibliothèque (`AllowEmbeddedSubtitles`). Le lecteur lit déjà le fichier : ces blocs passaient sous ses yeux. Quelques
 kilo-octets par réplique, aucun serveur.
 
 **Porteurs.**
-- `pgs/decode.ts` : un bloc dégonflé → des images. `pgs/blocks.ts` : quelle image à cet instant. `pgs/place.ts` : où, à quelle taille.
+- `pgs/decode.ts` : un bloc dégonflé → des images (PGS). `pgs/vobsub.ts` : le même travail pour un DVD, dont chaque bloc porte
+  son image entière et dont les couleurs sont dans l'en-tête de la piste. `pgs/blocks.ts` : quelle image à cet instant.
+  `pgs/place.ts` : où, à quelle taille.
 - `RemuxOptions.imageBlocks` : le remultiplexeur tend les blocs au passage ; `RemuxPlayback.imageSubtitles()` : les pistes, à part.
 - `useImageSubtitles` : ce que l'hôte en sait ; `ImageSubtitleLayer` : le calque, chargé au premier choix.
+- `pickReplaySubtitle` (§150) : une image à l'écran, forcée ou non, reste à l'écran pendant un passage rejoué.
 
 **Détails.**
 - **Un saut au milieu d'une réplique** : le bloc est derrière la tête, jamais relu par la lecture. L'index Matroska dit où il est
   (`CuePoint.blockOffset`, gardé pour ces pistes seulement) : il est relu seul, trois essais au plus. En attendant, rien — jamais
   la réplique d'avant.
-- **La fin** : la durée du bloc, sinon le bloc suivant. Beaucoup de fichiers n'écrivent aucune durée.
+- **La fin** : la durée du bloc, sinon celle qu'un paquet de DVD dit lui-même, sinon le bloc suivant.
 - **La place** : le texte est détouré et posé sur la ligne de nos sous-titres, en haut si le disque le prévoit en haut. Posé aux
   coordonnées du disque, il tombait dans les bandes noires, ou hors de l'écran d'un téléphone.
-- **La taille** : celle du disque, jamais sous celle de nos lignes, donc agrandie sur un téléphone debout. Le réglage de taille
-  s'applique ; la couleur et le fond, non : ils sont dans l'image.
-- **La couleur** : BT.709 au-dessus de 576 lignes, BT.601 en dessous, plage limitée.
+- **La taille** : celle de nos lignes de texte, réglage compris (`subtitleFontPx`). Le disque écrit pour un téléviseur : gardée
+  telle quelle, sa taille dépassait notre « Normale » de moitié. La police des disques vaut 5,3 % de la hauteur du cadre
+  (sept films mesurés). La couleur et le fond, eux, sont dans l'image.
+- **Les pixels d'un DVD ne sont pas carrés** : 720 de large pour du 16:9 ou du 4:3, que l'image du film départage.
+- **La couleur** : PGS en BT.709 au-dessus de 576 lignes, BT.601 en dessous, plage limitée ; VobSub en RVB, tel que l'en-tête le dit.
 - **Un bloc abîmé est un sous-titre absent**, jamais une panne (§203.7) : tailles bornées avant toute allocation.
 
 **Voulu.** Une image est seule à l'écran : le second sous-titre s'éteint, et la paire retenue sur l'appareil ne change pas. Elle ne
 suit ni en vidéo allégée, ni au lecteur serveur, ni sur une télévision : aucun numéro n'est donné à Jellyfin (`imageSubtitle` du
 relais), et le lecteur serveur le dit quelques secondes. Le Chromecast ne dit rien : il n'a pas de place pour un tel message.
-La restriction à l'administrateur est une affaire d'écran, pas de sécurité : le fichier est déjà servi à qui le regarde. VobSub
-et DVB ne sont pas lus.
+DVB (enregistrements de télévision) n'est pas lu.
 
-**Tests.** `pgs-decode`, `pgs-blocks`, `pgs-place`, `pgs-fichier` (images fabriquées, `fixtures/pgsSynthetic.ts`),
-`ImageSubtitleLayer.test.tsx`, et « §208 » dans `ExperimentalPlayerHost`, `PlayerHost-connexion-lente`, `castSubtitle`,
-`player-account-panel`.
+**Tests.** `pgs-decode`, `pgs-vobsub`, `pgs-blocks`, `pgs-place`, `pgs-fichier` (images fabriquées, `fixtures/pgsSynthetic.ts`),
+`replay-subtitles`, `ImageSubtitleLayer.test.tsx`, et « §208 » dans `ExperimentalPlayerHost`, `PlayerHost-connexion-lente`,
+`castSubtitle`.
 
 ## 209. La bascule allégée sur WebKit : le serveur prépare, vérifie et répare (27/12/2026)
 

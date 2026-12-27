@@ -840,7 +840,7 @@ export function ExperimentalPlayerHost({
     readyRef,
   });
 
-  /** L'essai « sous-titres en images » (DECISIONS.md §208) : éteint, tout ici est vide et ne change jamais. */
+  /** Les sous-titres en images (DECISIONS.md §208) : tout ici est vide pour un film qui n'en a pas. */
   const { feed: imageFeed, tracks: imageTracks, isImage: isImageSubtitle, opened: imageSubtitlesOpened } = useImageSubtitles(remuxRef);
 
   // Reset for every attempt, not fixed at the mount. A rebuild lowers `ready`, and measured from
@@ -2733,7 +2733,7 @@ export function ExperimentalPlayerHost({
   // fixés pour toute la vie de ce lecteur — sa clé est `itemId:openId` (voir PlayerHost). Même
   // chose pour `watched`, créé une fois au montage (`useState`) et jamais remplacé (la réserve lit
   // le temps regardé, 28/09/2026). `stutter` et `runner` aussi (§78) : créés une fois au montage.
-  // `imageFeed` et `imageSubtitlesOpened` (§208) de même : l'essai est lu une fois au montage.
+  // `imageFeed` et `imageSubtitlesOpened` (§208) de même : créés une fois au montage.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
   }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved]);

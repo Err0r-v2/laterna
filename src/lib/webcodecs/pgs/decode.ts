@@ -56,6 +56,10 @@ export interface DisplaySet {
   /** Par palette, les entrées écrites : index, Y, Cr, Cb, opacité. */
   palettes: { id: number; entries: Uint8Array }[];
   parts: ObjectPart[];
+  /** Déjà décodée : un format dont chaque bloc porte son image entière (`vobsub.ts`). */
+  ready?: SubtitleFrame;
+  /** Combien de temps elle reste, si le bloc le dit lui-même. */
+  lastsUs?: number;
 }
 
 /** Une image prête à poser, à sa place dans le cadre du sous-titre. */
@@ -271,6 +275,7 @@ function trimmed(pixels: Uint32Array, width: number, height: number, object: Com
 export function composeFrame(sets: readonly DisplaySet[]): SubtitleFrame | null {
   const shown = sets.at(-1);
   if (!shown) return null;
+  if (shown.ready) return shown.ready;
   const pictures: SubtitlePicture[] = [];
   const colours = shown.objects.length > 0 ? coloursOf(sets, shown.paletteId, shown.height) : null;
   if (colours) {

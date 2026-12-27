@@ -171,6 +171,7 @@ export const isImageSubtitleCodec = (codecId: string): boolean => /^S_(HDMV\/PGS
 
 /** Celles que le lecteur sait dessiner, quand l'essai est allumé (DECISIONS.md §208) : le Blu-ray seulement. */
 export const isPgsCodec = (codecId: string): boolean => codecId === "S_HDMV/PGS";
+export const isVobSubCodec = (codecId: string): boolean => codecId === "S_VOBSUB";
 
 /**
  * Le texte affichable d'un bloc de sous-titre.

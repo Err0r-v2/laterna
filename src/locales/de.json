@@ -2632,8 +2632,6 @@
       "images": "Bilder"
     },
     "imageSubtitles": {
-      "turnOn": "Bild-Untertitel einschalten",
-      "turnOff": "Bild-Untertitel ausschalten",
       "notHere": "Bild-Untertitel sind hier nicht verfügbar."
     },
     "onboarding": {

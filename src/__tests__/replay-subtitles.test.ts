@@ -75,6 +75,14 @@ describe("la piste de l'aide", () => {
     expect(pickReplaySubtitle({ ...base, current: null, audioLanguage: null, accountLanguages: [] })).toBeNull();
   });
 
+  // Un recul remplaçait l'image choisie par le texte complet, puis la remettait (28/12/2026).
+  it("une piste en images à l'écran reste, forcée ou non", () => {
+    const FORCED_PGS = track(6, "fre", { isForced: true, text: false });
+    const tracks = [FR_FULL, EN_FULL, FR_PGS, FORCED_PGS];
+    for (const current of [FR_PGS.id, FORCED_PGS.id])
+      expect(pickReplaySubtitle({ tracks, current, audioLanguage: "fre", accountLanguages: ["fre"] })).toBeNull();
+  });
+
   it("jamais une piste forcée ni une piste en images comme aide", () => {
     expect(pickReplaySubtitle({ tracks: [FR_FORCED, FR_PGS], current: null, audioLanguage: "fre", accountLanguages: ["fr"] })).toBeNull();
     expect(pickReplaySubtitle({ tracks: [FR_PGS, FR_FULL], current: null, audioLanguage: "fre", accountLanguages: [] })).toBe(1);

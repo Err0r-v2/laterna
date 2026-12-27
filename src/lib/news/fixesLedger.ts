@@ -1993,6 +1993,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.77.0",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Les sous-titres en images des Blu-ray et des DVD s'affichent dans le lecteur. Ils portent la mention « images » dans le menu.",
+        en: "Image subtitles from Blu-rays and DVDs now show in the player. They are marked “images” in the menu.",
+        es: "Los subtítulos en imágenes de los Blu-ray y DVD se muestran en el reproductor. Llevan la mención «imágenes» en el menú.",
+        de: "Bild-Untertitel von Blu-rays und DVDs werden im Player angezeigt. Im Menü tragen sie den Hinweis „Bilder“.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

@@ -4,7 +4,7 @@ import { useSignOut } from "@/components/offline/useSignOut";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import Link from "next/link";
-import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2, Timer, Captions } from "lucide-react";
+import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2, Timer } from "lucide-react";
 import { fetcher } from "@/lib/swr";
 import { apiAction } from "@/lib/apiAction";
 import { LOCALES, LOCALE_LABELS, getDateLocale, type Locale } from "@/lib/i18n";
@@ -32,7 +32,6 @@ import type { PlayerPreferences } from "@/app/api/player/account/preferences/rou
 import type { OtherSession } from "@/app/api/auth/sessions/route";
 import { MAINTENANCE_KEY, type MaintenanceState } from "@/lib/useMaintenance";
 import { clearDeviceCache, deviceCacheUsage } from "@/lib/resumeCache/clearDeviceCache";
-import { imageSubtitlesLab } from "@/lib/imageSubtitles";
 import { fmtSize, relativeTime } from "@/lib/format";
 import { isFirefoxOnLinux } from "@/lib/webcodecs/hdrDisplay";
 
@@ -155,7 +154,6 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
   const hasJellyfin = me ? me.jfUser != null : true;
   const badge = useReportBadge();
   const ipadSimulator = useIpadSimulator();
-  const imageSubtitles = useSyncExternalStore(imageSubtitlesLab.subscribe, imageSubtitlesLab.snapshot, imageSubtitlesLab.serverSnapshot);
   const needsHdrHelp = useNeedsHdrHelp();
 
   // Gardée : hors ligne, la déconnexion restait bloquée sur place — voir `signOut`.
@@ -255,16 +253,6 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
                   <button type="button" onClick={() => setIpadSimulator(!ipadSimulator)} className="btn btn-ghost w-full justify-center sm:w-auto">
                     <Tablet size={16} />
                     {t(ipadSimulator ? "player.account.ipadSimQuit" : "player.account.ipadSim")}
-                  </button>
-                  {/* Les sous-titres en images des Blu-ray dans le vrai lecteur, à l'essai (DECISIONS.md §208). */}
-                  <button
-                    type="button"
-                    aria-pressed={imageSubtitles}
-                    onClick={() => imageSubtitlesLab.set(!imageSubtitles)}
-                    className="btn btn-ghost w-full justify-center sm:w-auto"
-                  >
-                    <Captions size={16} />
-                    {t(imageSubtitles ? "player.imageSubtitles.turnOff" : "player.imageSubtitles.turnOn")}
                   </button>
                   {/* L'image dans l'image, pour un rapport à Apple (16/11/2026) : une mire lue de trois façons,
                       dans un onglet et dans l'application posée sur l'écran d'accueil (`PipTest.tsx`). */}

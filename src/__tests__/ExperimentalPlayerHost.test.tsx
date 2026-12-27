@@ -4273,7 +4273,7 @@ describe("chasse du 24/12/2026", () => {
   });
 });
 
-// L'essai « sous-titres en images » (DECISIONS.md §208), vu de l'hôte.
+// Les sous-titres en images (DECISIONS.md §208), vus de l'hôte.
 describe("les sous-titres en images", () => {
   const IMAGE = { number: 9, codecId: "S_HDMV/PGS", language: "fre", name: null, isDefault: true, isForced: true };
   const imageSubtitles = vi.fn(() => ({
@@ -4293,26 +4293,24 @@ describe("les sous-titres en images", () => {
 
   beforeEach(() => {
     imageSubtitles.mockClear();
-    window.localStorage.setItem("cine:image-subtitles", "1");
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
     remux = fakeRemux({ imageSubtitles, presentationDelay: 0 });
   });
-  afterEach(() => window.localStorage.removeItem("cine:image-subtitles"));
 
-  it("éteint : rien n'est demandé au pipeline, rien au menu", async () => {
-    window.localStorage.removeItem("cine:image-subtitles");
+  it("un film sans ces pistes : rien au menu", async () => {
+    remux = fakeRemux({ imageSubtitles: () => ({ ...imageSubtitles(), tracks: [] }), presentationDelay: 0 });
     await open();
-    expect(probes[0]).not.toHaveProperty("imageBlocks");
-    expect(imageSubtitles).not.toHaveBeenCalled();
     expect(imageRow()).toBeNull();
+    expect(layer()).toBeNull();
   });
 
-  it("un compte ordinaire ne les voit pas, même sur un appareil où l'essai est allumé", async () => {
+  // Un essai réservé à l'administrateur jusqu'au 28/12/2026.
+  it("un compte ordinaire les voit aussi", async () => {
     await open("user");
-    expect(imageRow()).toBeNull();
+    expect(imageRow()).toBeTruthy();
   });
 
-  it("allumé : au menu, dites en images, jamais choisies d'office", async () => {
+  it("au menu, dites en images, jamais choisies d'office", async () => {
     viewerState = { resumeSeconds: 0, preferences: { audioLanguage: null, subtitleLanguage: "fra", subtitleMode: "Always" } };
     await open();
     expect(probes[0]).toHaveProperty("imageBlocks");

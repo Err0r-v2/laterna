@@ -12,7 +12,9 @@ import { readingAs } from "../byteSource";
 import { forEachChild, readElementHeader, readUint, UNREADABLE } from "../ebml";
 import { parseBlock, strippedHeadersOf, type CuePoint, type MatroskaFile, type MediaSample } from "../matroska";
 import { ID } from "../matroskaIds";
+import { isVobSubCodec } from "../subtitleMarkup";
 import { composeFrame, inflateBlock, MAX_BLOCK_BYTES, parseDisplaySet, type DisplaySet, type SubtitleFrame } from "./decode";
+import { parseVobSub, parseVobSubHeader, type VobSubHeader } from "./vobsub";
 
 /** Une piste complète pèse 5 à 15 Mo compressée : la plupart des films y tiennent, et le reste se relit. */
 const MAX_HELD_BYTES = 8 << 20;
@@ -53,6 +55,8 @@ export class PgsBlocks {
   private file: MatroskaFile | null = null;
   private source: ByteSource | null = null;
   private index = new Map<number, (CuePoint & { us: number })[]>();
+  /** Les pistes au format DVD : leurs couleurs sont dans l'en-tête de la piste, pas dans les blocs. */
+  private vobSub = new Map<number, VobSubHeader>();
   private readonly reads = new Map<string, number>();
   private reading = false;
   /** Les derniers jeux lus, pour qu'un fondu ne relise pas son époque à chaque pas. */
@@ -64,6 +68,7 @@ export class PgsBlocks {
     if (this.file === file) return;
     this.file = file;
     this.index = new Map();
+    this.vobSub = new Map(file.tracks.filter((t) => isVobSubCodec(t.codecId)).map((t) => [t.number, parseVobSubHeader(t.codecPrivate)]));
   }
 
   /** Un bloc passé sous le lecteur. Ses octets sont déjà à nous (`ImageSubtitleFeed`). */
@@ -127,7 +132,7 @@ export class PgsBlocks {
     const block = blocks[i];
     // Le bloc voulu est perdu pour de bon : rien, plutôt que la réplique d'avant.
     if (!block || (cue && block.us < cue.us)) return { shown: { key: -1, frame: null }, changesAt: until(Infinity) };
-    const end = block.durationUs !== null ? block.us + block.durationUs : cues.length > 0 ? Infinity : block.us + UNKNOWN_DURATION_US;
+    let end = block.durationUs !== null ? block.us + block.durationUs : cues.length > 0 ? Infinity : block.us + UNKNOWN_DURATION_US;
     if (us >= end) return { shown: { key: -1, frame: null }, changesAt: until(Infinity) };
 
     // Depuis le départ de l'époque : on remonte jusqu'à un jeu qui se suffit.
@@ -142,6 +147,10 @@ export class PgsBlocks {
       if (before && (blocks[k - 1]?.us ?? -1) < before.us && this.want(before)) return { shown: undefined, changesAt: until(end) };
     }
     const last = sets.at(-1);
+    if (block.durationUs === null && last?.lastsUs !== undefined) {
+      end = block.us + last.lastsUs;
+      if (us >= end) return { shown: { key: -1, frame: null }, changesAt: until(Infinity) };
+    }
     if (!last || (await this.setOf(track, block)) !== last) return { shown: { key: -1, frame: null }, changesAt: until(end) };
     return { shown: { key: block.us, frame: composeFrame(sets) }, changesAt: until(end) };
   }
@@ -151,7 +160,8 @@ export class PgsBlocks {
     const known = this.parsed.get(name);
     if (known !== undefined) return known;
     const bytes = await inflateBlock(block.data);
-    const set = bytes ? parseDisplaySet(bytes) : null;
+    const dvd = this.vobSub.get(track);
+    const set = bytes ? (dvd ? parseVobSub(bytes, dvd) : parseDisplaySet(bytes)) : null;
     this.parsed.set(name, set);
     if (this.parsed.size > MAX_EPOCH_SETS + 1) this.parsed.delete(this.parsed.keys().next().value!);
     return set;
