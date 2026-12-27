@@ -1916,9 +1916,9 @@ alike.
 fonts are discarded. A deliberate trade: offering them plain beats denying subtitles to 218 files
 because of their formatting.
 
-**Bitmap subtitles** are not offered in the menu, rather than appearing there inert — except Blu-ray ones (PGS)
-under a trial an administrator turns on per device (Account → Lab, DECISIONS §208): decoded here, no Jellyfin
-involved, so they work whatever the library's embedded-subtitle setting says. VobSub and DVB are not read.
+**Bitmap subtitles** from Blu-rays (PGS) and DVDs (VobSub) are in the menu, marked “images” (DECISIONS §208): decoded
+here, no Jellyfin involved, no re-encoding, so they work whatever the library's embedded-subtitle setting says. They are
+drawn at the size of the text subtitles. DVB (television recordings) is not read, and is not offered.
 
 ### External `.srt` files
 
@@ -2614,7 +2614,7 @@ or computer to be tested, and it plays real films through the real player while 
 | **ASS/SSA without styling** | Dialogue only — see [Subtitles](#subtitles) |
 | **Fragmented MP4 refused** | `moof`/`mvex` files carry no sample tables; the header read refuses them by name and the server player takes over (offline downloads are fragmented MP4 and have their own reader, `src/lib/offline/fmp4.ts`). Only the first media edit of an edit list is followed |
 | **An MP4's index is read whole** | `moov` lists every sample, 2–14 MB on a feature film, fetched before the first frame — what a `<video>` given the URL reads too. Matroska's header and index are 0.2 MB |
-| **Bitmap subtitles not rendered by default** | PGS only, on the native path only, behind a trial (DECISIONS §208). VobSub and DVB are never rendered. Some files have a language in images alone |
+| **Bitmap subtitles on the native path only** | PGS and VobSub are drawn by the in-browser player (DECISIONS §208); the server player, the lighter version and a television do not show them. DVB is never rendered. Never chosen automatically, even when a language exists in images alone |
 | **FLAC is carried where it is taken, decoded here where it is not** | Chrome and Firefox accept FLAC in a MediaSource and get it untouched. Safari refuses it, and since 2026-09-21 it is decoded by libFLAC compiled to WebAssembly (`@wasm-audio-decoders/flac`, `flacOpener` in `ownAudio.ts`) and re-encoded like DTS. Verified against `ffmpeg astats` on 24-bit stereo, 16-bit mono and 24-bit 5.1 library tracks: every channel within 0.05 dB, dialogue in the centre |
 | **A pathological file is the normal case** | Six-audio-track files mixing FLAC / AC-3 / DTS / TrueHD at 1, 6 and 8 channels, 24-bit FLAC, mono defaults, Dolby Vision 4K. Test player changes against a file like that before believing them |
 

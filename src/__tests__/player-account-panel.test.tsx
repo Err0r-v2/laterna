@@ -374,20 +374,3 @@ describe("PlayerAccountPanel — pendant le chargement", () => {
     expect(screen.getByText("player.account.changePassword")).toBeTruthy();
   });
 });
-
-describe("l'essai des sous-titres en images (§208)", () => {
-  it("absent pour un compte ordinaire", () => {
-    payload = { username: "nadia", jfUser: "nadia", role: "user" };
-    render(<PlayerAccountPanel />);
-    expect(screen.queryByText("player.imageSubtitles.turnOn")).toBeNull();
-  });
-  it("éteint d'office pour l'administrateur, et l'interrupteur se retient sur l'appareil", () => {
-    payload = { username: "victor", jfUser: "victor", role: "admin" };
-    window.localStorage.removeItem("cine:image-subtitles");
-    render(<PlayerAccountPanel />);
-    fireEvent.click(screen.getByText("player.imageSubtitles.turnOn"));
-    expect(window.localStorage.getItem("cine:image-subtitles")).toBe("1");
-    fireEvent.click(screen.getByText("player.imageSubtitles.turnOff"));
-    expect(window.localStorage.getItem("cine:image-subtitles")).toBeNull();
-  });
-});

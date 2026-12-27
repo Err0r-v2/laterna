@@ -1,40 +1,9 @@
 /**
- * L'essai « sous-titres en images » (Compte → Lab, DECISIONS.md §208) : l'interrupteur, et ce qui reçoit les
- * blocs. Volontairement petit : c'est tout ce que l'application charge tant que l'essai est éteint.
- *
- * Rangé par appareil, éteint d'office, comme le simulateur d'iPad. L'interrupteur ne se montre qu'à
- * l'administrateur, et le lecteur vérifie le compte à son tour (`useImageSubtitles`) : un appareil partagé ne
- * donne pas l'essai à celui qui s'y connecte ensuite.
+ * Ce qui reçoit les sous-titres en images du fichier (DECISIONS.md §208). Volontairement petit : c'est tout ce que
+ * l'application charge pour un film qui n'en a pas.
  */
 import type { MediaSample } from "@/lib/webcodecs/matroska";
 import type { PgsBlocks } from "@/lib/webcodecs/pgs/blocks";
-
-const KEY = "cine:image-subtitles";
-const listeners = new Set<() => void>();
-
-export const imageSubtitlesLab = {
-  subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  },
-  snapshot(): boolean {
-    try {
-      return window.localStorage.getItem(KEY) === "1";
-    } catch {
-      return false;
-    }
-  },
-  serverSnapshot: (): boolean => false,
-  set(on: boolean): void {
-    try {
-      if (on) window.localStorage.setItem(KEY, "1");
-      else window.localStorage.removeItem(KEY);
-    } catch {
-      // Stockage refusé (navigation privée) : l'essai reste éteint.
-    }
-    for (const listener of listeners) listener();
-  },
-};
 
 /** En attendant le module : quelques secondes de film au plus. */
 const MAX_WAITING = 400;

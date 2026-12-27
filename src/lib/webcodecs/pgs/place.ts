@@ -20,7 +20,7 @@ export interface SubtitleGroup {
   pictures: SubtitlePicture[];
 }
 
-/** La hauteur d'un caractère sur les disques, en part de celle du cadre : 57 px sur 1080. */
+/** La police des disques, en part de la hauteur du cadre : 57 px sur 1080 (mesurée sur sept films, de 42 à 60). */
 const DISC_FONT = 0.053;
 /** Ce qu'un sous-titre peut prendre de l'écran, au plus. */
 const MAX_WIDTH = 0.92;
@@ -53,21 +53,41 @@ export interface Size {
   height: number;
 }
 
+/**
+ * Les pixels d'un DVD ne sont pas carrés : 720 de large pour une image en 16:9 ou en 4:3. Sans cela le texte paraît tassé
+ * d'un tiers. L'image du film dit laquelle des deux — un film plus large encore est en 16:9 sur le disque.
+ */
+function pixelAspect(frame: Size, shape: Size): number {
+  if (frame.width > 720 || frame.height > 576) return 1;
+  const aspect = shape === frame || shape.width / shape.height > 1.5 ? 16 / 9 : 4 / 3;
+  return (aspect * frame.height) / frame.width;
+}
+
 export interface Placement extends Size {
   left: number;
   /** Au milieu seulement : ailleurs, la ligne de nos sous-titres décide. */
   top: number | null;
 }
 
-/** `video` : les pixels de l'image, pour savoir la place qu'elle prend à l'écran. `size` : le réglage de taille. */
+/**
+ * `video` : les pixels de l'image, pour savoir la place qu'elle prend à l'écran. `size` : le réglage de taille.
+ *
+ * La taille est celle de nos lignes de texte, pas celle du disque. Le disque écrit pour un téléviseur : gardée telle
+ * quelle, sa taille dépassait de moitié notre « Normale » sur un téléphone couché comme sur un ordinateur, et passer
+ * d'une piste de texte à une piste en images faisait grossir les sous-titres (Victor, 28/12/2026).
+ */
 export function placeGroup(group: SubtitleGroup, frame: Size, zone: Size, video: Size | null, size: number): Placement {
   const shape = video && video.width > 0 && video.height > 0 ? video : frame;
+  const pixel = pixelAspect(frame, shape);
+  if (pixel !== 1) {
+    group = { ...group, x: group.x * pixel, width: group.width * pixel };
+    frame = { width: frame.width * pixel, height: frame.height };
+  }
   const fit = Math.min(zone.width / shape.width, zone.height / shape.height);
   // Le cadre du disque touche l'image par son côté le plus serré : elle en a été rognée, jamais agrandie.
   const natural = Math.max((shape.width * fit) / frame.width, (shape.height * fit) / frame.height);
-  // Jamais plus petit que nos lignes de texte : un téléphone debout rendrait le texte d'un disque à 11 px.
-  const readable = subtitleFontPx(1, zone.width, zone.height) / (DISC_FONT * frame.height);
-  const scale = Math.min(Math.max(natural, readable) * size, (zone.width * MAX_WIDTH) / group.width, (zone.height * MAX_HEIGHT) / group.height);
+  const asText = subtitleFontPx(size, zone.width, zone.height) / (DISC_FONT * frame.height);
+  const scale = Math.min(asText, (zone.width * MAX_WIDTH) / group.width, (zone.height * MAX_HEIGHT) / group.height);
   const width = group.width * scale;
   const height = group.height * scale;
   const margin = (zone.width * (1 - MAX_WIDTH)) / 2;

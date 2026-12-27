@@ -1,55 +1,54 @@
-// L'essai « sous-titres en images » dans le lecteur natif (DECISIONS.md §208) : ce que l'hôte en sait. Éteint,
-// ce hook ne rend que des vides, toujours les mêmes, et rien d'autre n'est chargé ni demandé.
-import { useCallback, useEffect, useState, type RefObject } from "react";
-import useSWR from "swr";
-import { fetcher, playerBootstrapOptions } from "@/lib/swr";
-import { ImageSubtitleFeed, imageSubtitlesLab } from "@/lib/imageSubtitles";
+// Les sous-titres en images dans le lecteur natif (DECISIONS.md §208) : ce que l'hôte en sait. Un film sans piste de ce
+// genre ne charge rien de plus et ne rend que des vides, toujours les mêmes.
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { ImageSubtitleFeed } from "@/lib/imageSubtitles";
 import type { PlayerTrack } from "@/lib/webcodecs/playerTrack";
 import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 
 const NONE: PlayerTrack[] = [];
 
 export function useImageSubtitles(remuxRef: RefObject<RemuxPlayback | null>) {
-  // Lu une fois par lecteur : l'interrupteur est dans le panneau Compte, jamais sous un film.
-  const [feed] = useState(() =>
-    typeof window !== "undefined" && typeof DecompressionStream !== "undefined" && imageSubtitlesLab.snapshot() ? new ImageSubtitleFeed() : null
-  );
-  const { data: me } = useSWR<{ role: string }>(feed ? "/api/auth/me" : null, fetcher, playerBootstrapOptions);
-  const [found, setFound] = useState<PlayerTrack[]>(NONE);
-  // La réponse du serveur, pas l'appareil : sans elle, aucune piste n'est proposée.
-  const tracks = feed && me?.role === "admin" ? found : NONE;
-
+  // Sans `DecompressionStream`, les blocs du fichier ne se lisent pas : aucune piste n'est proposée.
+  const [feed] = useState(() => (typeof DecompressionStream !== "undefined" ? new ImageSubtitleFeed() : null));
+  const [tracks, setTracks] = useState<PlayerTrack[]>(NONE);
+  const loading = useRef(false);
+  const gone = useRef(false);
   useEffect(() => {
-    if (!feed) return;
-    let gone = false;
-    void import("@/lib/webcodecs/pgs/blocks")
-      .then(({ PgsBlocks }) => {
-        if (gone || feed.blocks) return;
-        const blocks = new PgsBlocks();
-        const playback = remuxRef.current;
-        if (playback) attachTo(blocks, playback);
-        feed.adopt(blocks);
-      })
-      // Sans le module, les pistes restent au menu et ne montrent rien : le film, lui, joue.
-      .catch(() => {});
+    gone.current = false;
     return () => {
-      gone = true;
+      gone.current = true;
     };
-  }, [feed, remuxRef]);
+  }, []);
 
   /** Un lecteur vient de s'ouvrir, ou d'être reconstruit. Une question annexe : elle ne doit rien casser. */
   const opened = useCallback(
     (playback: RemuxPlayback) => {
       if (!feed) return;
       try {
-        if (feed.blocks) attachTo(feed.blocks, playback);
         const { tracks: next } = playback.imageSubtitles();
-        setFound(next.length > 0 ? next : NONE);
+        setTracks(next.length > 0 ? next : NONE);
+        if (feed.blocks) attachTo(feed.blocks, playback);
+        else if (next.length > 0 && !loading.current) {
+          loading.current = true;
+          void import("@/lib/webcodecs/pgs/blocks")
+            .then(({ PgsBlocks }) => {
+              if (gone.current) return;
+              const blocks = new PgsBlocks();
+              // Celui d'à présent : une reconstruction a pu passer pendant le chargement.
+              const current = remuxRef.current;
+              if (current) attachTo(blocks, current);
+              feed.adopt(blocks);
+            })
+            // Sans le module, les pistes restent au menu et ne montrent rien : le film, lui, joue.
+            .catch(() => {
+              loading.current = false;
+            });
+        }
       } catch {
-        setFound(NONE);
+        setTracks(NONE);
       }
     },
-    [feed]
+    [feed, remuxRef]
   );
 
   const isImage = useCallback((id: number | null) => id !== null && tracks.some((track) => track.number === id), [tracks]);

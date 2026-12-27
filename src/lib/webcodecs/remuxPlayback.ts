@@ -111,7 +111,7 @@ export interface RemuxPlaybackOptions {
    * démarrage raté et le relançait d'elle-même — relevé sur iPhone le 21/09/2026.
    */
   startPaused?: boolean;
-  /** Voir `RemuxOptions.imageBlocks` — absent tant que l'essai des sous-titres en images est éteint. */
+  /** Voir `RemuxOptions.imageBlocks` — absent quand personne ne dessine les sous-titres en images. */
   imageBlocks?: (sample: MediaSample) => void;
 }
 

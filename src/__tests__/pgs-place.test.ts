@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SubtitleFrame, SubtitlePicture } from "@/lib/webcodecs/pgs/decode";
+import { SUBTITLE_SIZES, subtitleFontPx } from "@/lib/subtitleStyle";
 import { groupPictures, placeGroup } from "@/lib/webcodecs/pgs/place";
 
 const picture = (x: number, y: number, width: number, height: number): SubtitlePicture => ({ x, y, width, height, rgba: new Uint8ClampedArray(0) });
@@ -37,12 +38,16 @@ describe("la place d'un sous-titre en images (§208)", () => {
     expect(groups[0]).toMatchObject({ x: 650, y: 880, width: 600, height: 110 });
   });
 
-  it("debout, agrandi jusqu'à la taille de nos lignes ; sinon la taille du disque", () => {
+  // Le disque écrit moitié plus gros que notre « Normale » : c'était sa taille qui l'emportait (28/12/2026).
+  it("la taille de nos lignes de texte, sur tous les écrans et à tous les réglages", () => {
     const shown = frame(picture(860, 950, 200, 57));
     const [group] = groupPictures(shown);
     const video = { width: 3840, height: 1600 };
-    expect(placeGroup(group, shown, { width: 390, height: 844 }, video, 1).height).toBeCloseTo(14, 0);
-    expect(placeGroup(group, shown, { width: 1920, height: 1080 }, video, 1)).toMatchObject({ width: 200, height: 57, left: 860 });
-    expect(placeGroup(group, shown, { width: 1920, height: 1080 }, video, 1.2).width).toBeCloseTo(240, 5);
+    for (const screen of SCREENS)
+      for (const { value } of SUBTITLE_SIZES)
+        expect(placeGroup(group, shown, screen, video, value).height, `${screen.name} ×${value}`).toBeCloseTo(subtitleFontPx(value, screen.width, screen.height), 0);
+    // Agrandi ou réduit autour de sa place, jamais décalé.
+    const place = placeGroup(group, shown, { width: 1920, height: 1080 }, video, 1);
+    expect(place.left + place.width / 2).toBeCloseTo(960, 5);
   });
 });

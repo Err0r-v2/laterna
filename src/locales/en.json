@@ -2632,8 +2632,6 @@
       "images": "images"
     },
     "imageSubtitles": {
-      "turnOn": "Turn on image subtitles",
-      "turnOff": "Turn off image subtitles",
       "notHere": "Image subtitles are not available here."
     },
     "onboarding": {

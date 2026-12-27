@@ -166,9 +166,10 @@ re-encoded for it. Which track starts late is decided by `audioLeadGapSeconds` a
 **A subtitle is forced when the flag says so — or when only its title does** (51 of 392 here).
 Its type comes from flags and not from text: 459 of 855 tracks have no title at all.
 
-- **Image subtitles (PGS) are a trial, off by default** (DECISIONS §208): `RemuxPlayback.imageSubtitles()` lists them apart from
+- **Image subtitles (PGS, VobSub) are drawn here, chosen by hand only** (DECISIONS §208): `RemuxPlayback.imageSubtitles()` lists them apart from
   `subtitleTracks`, which feeds the automatic choice and must never see them. Anything that names a subtitle to Jellyfin or to a
-  receiver gets nothing for one of them. Off, the pipeline receives no `imageBlocks` and loads nothing.
+  receiver gets nothing for one of them. The decoder loads only for a film that has such a track. Their size is that of our text
+  lines, never the disc's own. DVB is not read.
 
 ## Boxes and channel order
 

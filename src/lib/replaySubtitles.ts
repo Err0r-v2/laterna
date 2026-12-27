@@ -14,7 +14,7 @@
  *   ou la barre, c'est naviguer, pas réécouter.
  * - **Seulement sans sous-titre complet à l'écran** : aucun, ou une piste forcée (qui ne traduit que les
  *   panneaux et les répliques étrangères, presque jamais la phrase manquée). Jamais avec un second
- *   sous-titre (§87), jamais pendant une diffusion (le téléviseur garde celui incrusté au lancement).
+ *   sous-titre (§87), jamais à la place d'un sous-titre en images (§208), jamais pendant une diffusion (le téléviseur garde celui incrusté au lancement).
  * - **La piste** (`pickReplaySubtitle`) : une piste complète en texte — jamais forcée, jamais en image —,
  *   dans la langue de la forcée affichée (VO avec forcés français : l'aide en français), sinon dans celle
  *   de l'audio entendu (on lit les mots qu'on entend), sinon dans celle du compte ; sinon rien, et rien
@@ -64,7 +64,8 @@ export function pickReplaySubtitle(input: ReplayPickInput): number | null {
     const shown = tracks.find((track) => track.id === current);
     // Un complet déjà à l'écran : il n'y a rien à aider. Une piste qu'on ne connaît pas (une génération) :
     // on ne sait pas ce qu'elle est, on n'y touche pas.
-    if (!shown || !isForcedTrack(shown)) return null;
+    // Une image choisie à la main (§208) reste, même forcée : le texte de l'aide prenait sa place à chaque recul (28/12/2026).
+    if (!shown || !shown.text || !isForcedTrack(shown)) return null;
     forcedLanguage = trackLanguage(shown);
   }
   const full = tracks.filter((track) => track.text && !isForcedTrack(track));
