@@ -2659,6 +2659,7 @@
     const task = busy;
     // Le noir et le rond dès l'appui, avant même la réponse du serveur : la télécommande a été entendue.
     video.className = $("aside").className = "";
+    aim("play");
     tracks.hidden = controls.hidden = true;
     waiting(true);
     $("aside").hidden = false;
@@ -2852,6 +2853,9 @@
   };
   video.onresize = served;
 
+  // Le bouton lecture et la barre sont deux sélections : les montrer ensemble faisait croire à deux curseurs.
+  function aim(at) { $("#seek").dataset.at = at; }
+
   function seek(direction) {
     if (direction !== seekDirection) seekCount = 0;
     seekDirection = direction;
@@ -2978,6 +2982,7 @@
         const target = key === 38 ? tools : timing;
         if (line && line !== target) {
           focused.blur();
+          aim("play");
           if (offer) prompt.querySelector("button").focus();
         } else if (!line) {
           const first = target === tools ? $("#options") : timing.querySelector("button:enabled");
@@ -2997,10 +3002,15 @@
       }
       if (isBack || key === 413) return stop();
       if ((key === 37 || key === 39) && video.readyState) {
-        seek(key === 37 ? -1 : 1);
+        // Depuis le bouton, la flèche passe d'abord à la barre. Commandes masquées, elle avance aussitôt.
+        const moves = controls.hidden || $("#seek").dataset.at === "bar";
+        aim("bar");
+        if (moves) seek(key === 37 ? -1 : 1);
         show();
         return;
       }
+      // OK sur la barre reprend sans la quitter ; sinon, c'est le bouton qui répond.
+      if (key === 13 && controls.hidden) aim("play");
       if (key === 13 || key === 10252) video.paused ? video.play().catch(show) : video.pause();
       if (key === 415) video.play().catch(show);
       if (key === 19) video.pause();

@@ -128,6 +128,13 @@ describe("Laterna TV", () => {
       press(13);
       expect(play).toHaveBeenCalledTimes(2);
       const seek = vi.spyOn(video, "currentTime", "set");
+      // Du bouton lecture, la première flèche va à la barre sans bouger le film. Une seule des deux est montrée.
+      const row = document.querySelector<HTMLElement>("#seek")!;
+      expect(row.dataset.at).toBe("play");
+      press(39);
+      expect(row.dataset.at).toBe("bar");
+      await vi.advanceTimersByTimeAsync(400);
+      expect(seek).not.toHaveBeenCalled();
       for (let i = 0; i < 6; i++) {
         press(39);
         await vi.advanceTimersByTimeAsync(60);

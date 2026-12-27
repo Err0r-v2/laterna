@@ -88,8 +88,8 @@ aside,video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; backg
 #state:before { content: ""; box-sizing: border-box }
 #state.play:before { border-left: 1.5vw solid; border-top: .9vw solid transparent; border-bottom: .9vw solid transparent; margin-left: .35vw }
 #state.pause:before { width: 1.5vw; height: 1.75vw; border-left: .5vw solid; border-right: .5vw solid }
-aside:not(:focus-within) #tracks[hidden] ~ #controls #state { background: white; color: #141414 }
-aside:not(:focus-within) #tracks[hidden] ~ #controls #bar i:after { transform: none }
+aside:not(:focus-within) #tracks[hidden] ~ #controls [data-at=play] #state { background: white; color: #141414 }
+aside:not(:focus-within) #tracks[hidden] ~ #controls [data-at=bar] #bar i:after { transform: none }
 /* La langue choisie se prépare : son icône tourne, le film continue. */
 #sound.changing svg { display: none }
 #sound.changing:before { content: ""; width: 1.45vw; height: 1.45vw; margin-right: .55vw; border-radius: 50%; border: .2vw solid rgba(255,255,255,.3); border-top-color: currentColor; animation: turn .95s linear infinite }

@@ -30,7 +30,7 @@ L'interface utilise le cookie de session de Laterna. Elle se connecte au même s
 | Gauche et droite | Parcourir les titres ou les actions. |
 | OK | Ouvrir la sélection. En vidéo, mettre en pause ou reprendre. |
 | Retour | Fermer le menu, quitter la lecture ou revenir à l'écran précédent. |
-| Gauche et droite en vidéo | Reculer ou avancer de 10 s. Maintenir pour passer à 30 s puis à 60 s par pas. |
+| Gauche et droite en vidéo | Reculer ou avancer de 10 s. Depuis le bouton lecture, la première pression sélectionne la barre. Maintenir pour passer à 30 s puis à 60 s par pas. |
 | Haut en vidéo | Retour, Options et, pour une série, Épisode suivant. |
 | Bas en vidéo | Audio, Sous-titres et apparence des sous-titres. |
 | Lecture | Lancer le titre sélectionné sans ouvrir sa fiche. |
