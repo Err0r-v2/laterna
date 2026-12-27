@@ -405,6 +405,8 @@ export interface FluidPort {
   readonly gone: boolean;
   /** L'original préparé est encore devant la tête. */
   readonly stageAhead: boolean;
+  /** L'original se lit un morceau à la fois, et laisse le reste du lien à une autre demande. */
+  yieldLink(yielded: boolean): void;
   joinIndex(session: LightSession): number | null;
   toLight(session: LightSession, reload: boolean): Promise<boolean>;
   stage(enough: (seconds: number, bytes: number) => boolean): Promise<boolean>;
@@ -618,6 +620,7 @@ export class RemuxPlayback {
         const at = self.dual?.stagedAt ?? null;
         return at !== null && at + delay() > ends().head + 0.75;
       },
+      yieldLink: (yielded) => self.source.holdReadahead?.(yielded),
       joinIndex: (session) => self.dual?.joinIndex(session, ends()) ?? null,
       toLight: async (session, reload) => {
         const { mse, dual } = self;

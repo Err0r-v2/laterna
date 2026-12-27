@@ -120,8 +120,7 @@ export class FluidSwitch {
         if (this.playing && video.currentTime > 0) void this.goBack("qualité Originale");
         return;
       }
-      // Un saut en cours se charge d'abord ; et la pente d'avant ne dit rien d'ici.
-      if (Math.abs(video.currentTime - this.lastHead) > 2) this.policy.moved();
+      // Un saut ne remet rien à zéro : le lien, lui, n'a pas changé de place.
       this.lastHead = video.currentTime;
       if (video.paused || this.failures >= MAX_FAILURES) return;
       const { preparation } = this;
@@ -163,6 +162,10 @@ export class FluidSwitch {
     this.preparation = preparation;
     this.host.log().note(`allégée préparée d'avance à ${Math.round(this.lastHead)} s : ${mbps(step.targetBps)} Mb/s (${mbps(linkBps)}/${mbps(needBps)})`);
     const limit = setTimeout(() => this.failed(preparation, "trop long"), PREPARE_LIMIT_MS);
+    const fluid = this.host.playback()?.fluid;
+    // La lecture en avance se tait le temps de la négociation : elle tenait les six connexions d'un serveur en HTTP/1.1,
+    // et la demande n'est jamais partie (mesuré le 28/12/2026). L'original continue, un morceau à la fois.
+    if (!this.playing) fluid?.yieldLink(true);
     void this.open(step)
       .then((opened) => {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
@@ -172,7 +175,10 @@ export class FluidSwitch {
         this.host.trace(`version allégée prête en ${preparation.readyMs} ms (${opened.session.video.mime}, ${opened.session.audio?.mime ?? "sans son"})`);
       })
       .catch((error: unknown) => this.failed(preparation, error instanceof Error ? error.message : String(error)))
-      .finally(() => clearTimeout(limit));
+      .finally(() => {
+        clearTimeout(limit);
+        if (!this.playing) fluid?.yieldLink(false);
+      });
   }
 
   private failed(preparation: Preparation, why: string): void {

@@ -106,7 +106,7 @@ start() {
     --env-file "$ENV_FILE" \
     -e COOKIE_SECURE=false -e TZ=Europe/Paris \
     -e REPLIQUES_ENABLED=false -e REPLIQUES_NIGHTLY=false -e NEW_ACCOUNT_BLOCKED_TAGS= \
-    -e CINE_BACKGROUND_JOBS=off -e REQUEST_HIDE_ACCOUNT= -e XRAY_ENABLED=off \
+    -e CINE_BACKGROUND_JOBS=off -e REQUEST_HIDE_ACCOUNT= -e XRAY_ENABLED=off -e FLUID_SWITCH="${REGRESS_FLUID:-off}" \
     -v "$MEDIA:$MEDIA:ro" -v "$data:/app/data" \
     --user 1001:1000 --network "$NETWORK" -p "127.0.0.1:$PORT:3000" \
     --memory 2g --security-opt no-new-privileges:true --cap-drop ALL \

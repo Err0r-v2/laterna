@@ -144,9 +144,4 @@ export class FluidPolicy {
     this.slowSince = null;
     this.goodSince = null;
   }
-
-  /** Un saut : l'avance repart de rien, ce qu'on savait de sa pente aussi. */
-  moved(): void {
-    this.slowSince = null;
-  }
 }
