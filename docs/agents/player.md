@@ -235,6 +235,12 @@ about someone else's channel order has now failed twice here; measuring took ten
   FLAC / AC-3 / DTS / TrueHD at 1, 6 and 8 channels, 24-bit FLAC, mono defaults, Dolby Vision 4K.
   Test player changes against `The Exorcist (1973)` before believing them.
 
+## The switch lab (`/labo-bascule`, DECISIONS §207)
+
+Admin page that replays the iPhone handover to the lighter version four ways (today, `EXT-X-START`, no 3 s grace, both) with the
+production pieces. The stream relay behaves differently only for a play session armed by `/api/lab/switch`. Fetching the HLS **init
+segment** alone makes Jellyfin start ffmpeg at the beginning of the film; any segment before the running ffmpeg's start restarts it.
+
 ## Do not change without a reason
 
 - **The WebKit reload in `changeAudio`** (`PlayerHost.tsx`). WebKit cannot open a second HLS session
