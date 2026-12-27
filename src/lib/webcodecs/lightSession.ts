@@ -17,6 +17,8 @@ export class LightSession {
   private readonly loading = new Map<number, AbortController>();
   private lastBytesAt = 0;
   private sequence = 1;
+  /** Le débit des derniers segments, du premier octet au dernier. */
+  private rates: number[] = [];
   readonly timings: { listMs: number; firstSegmentMs: number; initMs: number; firstBytes: number };
 
   private constructor(
@@ -66,7 +68,7 @@ export class LightSession {
       const own = new AbortController();
       if (this.loading.size === 0) this.lastBytesAt = Date.now();
       this.loading.set(index, own);
-      const asked = fetchBytes(this.segments[index].url, AbortSignal.any([this.abort.signal, own.signal])).catch((error: unknown) => {
+      const asked = fetchBytes(this.segments[index].url, AbortSignal.any([this.abort.signal, own.signal]), false, (bps) => (this.rates = [...this.rates, bps].slice(-6))).catch((error: unknown) => {
         // Coupée par `abandon` : la boucle de remplissage s'efface, comme pour une lecture du fichier.
         throw own.signal.aborted && !this.abort.signal.aborted ? new ReadAbandoned() : error;
       });
@@ -107,6 +109,14 @@ export class LightSession {
     return this.loading.size === 0 ? 0 : Math.max(0, Date.now() - this.lastBytesAt);
   }
 
+  /**
+   * Ce que le lien a montré de mieux sur les derniers segments. Leur moyenne le sous-estime : un segment d'un mégaoctet
+   * est fini avant que la connexion ait pris sa vitesse, et le retour à l'original n'était jamais tenté (28/12/2026).
+   */
+  get bestBps(): number | null {
+    return this.rates.length === 0 ? null : Math.max(...this.rates);
+  }
+
   /** Une piste du segment, sur l'horloge du lecteur (`shiftS` : son avance sur celle du fichier). */
   async chunk(index: number, lane: LaneInit, shiftS = 0, from?: number): Promise<LaneChunk | null> {
     return laneChunk(await this.bytes(index), lane, this.sequence++, shiftS, from);
@@ -128,7 +138,7 @@ export class LightSession {
 }
 
 /** `headersOnly` : Jellyfin ne répond qu'une fois le segment produit — savoir qu'il l'est ne coûte pas ses octets au lien. */
-async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false): Promise<Uint8Array> {
+async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false, onRate?: (bps: number) => void): Promise<Uint8Array> {
   for (let attempt = 0; ; attempt++) {
     const sentAt = performance.now();
     try {
@@ -142,7 +152,9 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false)
         const bytes = new Uint8Array(await res.arrayBuffer());
         // Comptée comme une lecture du fichier : la mesure du lien ne connaît qu'un lien. Le temps de l'encodeur
         // tombe avant les en-têtes, donc hors du débit.
-        diagRequest(sentAt, headersAt, performance.now(), bytes.byteLength, null);
+        const endAt = performance.now();
+        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, null);
+        if (bytes.byteLength >= 100_000 && endAt - headersAt >= 5) onRate?.((bytes.byteLength * 8000) / (endAt - headersAt));
         return bytes;
       }
       if (res.status < 500 || attempt >= RETRY_MS.length) throw new Error(`segment allégé ${res.status}`);

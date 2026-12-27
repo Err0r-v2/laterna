@@ -107,6 +107,12 @@ export class FluidSwitch {
     return (measure.bytes * 8) / (measure.receivingMs / 1000);
   }
 
+  /** Pendant une version allégée : ce que ses segments ont montré, s'ils ont montré mieux. */
+  private lightLinkBps(): number | null {
+    const [measured, best] = [this.linkBps(), this.playing?.session.bestBps ?? null];
+    return measured === null || best === null ? (measured ?? best) : Math.max(measured, best);
+  }
+
   private tick(): void {
     try {
       const { host } = this;
@@ -128,7 +134,7 @@ export class FluidSwitch {
       const tick = {
         now: performance.now() / 1000,
         leadS: fluid.leadS,
-        linkBps: this.linkBps(),
+        linkBps: this.playing ? this.lightLinkBps() : this.linkBps(),
         prepared: this.preparation?.state ?? ("none" as const),
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
       };
@@ -281,6 +287,7 @@ export class FluidSwitch {
     this.busy = true;
     const before = this.playing;
     const from = fluid.leadS;
+    if (!before) fluid.yieldLink(true, true);
     try {
       // Le segment du raccord d'abord : tant qu'il n'est pas là, l'original continue de jouer et de se charger.
       if (!reload) {
@@ -312,6 +319,7 @@ export class FluidSwitch {
       this.host.log().note(`bascule fluide impossible (${(error instanceof Error ? error.message : String(error)).slice(0, 80)})`);
       if (this.preparation === preparation && this.playing !== opened) this.cancel("raccord impossible");
     } finally {
+      if (!this.playing) fluid.yieldLink(false);
       this.busy = false;
     }
   }

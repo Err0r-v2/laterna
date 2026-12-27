@@ -13,8 +13,10 @@ export const PREPARE_WHEN_EMPTY_IN_S = 45;
  * L'avance sous laquelle on bascule : un segment allégé (3 s), la marge du raccord (1,5 s), et le temps de charger ce
  * segment — au-dessous, le raccord ne tiendrait plus dans ce qui est déjà là.
  */
-export const SWITCH_LEAD_S = 7;
-export const SWITCH_LEAD_MAX_S = 12;
+export const SWITCH_LEAD_S = 8;
+export const SWITCH_LEAD_MAX_S = 14;
+/** Une avance qui reste pleine dit que le lien suffit, quoi qu'en dise la mesure : elle ne voit que de petits morceaux. */
+export const FULL_LEAD_S = 26;
 /** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
 export const STALLED_LEAD_S = 0.6;
 /** Le lien s'est remis : la préparation ne sert plus. */
@@ -63,13 +65,16 @@ export function emptyInS(leadS: number, linkBps: number, needBps: number): numbe
 
 /** L'avance à laquelle basculer : plus le premier segment allégé met de temps à venir, plus tôt il faut partir. */
 export function switchLeadS(linkBps: number | null, lightBps: number | null): number {
-  const loadS = linkBps && lightBps ? (3 * lightBps) / linkBps : 2;
+  // Le premier segment partage encore le lien avec le morceau d'original en route.
+  const loadS = linkBps && lightBps ? (2 * 3 * lightBps) / linkBps : 3;
   return Math.min(SWITCH_LEAD_MAX_S, Math.max(SWITCH_LEAD_S, 5 + loadS));
 }
 
 export class FluidPolicy {
   private slowSince: number | null = null;
   private goodSince: number | null = null;
+  private fullSince: number | null = null;
+  private preparedAt = 0;
   private lightAt: number | null = null;
   private returnedAt = -Infinity;
   private nextTryAt = 0;
@@ -82,6 +87,13 @@ export class FluidPolicy {
   original({ now, leadS, linkBps, prepared, lightBps }: FluidTick): FluidAction {
     // Plus rien n'arrive et plus rien ne reste : la version prête est la seule issue.
     if (linkBps === null) return prepared === "ready" && leadS <= STALLED_LEAD_S ? "reload" : "none";
+    if (prepared === "none") this.preparedAt = now;
+    this.fullSince = leadS >= FULL_LEAD_S ? (this.fullSince ?? now) : null;
+    // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
+    if (prepared === "ready" && this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
+      this.restUntil = now + CANCEL_AFTER_S;
+      return "cancel";
+    }
     if (linkBps < this.needBps) {
       this.goodSince = null;
       this.slowSince ??= now;

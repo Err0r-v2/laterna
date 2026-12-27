@@ -83,6 +83,19 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(frozen).toBeLessThan(1);
   });
 
+  it("une mesure basse sur une avance qui reste pleine : la préparation est rendue, sans en refaire une aussitôt", () => {
+    const policy = new FluidPolicy(NEED);
+    const seen: string[] = [];
+    let prepared: Prepared = "none";
+    for (let now = 0; now < 60; now += 0.5) {
+      const action = policy.original({ now, leadS: 30, linkBps: 5e6, prepared, lightBps: LIGHT });
+      if (action === "none") continue;
+      seen.push(action);
+      prepared = action === "prepare" ? "ready" : "none";
+    }
+    expect(seen).toEqual(["prepare", "cancel"]);
+  });
+
   it("à l'arrêt, sans rien recevoir, une version prête recharge la position", () => {
     const tick = { now: 0, leadS: 0, linkBps: null, prepared: "ready" as const, lightBps: LIGHT };
     expect(new FluidPolicy(NEED).original(tick)).toBe("reload");
@@ -92,8 +105,8 @@ describe("quand passer en allégée (FluidPolicy)", () => {
   it("les calculs : l'avance qui fond, et le temps du premier segment", () => {
     expect(emptyInS(10, 10e6, 20e6)).toBe(20);
     expect(emptyInS(10, 20e6, 20e6)).toBe(Infinity);
-    expect(switchLeadS(1e6, 4e6)).toBe(12);
-    expect(switchLeadS(20e6, 1e6)).toBe(7);
+    expect(switchLeadS(1e6, 4e6)).toBe(14);
+    expect(switchLeadS(20e6, 1e6)).toBe(8);
     expect(MIN_STAY_S).toBeLessThan(MAX_STAY_S);
   });
 });
