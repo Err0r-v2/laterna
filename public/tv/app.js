@@ -40,7 +40,8 @@
     throw error;
   }
 
-  const scene = $("#scene"), panel = $("#panel"), rails = $("#rails");
+  let scene = $("#scene");
+  const panel = $("#panel"), rails = $("#rails");
   const actions = $("#actions"), account = $("#account");
   // `page` : 1 Accueil, 2 Films, 3 Séries, 4 Mon Laterna — le rang de l'entrée dans le menu.
   let page = 1, rows = [], spotlight = [], heroIndex = 0, detail, rowIndex = -1, column = 0;
@@ -145,6 +146,8 @@
   function clear() {
     [turnTimer, artTimer, nameTimer, searchTimer, tileTimer, imageTimer, previewTimer].forEach(clearTimeout);
     library = saved = wanted = returnTo = detail = lastFocus = pad = shelves = genres = serial = paintPlay = null;
+    bannerVersion++;
+    banners.clear();
     tiles.clear();
     tileQueue = [];
     logos.clear();
@@ -714,6 +717,69 @@
     glide(page, 0, 1.2, true);
   };
 
+  // Conserver les nœuds décodés : sur Tizen, réaffecter la même URL peut relancer
+  // le chargement. Le carrousel et les fiches partagent les mêmes images.
+  const banners = new Map();
+  let bannerVersion = 0;
+  function bannerImage(item) {
+    const art = picture(item, "backdrop"), poster = picture(item, "poster");
+    const key = art || poster;
+    if (banners.has(key)) {
+      const known = banners.get(key);
+      banners.delete(key);
+      banners.set(key, known);
+      return known;
+    }
+    const entry = {};
+    const load = (url, cors) => new Promise(resolve => {
+      const img = new Image();
+      img.alt = "";
+      if (cors) img.crossOrigin = "anonymous";
+      img.onload = async () => {
+        if (img.decode) await img.decode().catch(() => {});
+        resolve(img.naturalWidth ? img : null);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+    entry.ready = (async () => {
+      let img = art && await load(art, true);
+      // Certains hébergeurs autorisent l'affichage mais pas la lecture des pixels.
+      if (!img && /^https?:/.test(art)) img = await load(art, false);
+      if (!img && poster && poster !== art) {
+        img = await load(poster, false);
+        if (img) img.style.objectFit = "contain";
+      }
+      entry.img = img;
+      if (!img && banners.get(key) === entry) banners.delete(key);
+      return img;
+    })();
+    banners.set(key, entry);
+    if (banners.size > 4) banners.delete(banners.keys().next().value);
+    return entry;
+  }
+
+  function showBanner(item) {
+    const version = ++bannerVersion;
+    if (!item) { scene.hidden = true; return; }
+    const entry = bannerImage(item);
+    const show = img => {
+      if (version !== bannerVersion || !library) return;
+      if (!img) { scene.hidden = true; return; }
+      if (img !== scene) {
+        scene.parentNode.replaceChild(img, scene);
+        scene.removeAttribute("id");
+        scene = img;
+        scene.id = "scene";
+      }
+      scene.hidden = !!mode && mode !== "story";
+      const tint = img.crossOrigin ? tintOf(img) : "18,19,26";
+      $("#hero").style.setProperty("--tint", tint);
+    };
+    if (entry.img) show(entry.img);
+    else entry.ready.then(show);
+  }
+
   function hero(item) {
     asking = false;
     paintPlay = null;
@@ -738,20 +804,9 @@
     tell();
     if (!item && page === 4) story.textContent = T("Vos lectures en cours, votre liste et vos demandes se retrouveront sur cette page.");
     clearTimeout(artTimer);
-    if (!item) { scene.hidden = true; return; }
-    // Ne pas demander une image par touche lors d'un défilement rapide.
+    showBanner(item);
+    if (!item) return;
     artTimer = setTimeout(() => {
-      scene.onload = () => {
-        if (scene.hidden && !mode) glide(scene, 0, 0, true);
-        scene.hidden = !!mode || !library;
-        $("#hero").style.setProperty("--tint", tintOf(scene));
-      };
-      scene.onerror = () => { scene.hidden = true; };
-      scene.crossOrigin = "anonymous";
-      const art = picture(item, "backdrop");
-      if (art && scene.getAttribute("src") === art && scene.complete) scene.onload();
-      else if (art) scene.src = art;
-      else scene.hidden = true;
       if (awaited && !there) {
         logo.onload = () => { clearTimeout(nameTimer); logo.hidden = false; title.style.display = "none"; };
         logo.onerror = () => { clearTimeout(nameTimer); item.logoMissing = true; write(); };
@@ -760,8 +815,15 @@
       // Les voisins du bandeau, et les premiers de la rangée du dessous.
       if (item === spotlight[heroIndex] && !detail) {
         const n = spotlight.length;
-        warmLogos([spotlight[(heroIndex + 1) % n], spotlight[(heroIndex + n - 1) % n], spotlight[(heroIndex + 2) % n]]
-          .concat(rows[0] ? rows[0].items.slice(0, 3) : []));
+        const neighbors = [spotlight[(heroIndex + 1) % n], spotlight[(heroIndex + n - 1) % n], spotlight[(heroIndex + 2) % n]];
+        warmLogos(neighbors.concat(rows[0] ? rows[0].items.slice(0, 3) : []));
+        const version = bannerVersion;
+        (async () => {
+          for (const neighbor of neighbors) {
+            if (version !== bannerVersion || rowIndex >= 0 || mode || session || document.hidden) return;
+            await bannerImage(neighbor).ready;
+          }
+        })();
       }
     }, 90);
     const special = item.absent
@@ -1005,21 +1067,19 @@
     if (still) return;
     turnTimer = setTimeout(() => {
       if (!bannerShown()) return keepTurning();
-      const from = spotlight, next = (heroIndex + 1) % spotlight.length, art = picture(spotlight[next], "backdrop");
-      const mine = turnTimer, image = new Image();
-      image.crossOrigin = "anonymous";
-      image.onload = image.onerror = () => {
+      const from = spotlight, next = (heroIndex + 1) % spotlight.length;
+      const mine = turnTimer;
+      bannerImage(spotlight[next]).ready.then(img => {
         if (mine !== turnTimer) return;
         keepTurning();
-        if (!bannerShown() || spotlight !== from) return;
+        if (!img || !bannerShown() || spotlight !== from) return;
         const at = Array.from(actions.children).indexOf(document.activeElement);
         heroIndex = next;
         turnedAt = Date.now();
         hero(spotlight[heroIndex]);
         glide($("#copy"), 0, 0, true);
         if (at >= 0) (actions.children[at] || actions.firstChild).focus();
-      };
-      if (art) image.src = art; else image.onerror();
+      });
     }, 8000);
   }
 

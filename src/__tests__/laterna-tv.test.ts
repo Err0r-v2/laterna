@@ -51,6 +51,20 @@ describe("Laterna TV", () => {
       await vi.advanceTimersByTimeAsync(500);
       const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode }));
       expect(document.activeElement?.textContent).toContain("Lecture");
+      // Fond indisponible : montrer l'affiche, puis passer au voisin déjà décodé.
+      const banner = (id: number | string) => images.find(img => img.crossOrigin === "anonymous" && img.src.endsWith("kind=backdrop&itemId=" + id))!;
+      const neighbor = banner("s");
+      expect(neighbor).toBeDefined();
+      banner(0).dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(0);
+      const fallback = images.find(img => img.src.endsWith("kind=poster&itemId=0"))!;
+      for (const img of [fallback, neighbor]) {
+        Object.defineProperty(img, "naturalWidth", { value: 500 });
+        img.dispatchEvent(new Event("load"));
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(document.querySelector("#scene")).toBe(fallback);
+      expect(fallback.hidden).toBe(false);
       // Films : tous les titres dans la première rangée.
       document.querySelectorAll<HTMLElement>("nav button")[2].click();
       await vi.advanceTimersByTimeAsync(0);
@@ -60,7 +74,7 @@ describe("Laterna TV", () => {
       // Le prochain fond est prêt avant la touche répétée. Le précédent, arrivé
       // en retard, ne doit plus remplacer l'affiche verticale.
       await vi.advanceTimersByTimeAsync(80);
-      const backdrop = (id: number) => images.find(img => img.src.endsWith("kind=backdrop&itemId=" + id))!;
+      const backdrop = (id: number) => images.find(img => !img.crossOrigin && img.src.endsWith("kind=backdrop&itemId=" + id))!;
       const first = backdrop(0), second = backdrop(1);
       expect(second).toBeDefined();
       Object.defineProperties(second, { complete: { value: true }, naturalWidth: { value: 780 } });
