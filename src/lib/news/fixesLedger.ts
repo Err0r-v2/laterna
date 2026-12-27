@@ -1967,6 +1967,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.75.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur iPhone, iPad et Safari, une connexion très faible dès l'ouverture d'un film passe plus vite à la version allégée.",
+        en: "On iPhone, iPad and Safari, a very weak connection at the start of a film switches to the lighter version sooner.",
+        es: "En iPhone, iPad y Safari, una conexión muy débil al abrir una película pasa antes a la versión ligera.",
+        de: "Auf iPhone, iPad und in Safari wechselt eine sehr schwache Verbindung beim Start eines Films schneller zur leichteren Version.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

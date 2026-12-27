@@ -51,4 +51,20 @@ describe("le labo « même lecteur, autre source »", () => {
     expect(calls.filter((c) => c.url === "/api/player/bench").map((c) => (c.body.facts as { essai: string; mode: string }).mode)).toEqual(["fresh"]);
     expect(screen.getByText("switchLab.failed")).toBeTruthy();
   });
+
+  // WebKit laissait `play()` en suspens (27/12/2026) : l'essai ne finissait jamais, écran figé sans explication.
+  it("un navigateur qui ne répond jamais : l'essai finit quand même, et dit pourquoi", async () => {
+    vi.useFakeTimers();
+    try {
+      HTMLMediaElement.prototype.play = vi.fn(() => new Promise<void>(() => {}));
+      const { MseLabRun } = await import("@/components/mseLab/labRun");
+      const lab = new MseLabRun(document.createElement("video"), document.createElement("canvas"), { itemId: item, title: "Un film", at: 60 }, { onMode: () => {}, onResult: () => {} }, 10);
+      let results: { mode: string; error?: string }[] | null = null;
+      void lab.run().then((all) => (results = all));
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(results).toMatchObject([{ mode: "fresh", error: "timeout" }, { mode: "picture" }, { mode: "sound" }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
