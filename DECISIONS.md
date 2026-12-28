@@ -11843,6 +11843,9 @@ cette famille relevés depuis le 13/11/2026 ; reproduit dans WebKit par le lab �
 
 **Détails.**
 - **Où reprendre** : la cible du saut en cours, sinon la dernière position jouée — jamais le zéro du rechargement.
+- **Un élément en erreur est une perte**, même source ouverte (28/12/2026). Firefox et Chromium ne ferment pas la source sur un
+  échec de décodage ; seul l'envoi suivant, refusé, le disait. La suite déjà chargée, plus rien ne partait : film figé, sans un
+  mot. Seulement une fois le film lancé : à l'ouverture, l'hôte a son propre chemin.
 - **`reclaimed`** (perdue sans erreur de l'élément) : jamais de passage sauté (`PlayerLifecycle.sourceLost`), le film n'y est
   pour rien. L'annonce attend 100 ms : WebKit ferme la source avant de poser l'erreur de décodage.
 - **Dans la seconde qui suit un retour d'arrière-plan** : la règle du retour (`rebuildAfterReturn`), pas celle d'une panne.
@@ -12158,7 +12161,9 @@ Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile, et le 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
 reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'origine ne tient pas : sinon l'AAC n'est jamais demandé. Une correction de la politique ou du raccord va des deux côtés.
 
-**Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
+**Voulu.** Sans `changeType`, la bascule ne s'allume pas (`buffersChangeType`) : l'image s'y figeait, puis la source se perdait. À
+demander à `ManagedSourceBuffer` d'abord : sur iPhone, `SourceBuffer` répond non.
+WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
 **Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-reconstruction-210` (dont la suspension de l'original) ; simulateur : `tools/bascule-fluide/`.

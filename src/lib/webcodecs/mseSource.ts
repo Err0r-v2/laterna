@@ -630,6 +630,10 @@ export class MseSource {
   private readonly onElementError = () => {
     trace(`l'élément a échoué : ${this.elementState()}`);
     this.noteLoss();
+    // Firefox et Chromium laissent la source ouverte derrière un échec de décodage : seul l'envoi suivant, refusé, le disait. Avec la
+    // suite déjà chargée, rien ne partait plus et le film restait figé sans un mot (28/12/2026). Un élément en erreur ne repart
+    // jamais : c'est une perte. À l'ouverture, en revanche, l'hôte a son propre chemin.
+    if (this.video.error && this.videoBuffer && this.detachedAt === null && this.clock.lastPlayingAt > 0) this.gone = true;
     if (this.sourceGone()) this.announceLoss();
   };
 

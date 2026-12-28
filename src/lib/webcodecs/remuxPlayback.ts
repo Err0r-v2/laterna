@@ -16,7 +16,7 @@ import { fromMatroskaTrack, type PlayerTrack } from "./playerTrack";
 import { keptRangeAt, type MatroskaFile, type MatroskaTrack, type MediaSample } from "./matroska";
 import { forgetMediaHeader, mediaHeaderKey, openMediaFile } from "./mediaFile";
 import { MseSource, type RecoveryFacts, type UnreadableZoneEvent } from "./mseSource";
-import { codecFamily } from "./mseSupport";
+import { buffersChangeType, codecFamily } from "./mseSupport";
 import { isWebKit } from "@/lib/webkitEngine";
 import { choosePlaybackPath, NATIVE_PATH, type ChosenPath } from "./pathSelector";
 import type { AudioLeadGap } from "./audioLeadGap";
@@ -465,8 +465,8 @@ export class RemuxPlayback {
     private remuxer: Remuxer,
     private readonly options: RemuxPlaybackOptions
   ) {
-    // Sans index, aucun instant de l'original ne se rejoint : rien ne s'y prépare à côté.
-    this.fluid = options.fluid && file.cues.length > 0 && source instanceof HttpByteSource ? this.fluidPort() : null;
+    // Sans index, aucun instant de l'original ne se rejoint : rien ne s'y prépare à côté. Sans `changeType`, rien ne se raccorde.
+    this.fluid = options.fluid && file.cues.length > 0 && source instanceof HttpByteSource && buffersChangeType() ? this.fluidPort() : null;
   }
 
   static async start(
