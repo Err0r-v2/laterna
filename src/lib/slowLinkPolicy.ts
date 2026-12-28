@@ -481,8 +481,8 @@ export class SlowLog {
  * Le lien a-t-il retrouvé de quoi porter la lecture *classique* ? Pendant une lecture allégée, on
  * continue de mesurer ; si la **capacité** du lien atteint 110 % du besoin du fichier d'origine en
  * pleine qualité, de façon soutenue, la mémoire des deux minutes (`playbackQuality.ts`) est effacée : la lecture suivante
- * revient au lecteur natif. Le film en cours, lui, reste en allégée jusqu'à sa fin (pas de remontée
- * en pleine lecture).
+ * revient au lecteur natif. Le film en cours, lui, remonte par d'autres règles : `linkClimb.ts`
+ * au lecteur serveur, `FluidPolicy` au lecteur natif.
  *
  * La capacité, pas le débit consommé : en allégée, le lecteur ne télécharge que le petit débit du
  * palier, par rafales. Ce qui se mesure est donc le débit *pendant* la réception (octets / temps où
