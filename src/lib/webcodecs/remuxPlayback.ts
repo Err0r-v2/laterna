@@ -418,6 +418,14 @@ export interface FluidPort {
   stage(enough: (seconds: number, bytes: number) => boolean): Promise<boolean>;
   cancelStage(): void;
   toOriginal(): Promise<boolean>;
+  /** Passer à cette version (`null` : l'original) changerait le codec du son dans le tampon, là où cela casse la lecture (WebKit). */
+  needsRebuild(session: LightSession | null): boolean;
+  /**
+   * Refait la source du `<video>` à la position courante, sur cette version (`null` : l'original), avec le son de celle-ci : la seule
+   * façon de changer de codec sur WebKit. Une coupure courte et visible, sans recharger la page ni passer au lecteur serveur.
+   * Même contrat que `toLight` : `true` dès que c'est accepté, puis `joins` avance quand le premier segment est posé.
+   */
+  rebuild(session: LightSession | null): Promise<boolean>;
 }
 
 /**
@@ -660,6 +668,8 @@ export class RemuxPlayback {
         self.dual?.cancelStage();
         if (self.dual?.active === "light") self.source.holdReadahead?.(true);
       },
+      needsRebuild: () => false,
+      rebuild: () => Promise.reject(new Error("reconstruction pas encore écrite")),
       toOriginal: async () => {
         const { mse, dual } = self;
         // Tant que la version allégée n'est pas arrivée à l'image clé préparée, sa lecture n'est pas interrompue.
