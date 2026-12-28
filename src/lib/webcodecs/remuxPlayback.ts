@@ -411,7 +411,12 @@ export interface FluidPort {
   readonly stageAhead: boolean;
   /** L'original se lit un morceau à la fois, et laisse le reste du lien à une autre demande — tout de suite avec `now`. */
   yieldLink(yielded: boolean, now?: boolean): void;
-  /** Depuis combien de temps l'original attend un morceau sans rien recevoir. Zéro : il ne demande rien. */
+  /**
+   * Suspend l'original, morceau en route compris, ou le reprend où il en était. Rend s'il est suspendu : jamais avant qu'il ait
+   * joué, ni dans un fichier sans index. Passer à une version allégée le remplace.
+   */
+  suspendOriginal(suspended: boolean): boolean;
+  /** Depuis combien de temps l'original attend un morceau, ou qu'on le laisse lire. Zéro : il ne demande rien. */
   readonly awaitedMs: number;
   joinIndex(session: LightSession): number | null;
   /** Charge d'avance ce qu'un rechargement de la position demandera. */
@@ -561,6 +566,7 @@ export class RemuxPlayback {
       startSeconds,
       this.options.startPaused ?? false
     );
+    if (this.fluid && this.source instanceof HttpByteSource) this.source.countArrivals = true;
     this.video.addEventListener("timeupdate", this.keepAroundHead);
     this.video.addEventListener("seeked", this.keepAroundHead);
   }
@@ -705,12 +711,13 @@ export class RemuxPlayback {
         return at !== null && at + delay() > ends().head + 0.75;
       },
       get awaitedMs() {
-        return self.source.networkSilentMs?.() ?? 0;
+        return self.mse?.readingHeldMs || (self.source.networkSilentMs?.() ?? 0);
       },
       yieldLink: (yielded, now) => {
         self.source.holdReadahead?.(yielded);
         if (now && self.source instanceof HttpByteSource) self.source.dropReadahead();
       },
+      suspendOriginal: (suspended) => (self.dual?.active === "original" && self.mse?.holdReading(suspended)) || false,
       joinIndex: (session) => self.dual?.joinIndex(session, ends()) ?? null,
       warmReload: (session) => self.dual?.warmReload(session, ends()),
       toLight: async (session, reload) => {

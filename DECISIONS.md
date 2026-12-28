@@ -12020,7 +12020,7 @@ Qui fait quoi, et rien d'autre ne décide :
   Un réglage de Jellyfin le fait : `analyzeduration` 20M et `probesize` 100M (DEPLOYMENT.md, « Optional: faster lighter
   versions »), 3,9 → 1,9 s pour le premier morceau, mêmes octets.
 - **Un lien très lent se mesure** (`readLink`, 64 Kio étalés sur 1,5 s) : en dessous de 0,5 Mb/s, il gardait la moyenne d'avant sa
-  chute, et la version choisie pesait 12 Mb/s. Et un segment de raccord qui ne passera pas cède à une version plus légère si
+  chute, et la version choisie pesait 12 Mb/s. Le palier se choisit sur les deux dernières secondes (`stepBps`). Et un segment de raccord qui ne passera pas cède à une version plus légère si
   elle arrive avant lui (`overtaken`) : l'attente n'avait pas de fin.
 - **Descendre pendant une version allégée : ses segments jugent** (`runningLate`). Deux de suite plus lents que leur durée, ou un
   seul attendu plus de 6 s (12 après un saut : l'encodeur repart), sous 15 s d'avance. Le palier se choisit sur la lecture honnête
@@ -12040,7 +12040,23 @@ Qui fait quoi, et rien d'autre ne décide :
   (40 Mb/s se lisent 5), mais quatre secondes sans rien recevoir, si (`quiet`). Au-delà de 15 s d'avance, le silence doit durer
   1,3 fois ce que six morceaux mettent à venir au débit du film.
 - **Pendant la préparation, la lecture en avance de l'original est coupée au bout de trois secondes** si l'avance fond (`CROWDED_MS`).
-  Il reste un morceau en route, que rien ici n'arrête.
+- **À trois secondes de l'arrêt, sur un lien qui porte moins du quart du film, l'original est suspendu**, morceau en route compris
+  (`clearTheWay`, `FluidPort.suspendOriginal`, `MseSource.holdReading`) : ce morceau d'un Mio prenait 17 s à 0,5 Mb/s, pour moins d'une
+  demi-seconde d'image. Rendu dès que le lien porte le film, que la préparation cesse, ou en pause ; la reprise suit la dernière
+  image, sans rien vider. Le segment demandé alors est celui où la position sera rechargée, et il est gardé. Sans cette coupe, en vrai
+  lecteur : 17 à 23 s figées à 0,5 au lieu de 2 à 11. Coupé à quatre secondes, un creux de cinq faisait basculer pour rien.
+- **Le lien se mesure octet par octet, pas morceau par morceau** (`diagArriving`, `HttpByteSource.countArrivals`) : une chute se lisait dix
+  à vingt secondes trop tard. Seulement avec la bascule fluide, et une fois le film ouvert ; ailleurs, la lecture d'un bloc (§77).
+- **Une préparation abandonnée coupe ses téléchargements** (`giveUp`) : elle partageait encore le lien, trente secondes durant, avec celle
+  qui la remplaçait.
+- **Une lecture reprise qui reçoit n'est plus une coupure** (`FluidSwitch.unstable`) : elle reste « en reprise » jusqu'à son dernier octet,
+  et la version prête attendait dix secondes de plus.
+- **Un creux bref ne fait pas baisser la qualité** si l'avance suffit à le passer. Le lien revenu pendant que le segment du raccord se
+  charge, la version reste prête et l'original continue (`recovered`). Après un creux trop long, le premier essai de l'original vient à
+  quinze secondes si l'avance est déjà refaite (`EARLY_TRY_S`), une fois ; ensuite, l'attente habituelle.
+- **Plus aucun palier au-dessus de la version qui joue, et ses segments arrivent trois fois plus vite qu'ils ne se jouent : l'original
+  s'essaie** (`onlyOriginalLeft`), même mesuré à 40 % du besoin. Un segment court finit avant que la connexion ait pris sa vitesse, et
+  un film de 64 Mb/s ne revenait jamais sur un lien de 100.
 - **Un segment dont rien n'arrive est jugé en 4 à 6 s** (`unseenLimitS`), et la version de 1,5 ou plus cède aussi avant un rechargement.
 - **Ni montée ni essai de l'original tant que le segment en route tarde** (`sustainedBps`) : les trois d'avant décrivent le lien d'avant.
 - **Perdue sur une panne, le film presque arrêté, une préparation se redemande après 3 s**, sans compter d'échec.
@@ -12056,8 +12072,9 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Une version qui ne conviendra jamais n'est demandée qu'une fois** (`LightUnfit`), et une source qui n'a pas pu être refaite compte
   pareil : l'autre bascule prend la main tout de suite, au lieu d'une minute plus tard.
 - **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
-- **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
-  seconde par seconde, et le film s'arrêtait autant ou plus.
+- **Essayé et retiré** : couper tout l'original dès le début de la préparation. Elle allait plus vite, mais l'avance se vidait d'une
+  seconde par seconde, et le film s'arrêtait autant ou plus. Et une règle qui jugeait un creux fini sur les deux dernières secondes :
+  aucun cas simulé sur deux cents ne changeait, la mesure octet par octet le voit déjà.
 - **Une source adoptée n'est plus jamais fermée sous le lecteur**, même si son premier segment tarde (`joined`).
 - **Une coupure ne jette pas ce qui est prêt.** Au retour du lien, un segment allégé arrive bien avant l'original : la position
   est rechargée dessus, coupure tenue ou non (`canReloadSource`).
@@ -12090,23 +12107,37 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 | tombe à 0,8 Mb/s | 111 s | 2 s | 3 (3) |
 | tombe à 0,5 | 162 s | 0 s | 1 (1) |
 | tombe à 0,3 | 195 s | 40 s | 1 (1) |
-| 0,8 six secondes après l'ouverture | 151 s | 9 s | 1 (1) |
-| 0,5 six secondes après l'ouverture | 206 s | 17 s | 2 (2) |
-| 0,3 six secondes après l'ouverture | 239 s | 65 s | 2 (2) |
-| 0,5 pendant 90 s, puis 8 (film de 64) | 61 s | 10 s | 3 (2) |
+| 0,8 six secondes après l'ouverture | 143 s | 10 s | 2 (2) |
+| 0,5 six secondes après l'ouverture | 200 s | 14 s | 1 (1) |
+| 0,3 six secondes après l'ouverture | 237 s | 61 s | 1 (1) |
+| 0,5 pendant 90 s, puis 8 (film de 64) | 57 s | 4 s | 3 (2) |
 | dents de scie 0,5 / 8, toutes les 45 s | 27 s | 3 s | 6 (3) |
-| tombe à 5 (film de 64) | 4 s | 4 s | 1 (1) |
+| tombe à 5 (film de 64) | 2 s | 2 s | 1 (1) |
+| creux de 3 s à 2, ou coupure de 5 s (film de 64, 8 s d'avance) | 0 s | 0 s | 0 |
+| creux de 5 à 8 s à 2 (le même) | 0 s | 0 s | 2 (2), 21 s en allégée |
 
 Les chiffres d'avant le 28/12/2026 au soir étaient trop bas : un filet d'octets comptait comme du film joué.
 
-**En vrai film, la cible de 10 s figées après une chute à l'ouverture n'est pas tenue** (Chromium, film de 20 Mb/s, lien de 24 puis
-chute à 15 s ; un essai avant, deux après, machine chargée) : à 0,8, 73 s puis 28 et 18 ; à 0,5, 59 s puis 30 (le second essai jouait déjà l'allégée avant la chute) ; à 0,3, 97 s puis 83
-et 98. Le simulateur est plus optimiste : il ne modélise ni les octets déjà en file, ni les cinq allers-retours d'une préparation derrière
-le dernier morceau de l'original, ni une connexion coupée par le navigateur. Restent à faire dans le lecteur : couper ce morceau une
-fois le film arrêté, recharger une réouverture qui n'a rien reçu (`canReloadSource` le refuse), et juger le silence sur les octets
-reçus, pas sur les morceaux finis.
+**En vrai film, une chute juste après l'ouverture fige l'image 5 à 7 s, contre 19 à 42 avant** (Chromium, film de 20 Mb/s ouvert à
+24 Mb/s, 28/12/2026, chaque essai, machine peu chargée) :
 
-À 0,3, le plus bas palier ne passe pas non plus : il ne reste rien en dessous.
+| Le lien | Avant (secondes figées) | Après | Après, Firefox |
+|---|---|---|---|
+| 0,8 à 15 s | 19 | 5,5 / 4,9 / 4,5 | 0 |
+| 0,5 à 15 s | 42 et 36 | 7,0 / 7,4 / 5,7 | 11 |
+| 0,3 à 12 s | 83 et 98 (machine chargée) | 9,9 / 21,8 | |
+| 60, puis 0,5 à 60 s, puis 8, puis 60 | | 1,1, puis 1,5, 4,9 et l'original | |
+| 60, coupure de 25 s, puis 3 | | 0 | |
+| 45 ou 60 constants | | 0, aucune bascule | |
+| 20, puis 5, puis 60 (film de 11) | | 0, un passage dans chaque sens | |
+| creux de 3 ou 5 s à 2, coupure de 5 s, en plein film, 19 s d'avance | | 0, aucune bascule | |
+| les mêmes juste après l'ouverture, 5 s d'avance | | 0 / 0 / 1,3, l'original revenu en 20 s | |
+
+Ce qui reste est surtout le lien lui-même : quand on coupe les morceaux de l'original, 400 à 650 Ko déjà en file chez le serveur passent
+d'abord. À 0,3 Mb/s, cette file et le premier segment du plus bas palier (122 Ko) prennent une vingtaine de secondes : moins de dix figées
+n'y arrive que si la file est courte. Demander la liste et le premier segment en parallèle ne gagnerait que 0,3 s : non fait. Ce palier
+(0,35) ne passe pas tout à fait non plus sur un tel lien, et il ne reste rien en dessous.
+WebKit sous Linux n'a rien prouvé : il perd sa source tout seul avant la chute.
 
 **Le journal.** Ligne `source` : `lighterMbps`, `fromMbps` (la version d'avant), `rebuilt`. Bilan `fluid` : `b` descentes, `r` retours, `e`
 essais, `a` préparations rendues, `c` rechargements, `p` montées, `k` reconstructions, `s` secondes en allégée, `m` pire raccord (ms).
@@ -12130,7 +12161,7 @@ reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'
 **Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
-**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-reconstruction-210` (dont la suspension de l'original) ; simulateur : `tools/bascule-fluide/`.
 
 ## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
 

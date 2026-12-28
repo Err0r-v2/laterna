@@ -252,6 +252,10 @@ reader `MseSource` sees. The older switch (§78, §209) stays for the opening an
 - **Anything that downloads on its own must stop in light mode** (the memory reserve does), or it takes the link back.
 - Every simulated run goes through an HTTP/2 front (`tools/bascule-fluide/`): over HTTP/1.1 the six connections were all held by
   the read-ahead, and a queue left in kernel sockets turned a 25 s cut into 40.
+- **The link is measured byte by byte once the film is open** (`countArrivals`, `diagArriving`), only with the fluid switch on. Chunk by
+  chunk, a fall to 0.5 Mbit/s showed 17 s late.
+- **The original can be suspended, chunk in flight included** (`holdReading`), when the film is about to stop on a collapsed link.
+  Bytes the server has already queued still come first (400 to 500 KB measured): no code in the page can take them back.
 - **A silent link is not a slow link**: nothing measured means nothing decided, so an outage has its own rule (`SILENT_LEAD_S`).
 
 | Simulated link (Chromium and Firefox, H.264 films of 11 to 20 Mb/s, 2026-12-28) | Before | Now |
@@ -264,8 +268,8 @@ reader `MseSource` sees. The older switch (§78, §209) stays for the opening an
 | steady fall down to 3 Mb/s | player change | about 6 s frozen in all |
 
 The join itself takes 2 to 350 ms and is not audible at the joins recorded (no gap above 5 ms). A cut longer than about 50 s
-still ends in « connexion perdue » and the older switch takes over. These runs predate the steps under 1.5 Mbit/s, which have been
-simulated only (`tools/bascule-fluide/simuler.sh`, the table of §210).
+still ends in « connexion perdue » and the older switch takes over. These runs predate the steps under 1.5 Mbit/s: §210
+has the real runs of a link that falls right after the opening, and the simulated table.
 
 - **Steps under 1.5 Mbit/s are fixed**: 1 / 0.6 / 0.35, in 480p / 360p / 240p, with AAC stereo at 128 / 96 / 64 kbit/s (`LOW_STEPS_BPS`,
   `lighterAudioBps`). Never stereo AC-3: re-encoded by Jellyfin it comes out 6 dB louder and clips. The first lighter version, a

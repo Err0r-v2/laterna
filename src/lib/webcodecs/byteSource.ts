@@ -2,8 +2,8 @@ import { noteFetchRetrying, noteFetchSettled } from "@/lib/networkTrouble";
 import { simulateRequestGate, simulateTransfer, simulatorActive } from "@/lib/linkSimulator";
 import { noteUnauthorized, SESSION_EXPIRED_HEADER } from "@/lib/sessionExpired";
 import { trace } from "./trace";
-import { diagInterval, diagNow, diagRequest, diagRequestFailed } from "./playbackDiagnosis";
-import { meterOpeningRequest } from "@/lib/slowLink";
+import { diagArriving, diagInterval, diagNow, diagRequest, diagRequestFailed, type Arriving } from "./playbackDiagnosis";
+import { meterOpeningRequest, readCounted } from "@/lib/slowLink";
 // Random access over a media file, for the native player's remuxer.
 //
 // The demuxer needs to jump around a file that can be 40 GB: read the header, jump to the end
@@ -702,6 +702,11 @@ export class HttpByteSource implements ByteSource {
   /** L'interrupteur de chaque morceau en vol — pour n'abandonner que ceux qui ne servent plus. */
   private readonly inflightControllers = new Map<number, AbortController>();
   private readonly controller = new AbortController();
+  /**
+   * Compter les octets à mesure qu'ils arrivent, pas morceau par morceau (§210) : la bascule fluide juge ainsi en deux secondes un
+   * lien qui tombe, au lieu de dix-sept. Les mêmes octets, rendus au même moment. Jamais pendant une ouverture.
+   */
+  countArrivals = false;
   /** Voir `NetworkWindow` : remis à zéro à chaque `abandon`, c'est-à-dire à chaque saut. */
   /** Jusqu'à quand la lecture en avance est bridée — voir `SEEK_PREFETCH_CHUNKS`. */
   private focusUntil = 0;
@@ -943,6 +948,7 @@ export class HttpByteSource implements ByteSource {
       this.silentAttempts.add(armOnWake);
       // Suivie si une ouverture du lecteur natif est en cours — voir `meterOpeningRequest`.
       const metered = meterOpeningRequest(end - start + 1);
+      let arriving: Arriving | null = null;
       try {
         // Le simulateur de connexion de la page de test (§78) — inerte partout ailleurs : sans lui,
         // aucune de ces deux branches n'est prise.
@@ -991,8 +997,11 @@ export class HttpByteSource implements ByteSource {
         // (`readCounted`) mesurait aussi le morceau en cours, mais changeait la réception des octets
         // de toutes les ouvertures, Safari compris, pour la précision d'un verdict que les morceaux
         // finis donnent déjà — gardée prête, non branchée (12/10/2026).
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (simulatorActive()) await simulateTransfer(bytes.byteLength, headersAt, attemptControl.signal);
+        // Sauf pour la bascule fluide, une fois le film ouvert — voir `countArrivals`.
+        const simulated = simulatorActive();
+        arriving = this.countArrivals ? diagArriving(sentAt, headersAt) : null;
+        const bytes = arriving && !simulated ? await readCounted(res, arriving) : new Uint8Array(await res.arrayBuffer());
+        if (simulated) await simulateTransfer(bytes.byteLength, headersAt, attemptControl.signal, arriving?.received);
         /**
          * Un corps plus court que la plage que la réponse annonce : une réponse coupée qui s'est
          * terminée « proprement » (13/10/2026). Rendu tel quel, le cache le refusait (mauvaise
@@ -1013,7 +1022,8 @@ export class HttpByteSource implements ByteSource {
         this.note(sentAt, headersAt, endAt, bytes.byteLength, res);
         // Toutes les requêtes, pas seulement celles d'un saut : le débit en pleine lecture — voir
         // playbackDiagnosis.ts.
-        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, serverTimingApp(res.headers?.get?.("Server-Timing") ?? null));
+        arriving?.end(true);
+        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, serverTimingApp(res.headers?.get?.("Server-Timing") ?? null), arriving?.parts);
         return bytes;
       } catch (error) {
         // Cancelled by the player itself, and a server that ignores ranges: neither improves by
@@ -1035,6 +1045,7 @@ export class HttpByteSource implements ByteSource {
         else if (attempt === 0) trace(`réseau : plage ${start}-${end} refusée, nouvelle tentative`);
       } finally {
         metered?.end();
+        arriving?.end(false);
         if (firstByteTimer !== null) clearTimeout(firstByteTimer);
         this.silentAttempts.delete(armOnWake);
         own.removeEventListener("abort", forward);

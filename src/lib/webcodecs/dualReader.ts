@@ -2,6 +2,7 @@ import { readInit, segmentIndexAt } from "./lightSegments";
 import type { LightSession } from "./lightSession";
 import type { SourceEnds, SourceJoin } from "./mseJoin";
 import { ReadAbandoned, type NetworkWindow } from "./byteSource";
+import { diagArrivedAt } from "./playbackDiagnosis";
 import type { Remuxer, RemuxDiagnostics, RemuxPlan, RemuxSegment } from "./remuxer";
 import type { SegmentReader } from "./segmentReader";
 import { trace } from "./trace";
@@ -381,7 +382,8 @@ export class DualReader implements SegmentReader {
     return this.light ? null : this.original.networkSinceSeek();
   }
   networkSilentMs(): number {
-    return this.light ? this.light.silentMs : this.original.networkSilentMs();
+    // Un segment lourd sur un lien lent met plus longtemps à finir qu'une coupure à se déclarer : ce sont ses octets qui comptent.
+    return this.light ? Math.min(this.light.silentMs, Math.max(0, Date.now() - diagArrivedAt())) : this.original.networkSilentMs();
   }
 
   close(): void {

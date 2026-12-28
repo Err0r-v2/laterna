@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Refaire la source du <video> pour changer le codec du son là où un tampon ne le peut pas (WebKit, DECISIONS.md §210).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpByteSource } from "@/lib/webcodecs/byteSource";
+import { HttpByteSource, ReadAbandoned } from "@/lib/webcodecs/byteSource";
 import type { LightSession } from "@/lib/webcodecs/lightSession";
 import type { MatroskaFile, MatroskaTrack } from "@/lib/webcodecs/matroska";
 import type { ChosenPath } from "@/lib/webcodecs/pathSelector";
@@ -187,14 +187,24 @@ const PLAN: RemuxPlan = { videoMimeType: 'video/mp4; codecs="avc1.640028"', audi
 function original() {
   let [at, start] = [0, 0];
   const seeks: number[] = [];
+  let refuse: ((e: Error) => void) | null = null;
   return {
     seeks,
+    /** Le lien ne livre plus rien : un morceau demandé attend qu'on le coupe. `asked` : les morceaux demandés. */
+    stuck: false,
+    asked: 0,
     seekable: true,
     seekTo: (s: number) => {
       seeks.push(s);
       at = Math.floor(s / 5) * 5;
     },
-    nextSegment: async () => {
+    async nextSegment() {
+      this.asked += 1;
+      if (this.stuck) {
+        // Coupé en plein morceau, le lecteur du fichier ne sait plus où il en est.
+        at += 7.5;
+        await new Promise((_, reject) => (refuse = reject));
+      }
       if (at >= 600) return null;
       const from = at;
       start = Math.floor(at / 5) * 5;
@@ -205,7 +215,7 @@ function original() {
     diagnostics: () => ({ segmentStartSeconds: start, presentationDelaySeconds: DELAY, transcodedAudio: false }),
     keyframeAfter: (s: number) => (Math.floor(s / 5) + 1) * 5,
     keyframeAtOrBefore: (s: number) => Math.floor(s / 5) * 5,
-    abandonReads: () => {},
+    abandonReads: () => refuse?.(new ReadAbandoned()),
     stopAhead: false,
     stoppedShort: false,
     copiedSoundMissing: false,
@@ -284,6 +294,67 @@ afterEach(async () => {
   for (const playback of open) playback.destroy();
   await pause(5);
   vi.unstubAllGlobals();
+});
+
+describe("suspendre l'original, le temps qu'une version allégée arrive", () => {
+  /** Le film a joué presque toute son avance, et le morceau suivant n'arrive pas. */
+  const starving = async () => {
+    const bench = await playing();
+    bench.remuxer.stuck = true;
+    const { asked } = bench.remuxer;
+    for (let at = 102; bench.fluid.leadS > 2; at += 1) {
+      bench.video.advance(at);
+      await pause(1);
+    }
+    await until(() => bench.remuxer.asked > asked, "un morceau demandé");
+    return bench;
+  };
+
+  it("coupe le morceau en route et n'en demande plus ; la reprise suit la dernière image, sans trou ni reste", async () => {
+    const { video, fluid, remuxer, onError } = await starving();
+    const [{ currentTime, loads }, sent] = [video, [...now().sourceBuffers[0].labels]];
+    expect(fluid.suspendOriginal(true)).toBe(true);
+    remuxer.stuck = false;
+    const { asked } = remuxer;
+    await pause(80);
+    video.advance(currentTime + 0.2);
+    await pause(20);
+    expect(remuxer.asked).toBe(asked);
+    expect(fluid.awaitedMs).toBeGreaterThan(50);
+    expect(fluid.suspendOriginal(false)).toBe(false);
+    await until(() => fluid.leadS > 10, "l'avance se refait");
+    expect(now().sourceBuffers[0].ranges).toHaveLength(1);
+    // Au pire le groupe d'images de la coupure est relu ; jamais sauté.
+    const after = now().sourceBuffers[0].labels.slice(sent.length);
+    expect(after[0]).toBeLessThanOrEqual(sent.at(-1)! + 2.5);
+    expect(video.currentTime).toBeCloseTo(currentTime + 0.2);
+    expect(video.loads).toBe(loads);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("un saut pendant la suspension est servi à la reprise, à la seconde exacte", async () => {
+    const { video, fluid, remuxer, onError } = await starving();
+    fluid.suspendOriginal(true);
+    remuxer.stuck = false;
+    video.currentTime = 312.4;
+    await pause(40);
+    fluid.suspendOriginal(false);
+    await until(() => fluid.leadS > 10, "l'avance se refait");
+    expect(video.currentTime).toBe(312.4);
+    expect(now().sourceBuffers[0].labels.at(-1)).toBeGreaterThan(1312);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("la version allégée qui prend la place lève la suspension, et rien ne se suspend pendant qu'elle joue", async () => {
+    const { fluid, onError } = await starving();
+    expect(fluid.suspendOriginal(true)).toBe(true);
+    const { session } = light(2000, EAC3);
+    expect(await fluid.toLight(session, true)).toBe(true);
+    await until(() => fluid.leadS > 10, "l'avance se refait");
+    expect(fluid.onScreen).toBe(session);
+    expect(fluid.suspendOriginal(true)).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+  });
 });
 
 describe("needsRebuild", () => {

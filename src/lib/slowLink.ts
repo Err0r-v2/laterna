@@ -321,16 +321,14 @@ export function meterOpeningRequest(expected?: number): MeteredRequest | null {
 }
 
 /**
- * NON BRANCHÉE (12/10/2026) : `HttpByteSource` lit d'un bloc et compte le morceau une fois arrivé.
- * Gardée pour le jour où le lecteur natif aura besoin du débit au fil de l'eau (qualité adaptée au
- * réseau, traitement progressif des octets) — à valider alors sur les vrais moteurs (WebKit iOS
- * surtout : annulation, erreurs en plein corps, mémoire) avant de la brancher. Voir DECISIONS §77.
+ * Pour la bascule fluide seulement (DECISIONS §210), une fois le film ouvert : sans elle, et pendant une ouverture,
+ * `HttpByteSource` lit d'un bloc et compte le morceau une fois arrivé (§77).
  *
  * Lit un corps de réponse en comptant ce qui arrive — les mêmes octets qu'`arrayBuffer()`, dans le
  * même ordre. Un corps sans lecteur de flux (navigateur ancien, double de test) est lu d'un bloc :
  * on perd la mesure, pas la lecture.
  */
-export async function readCounted(res: Response, metered: MeteredRequest): Promise<Uint8Array> {
+export async function readCounted(res: Response, metered: Pick<MeteredRequest, "received">): Promise<Uint8Array> {
   const body = res.body;
   if (!body || typeof body.getReader !== "function") {
     const whole = new Uint8Array(await res.arrayBuffer());

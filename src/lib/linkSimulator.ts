@@ -167,14 +167,22 @@ function carriedBits(now = performance.now()): number {
   return carried.bits + ((now - carried.at) * state.bps) / 1000;
 }
 
-export async function simulateTransfer(bytes: number, headersAt: number, signal?: AbortSignal | null): Promise<void> {
+export async function simulateTransfer(bytes: number, headersAt: number, signal?: AbortSignal | null, onBytes?: (bytes: number) => void): Promise<void> {
+  let told = 0;
+  /** Ce que le lien aurait livré jusqu'ici, pour qui compte au fil de l'eau. */
+  const tell = (delivered: number) => {
+    const whole = Math.min(bytes, Math.floor(delivered));
+    if (whole > told) onBytes?.(whole - told);
+    told = Math.max(told, whole);
+  };
   await simulateSilence(signal);
-  if (bytes < SMALL_BYTES && !signal?.aborted) return void (await sleep((bytes * 8 * 1000) / state.bps, signal));
+  if (bytes < SMALL_BYTES && !signal?.aborted) return void (await sleep((bytes * 8 * 1000) / state.bps, signal), tell(bytes));
   // La réponse occupe le lien après celles déjà en file : au plus tôt quand ses en-têtes sont arrivés.
   const start = Math.max(carriedBits(headersAt), freeAtBits);
   const end = start + bytes * 8;
   freeAtBits = end;
   for (let left = end - carriedBits(); left > 0 && !signal?.aborted; left = end - carriedBits()) {
+    tell((carriedBits() - start) / 8);
     // Par petits pas : le débit peut changer en route.
     await sleep(Math.min(CHECK_MS, Math.ceil((left * 1000) / state.bps)), signal);
   }
@@ -187,6 +195,7 @@ export async function simulateTransfer(bytes: number, headersAt: number, signal?
     throw new DOMException("Transfert abandonné", "AbortError");
   }
   if (cutNow()) throw new TypeError("coupure simulée");
+  tell(bytes);
   delivered.push([Date.now(), bytes]);
   if (delivered.length > 2000) delivered.splice(0, 1000);
   emit();

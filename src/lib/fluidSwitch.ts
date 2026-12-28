@@ -7,6 +7,7 @@ import {
   STALLED_LEAD_S,
   STAGE_LIMIT_S,
   STAGE_NEAR,
+  STAGE_RATIO,
   STAGE_MAX_BYTES,
   STAGE_SECONDS,
   URGENT_EMPTY_IN_S,
@@ -27,7 +28,7 @@ import {
   type SegmentFlow,
 } from "@/lib/fluidPolicy";
 import { LIGHTER_FLOOR_BPS, lighterAudioBps, mbps, nextHeavier, nextLighter, stepMbps, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
-import type { LinkMeasure } from "@/lib/slowLink";
+import { MIN_RECEIVED_BYTES, linkBps, type LinkMeasure } from "@/lib/slowLink";
 import { NetworkUnavailable } from "@/lib/webcodecs/byteSource";
 import { RELOAD_LEAD_S } from "@/lib/webcodecs/dualReader";
 import { segmentIndexAt } from "@/lib/webcodecs/lightSegments";
@@ -45,6 +46,8 @@ import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 const TICK_MS = 500;
 const MEASURE_MS = 15_000;
 const RECENT_MS = 4_000;
+/** Pour choisir le palier : deux secondes et demie après une chute, quatre mêlaient encore le lien d'avant, et 5,9 Mb/s étaient demandés à 0,5. */
+const LATEST_MS = 2_000;
 const AWAITED_MS = 2_000;
 /** La négociation et le premier segment : au-delà, la préparation est perdue. */
 const PREPARE_LIMIT_MS = 45_000;
@@ -57,6 +60,10 @@ const MAX_FAILURES = 2;
 const JOIN_LIMIT_MS = 20_000;
 /** Une préparation sans réponse pendant que l'avance fond : l'original tient le lien. */
 const CROWDED_MS = 3_000;
+/** Sous cette part du besoin, un morceau de l'original prend plus de quatre fois le temps qu'il fait jouer. */
+const HOPELESS_SHARE = 0.25;
+/** Plus tôt, un creux de cinq secondes coupait l'original alors que ses huit secondes d'avance y suffisaient. */
+const CUT_LEAD_S = 3;
 
 /** Une version allégée ouverte chez Jellyfin, et de quoi l'y arrêter. */
 export interface Negotiated {
@@ -136,12 +143,12 @@ interface Preparation {
   startedAt: number;
   readyMs: number | null;
   cancelled: boolean;
+  /** Coupe ses téléchargements : abandonnée sans cela, elle partageait encore le lien avec celle qui la remplaçait, trente secondes durant. */
+  abort: AbortController;
   /** Son segment ne passait pas à temps : une plus légère a pris sa place, elle ne la reprend que si celle-ci échoue. */
   overtaken?: boolean;
   /** Dépassée, mais son segment est finalement arrivé : le lien était coupé, pas lent. */
   arrived?: boolean;
-  /** La lecture en avance était coupée dès la demande : ce qui en arrive mesure le lien, pas ce que six morceaux en laissent. */
-  alone: boolean;
   /** Plus lourde que celle qui joue : rien ne presse, et son échec ne coûte rien. */
   raising: boolean;
 }
@@ -150,6 +157,12 @@ interface Preparation {
 interface Overtaken {
   bps: number | null;
   step: LighterStep | null;
+}
+
+function giveUp(preparation: Preparation): void {
+  preparation.cancelled = true;
+  preparation.abort.abort();
+  preparation.opened?.stop();
 }
 
 /** Un segment de version allégée dure trois secondes ; seul le dernier du film est plus court. */
@@ -241,6 +254,8 @@ export class FluidSwitch {
   private restarted = false;
   /** L'original se lit à côté, pour y revenir. */
   private trying = false;
+  /** L'original est suspendu, morceau en route compris — voir `clearTheWay`. */
+  private cut = false;
   private lightSince: number | null = null;
   private lightMs = 0;
   worstJoinMs = 0;
@@ -305,23 +320,55 @@ export class FluidSwitch {
     const awaitedMs = this.playing ? this.playing.session.silentMs : (this.host.playback()?.fluid?.awaitedMs ?? 0);
     return { ...reading, quiet: reading.quiet && awaitedMs >= AWAITED_MS };
   }
+  /**
+   * L'original se tait tout à fait, morceau en route compris, quand il ne peut plus servir : le film presque arrêté, un lien qui n'en
+   * porte pas le quart, et une version allégée en route. Avec de l'avance il continue : tout couper dès la préparation l'arrêtait
+   * plus tôt. Rendu si le lien se remet, si la préparation s'arrête, ou pendant une pause, où l'original a le temps d'arriver.
+   */
+  private clearTheWay(): void {
+    const fluid = this.host.playback()?.fluid;
+    const video = this.host.video();
+    const needBps = this.host.needBps();
+    if (!fluid || !video || !needBps) return;
+    const state = this.preparation?.state;
+    const waiting = !this.playing && !video.paused && (state === "running" || state === "ready");
+    let wanted = waiting && this.cut && (this.cutLinkBps() ?? 0) < needBps;
+    if (waiting && !this.cut && fluid.leadS <= CUT_LEAD_S) {
+      const { bps, quiet } = this.link();
+      wanted = quiet || bps === null || bps < HOPELESS_SHARE * needBps;
+    }
+    if (wanted !== this.cut) this.cut = fluid.suspendOriginal(wanted);
+  }
+  /** L'original suspendu, seules les demandes de la préparation mesurent le lien : la moyenne, elle, garde celui d'avant la chute. */
+  private cutLinkBps(): number | null {
+    const recent = this.host.measure(RECENT_MS);
+    return readLink(recent, recent).bps;
+  }
   /** Le film presque arrêté sur un lien qui ne porte pas 1,5 Mbit/s : le bon palier tout de suite, le plancher attendra. */
   private starved(bps: number | null): boolean {
     return starving(this.host.playback()?.fluid?.leadS ?? Infinity, bps);
   }
-  /**
-   * La même lecture, pour juger d'un lien très lent : ce qui vient d'arriver a partagé le lien avec un morceau de l'original encore
-   * en route, que la mesure ne voit pas. À 3 Mb/s, la liste seule en disait 1,1, et l'ouverture partait en 240p.
-   */
-  private wholeLink(): LinkReading {
-    const { bps, quiet } = this.link();
-    const hidden = (this.playing ? this.playing.session.silentMs : (this.host.playback()?.fluid?.awaitedMs ?? 0)) >= RECENT_MS;
-    return { bps: bps !== null && hidden ? bps * 2 : bps, quiet };
-  }
   /** Le débit sur lequel choisir une version : rien d'arrivé, rien de promis, donc la plus légère. */
   private stepBps(): number | null {
     const { bps, quiet } = this.link();
-    return quiet ? null : bps;
+    const latest = this.latestBps();
+    return quiet || bps === null ? null : Math.min(bps, latest ?? bps);
+  }
+
+  private latestBps(): number | null {
+    const latest = this.host.measure(LATEST_MS);
+    return latest && latest.receivingMs >= 200 && latest.bytes >= MIN_RECEIVED_BYTES / 8 ? linkBps(latest) : null;
+  }
+  /**
+   * Une lecture se réessaie, et rien n'arrive. Une demande reprise reste « en reprise » jusqu'à son dernier octet : à 0,5 Mb/s, la
+   * version prête attendait dix secondes de plus, et le film s'arrêtait (28/12/2026).
+   */
+  private unstable(): boolean {
+    return this.host.unstable() && this.latestBps() === null;
+  }
+  /** Le lien porte de nouveau l'original, largement : le creux est passé. */
+  private recovered(): boolean {
+    return (this.latestBps() ?? 0) >= STAGE_RATIO * (this.host.needBps() ?? Infinity);
   }
 
   /** Pendant une version allégée : ce que ses segments ont montré, s'ils ont montré mieux. */
@@ -342,6 +389,7 @@ export class FluidSwitch {
       if (this.playing && !this.closed) {
         this.segments.look(this.playing, { moved, shared: this.trying, measure: (ms) => host.measure(ms) });
       }
+      if (!this.closed) this.clearTheWay();
       if (this.closed || this.busy || !fluid || !video || !needBps || host.blocked()) return;
       this.policy ??= host.trial ? new TrialPolicy(needBps) : new FluidPolicy(needBps);
       const { playing } = this;
@@ -355,7 +403,7 @@ export class FluidSwitch {
       // Une version allégée joue : ses échecs à en trouver une plus légère n'interdisent pas le retour à l'original.
       if (video.paused || (!this.playing && this.failures >= MAX_FAILURES)) return;
       const { preparation } = this;
-      const unstable = host.unstable();
+      const unstable = this.unstable();
       if (unstable && preparation?.raising) return this.dropRaise("le lien se coupe");
       if (unstable && preparation?.state === "ready") {
         if (fluid.leadS <= STALLED_LEAD_S) void this.goLight(true);
@@ -368,8 +416,8 @@ export class FluidSwitch {
       const link = this.link();
       // La liste de la version en préparation est souvent la première chose à arriver, donc à mesurer, après une chute. Trop lente,
       // le film presque arrêté : mieux vaut repartir plus bas que d'attendre un encodage qui ne passera pas.
-      if (preparation?.state === "running" && !preparation.raising && preparation.alone && !link.quiet && !this.restarted && this.starved(this.wholeLink().bps)) {
-        const { bps } = this.wholeLink();
+      if (preparation?.state === "running" && !preparation.raising && !this.restarted && this.starved(this.stepBps())) {
+        const bps = this.stepBps();
         const lower = this.lighter(bps, needBps, preparation.step);
         if (lower && lower.targetBps < preparation.step.targetBps) {
           this.restarted = true;
@@ -382,7 +430,7 @@ export class FluidSwitch {
       const tick = {
         now: performance.now() / 1000,
         leadS: fluid.leadS,
-        linkBps: this.playing ? this.lightLinkBps() : this.linkBps(),
+        linkBps: this.playing ? this.lightLinkBps() : this.cut ? this.cutLinkBps() : this.linkBps(),
         lowBps: link.bps,
         quiet: link.quiet,
         idle: fluid.awaitedMs === 0,
@@ -450,8 +498,9 @@ export class FluidSwitch {
     const fell = this.policy?.settled === true && (linkBps === null || (short && linkBps < needBps));
     const alone = playing !== null || fell || this.silent() || this.starved(linkBps);
     if (!playing) fluid?.yieldLink(true, alone);
-    const preparation: Preparation = { step, state: "running", opened: null, startedAt: performance.now(), readyMs: null, cancelled: false, alone, raising };
+    const preparation: Preparation = { step, state: "running", opened: null, startedAt: performance.now(), readyMs: null, cancelled: false, abort: new AbortController(), raising };
     this.preparation = preparation;
+    this.clearTheWay();
     this.host.log().note(`${raising ? "montée" : "allégée"} préparée d'avance à ${Math.round(this.lastHead)} s : ${mbps(step.targetBps)} Mb/s (${mbps(linkBps)}/${mbps(needBps)})`);
     let waitedMs = 0;
     let lead = fluid?.leadS ?? 0;
@@ -465,7 +514,6 @@ export class FluidSwitch {
       if (preparation.cancelled || preparation.state !== "running") return;
       if (melting && !this.playing && performance.now() - preparation.startedAt >= CROWDED_MS) {
         fluid.yieldLink(true, true);
-        preparation.alone = true;
       }
     }, ASK_AGAIN_MS);
     void this.insist(preparation)
@@ -493,10 +541,7 @@ export class FluidSwitch {
 
   private backToSpare(): void {
     if (!this.spare) return;
-    if (this.preparation) {
-      this.preparation.cancelled = true;
-      this.preparation.opened?.stop();
-    }
+    if (this.preparation) giveUp(this.preparation);
     this.preparation = this.spare;
     this.spare = null;
   }
@@ -514,6 +559,7 @@ export class FluidSwitch {
   private failed(preparation: Preparation, why: string, network = false): void {
     if (preparation.cancelled || preparation.state !== "running") return;
     preparation.state = "failed";
+    preparation.abort.abort();
     const now = performance.now() / 1000;
     // Une montée manquée ne dit rien de ce que cette bascule sait faire : elle attend, sans prendre le tour d'une descente.
     if (preparation.raising) this.policy?.raiseFailed(now);
@@ -535,13 +581,13 @@ export class FluidSwitch {
 
   /** Rien n'arrive : tentatives en échec, ou trop peu reçu pour mesurer quoi que ce soit. */
   private silent(): boolean {
-    return this.host.unstable() || this.linkBps() === null || this.link().quiet;
+    return this.unstable() || this.linkBps() === null || this.link().quiet;
   }
 
   private async insist(preparation: Preparation): Promise<Opened> {
     for (;;) {
       try {
-        return await this.open(preparation.step, preparation.raising);
+        return await this.open(preparation);
       } catch (error) {
         if (!networkError(error) || !this.silent() || preparation.cancelled || preparation.state !== "running" || this.closed) throw error;
         await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
@@ -549,7 +595,7 @@ export class FluidSwitch {
     }
   }
 
-  private async open(step: LighterStep, raising: boolean): Promise<Opened> {
+  private async open({ step, raising, abort }: Preparation): Promise<Opened> {
     const { host } = this;
     const fluid = host.playback()?.fluid;
     if (!fluid) throw new Error("lecteur parti");
@@ -563,11 +609,17 @@ export class FluidSwitch {
       if (error instanceof SoundTooHeavy && !raising) return ask(aac);
       throw error;
     });
+    if (abort.signal.aborted) {
+      stop();
+      throw new Error("préparation rendue");
+    }
     // Le lien répond : le segment dépassé n'est pas coupé, il est trop lourd, et prendrait la place de celui-ci.
     if (this.spare?.overtaken && !this.spare.arrived) this.spare.opened?.session.abandon();
     let session: LightSession;
     try {
-      session = await LightSession.open(manifestUrl, at, { peek: true });
+      // L'original suspendu, la position sera rechargée au bout de ce qui reste : ce segment-là servira, autant le garder.
+      const from = this.cut ? fluid.joinTargetS + Math.max(0, Math.min(fluid.leadS, SEGMENT_S) - STALLED_LEAD_S) : at;
+      session = await LightSession.open(manifestUrl, from, { peek: !this.cut, signal: abort.signal });
     } catch (error) {
       stop();
       throw error;
@@ -596,8 +648,7 @@ export class FluidSwitch {
     this.holding = false;
     const { preparation } = this;
     if (!preparation) return;
-    preparation.cancelled = true;
-    preparation.opened?.stop();
+    giveUp(preparation);
     this.preparation = null;
     this.host.log().note(`préparation allégée rendue (${why})`);
   }
@@ -676,11 +727,13 @@ export class FluidSwitch {
         instead = this.tooHeavyNow(preparation);
         if (instead) return;
       }
+      // Le lien est revenu pendant que ce segment se chargeait : la version reste prête, l'original continue.
+      if (!before && !reload && !this.host.trial && this.recovered()) return;
       // Arrêté, il n'y a rien à perdre à attendre ici le segment de la tête, et tout à gagner à pouvoir y renoncer : une fois la
       // position rechargée, une version trop lourde ne cédait sa place qu'après son premier segment (28/12/2026).
       // Sous 1,5, plus grand-chose à quoi renoncer : autant couper tout de suite l'original, qui prend encore la moitié du lien.
       // Une coupure, elle, est l'affaire du lecteur : il la tient, et repart au retour du lien.
-      if (reload && !rebuild && preparation.step.targetBps >= LIGHTER_FLOOR_BPS && !this.host.unstable()) {
+      if (reload && !rebuild && preparation.step.targetBps >= LIGHTER_FLOOR_BPS && !this.unstable()) {
         const index = segmentIndexAt(opened.session.segments, this.host.video()?.currentTime ?? 0);
         instead = await this.overtakenBy(preparation, opened, index).catch((error: unknown) => {
           if (networkError(error)) return null;
@@ -692,6 +745,7 @@ export class FluidSwitch {
       const change = rebuild ? () => rebuildOn(fluid, opened.session) : () => fluid.toLight(opened.session, reload);
       const joined = await this.joined(fluid, change, () => {
         this.playing = opened;
+        this.cut = false;
         this.segments.begin(opened, loadMs);
         this.rebuilt ||= rebuild;
         this.preparation = null;
@@ -744,9 +798,9 @@ export class FluidSwitch {
       if (await Promise.race([arrived, new Promise<false>((resolve) => setTimeout(() => resolve(false), TICK_MS))])) return null;
       // Un saut : ce segment n'est plus celui qu'il faut, le changement le verra.
       if (Math.abs((this.host.video()?.currentTime ?? head) - head) > JUMP_S + (performance.now() - began) / 500) return null;
-      const drained = preparation.raising && ((this.host.playback()?.fluid?.leadS ?? 0) < STAGE_ABORT_LEAD_S || this.host.unstable());
-      if (preparation.overtaken || preparation.cancelled || this.closed || (this.host.unstable() && !drained)) continue;
-      const { bps: seen, quiet } = this.wholeLink();
+      const drained = preparation.raising && ((this.host.playback()?.fluid?.leadS ?? 0) < STAGE_ABORT_LEAD_S || this.unstable());
+      if (preparation.overtaken || preparation.cancelled || this.closed || (this.unstable() && !drained)) continue;
+      const { bps: seen, quiet } = this.link();
       const waitedS = (performance.now() - began) / 1000;
       const { duration } = session.segments[index];
       const bits = (session.mediaBps ?? step.targetBps) * duration;
@@ -773,8 +827,8 @@ export class FluidSwitch {
    * chute, elle pesait 12 Mb/s sur un lien de 0,5 : 75 s par segment, le film arrêté. Une fois seulement (`overtaken`).
    */
   private tooHeavyNow(preparation: Preparation): Overtaken | null {
-    if (preparation.overtaken || this.host.unstable()) return null;
-    const { bps, quiet } = this.wholeLink();
+    if (preparation.overtaken || this.unstable()) return null;
+    const { bps, quiet } = this.link();
     const lower = this.lighter(bps, this.host.needBps(), preparation.step);
     if (quiet || !overtaken(bps, SEGMENT_S, preparation.step.targetBps, lower?.targetBps ?? null, 0)) return null;
     preparation.overtaken = true;
@@ -905,8 +959,9 @@ export class FluidSwitch {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    if (this.preparation) this.preparation.cancelled = true;
-    this.preparation?.opened?.stop();
+    if (this.cut) this.host.playback()?.fluid?.suspendOriginal(false);
+    this.cut = false;
+    if (this.preparation) giveUp(this.preparation);
     this.playing?.stop();
     this.dropSpare();
     this.preparation = null;

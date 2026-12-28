@@ -30,5 +30,5 @@ sh tools/bascule-fluide/simuler.sh /tmp/avant/src           # git archive <commi
 SECONDES=1800 sh tools/bascule-fluide/simuler.sh            # une demi-heure : un va-et-vient s'y verrait
 ```
 
-`NODE_MODULES` désigne les dépendances quand la copie n'en a pas. Le lien y est idéal (ni perte, ni retransmission) et les segments
+`NODE_MODULES` désigne les dépendances quand la copie n'en a pas. Le lien y est idéal (ni perte, ni retransmission), la file du serveur y est estimée, et les segments
 suivent des poids mesurés : ces chiffres comparent deux règles, ils ne prédisent pas une séance.
