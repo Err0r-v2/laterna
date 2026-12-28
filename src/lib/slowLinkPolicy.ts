@@ -265,6 +265,27 @@ export function nextLighter(measuredBps: number | null | undefined, needBps: num
   }
 }
 
+/** Un palier de plus doit se voir : sous ce rapport, le passage coûterait plus que l'image n'y gagne. */
+export const HEAVIER_GAIN = 1.5;
+/** Une version allégée ne dépasse pas cette part du besoin : au-delà, c'est l'original qu'il faut essayer. */
+export const HEAVIER_NEED_SHARE = 0.7;
+
+/**
+ * Le palier de montée, quand le lien porte nettement mieux que `current` — ou `null`.
+ *
+ * Mêmes marges qu'à la descente : la moitié du débit mesuré tant que cela fait 1,5 Mbit/s, sinon le plus haut palier fixe sous
+ * 80 %. `measuredBps` doit être soutenu (la médiane de plusieurs segments), pas une rafale. Les deux lecteurs s'en servent ; quand
+ * essayer l'original plutôt que monter, c'est à eux de le dire.
+ */
+export function nextHeavier(measuredBps: number | null | undefined, needBps: number | null | undefined, current: LighterStep | null | undefined): LighterStep | null {
+  if (!current || typeof measuredBps !== "number" || !Number.isFinite(measuredBps) || measuredBps <= 0) return null;
+  const cap = typeof needBps === "number" && Number.isFinite(needBps) && needBps > 0 ? needBps * HEAVIER_NEED_SHARE : Infinity;
+  const half = Math.floor(Math.min(measuredBps / 2, cap) / 100_000) * 100_000;
+  const target = half >= CRAWL ? half : LOW_STEPS_BPS.find((step) => step <= measuredBps * LOW_STEP_SHARE && step <= cap);
+  if (target === undefined || target < current.targetBps * HEAVIER_GAIN) return null;
+  return { targetBps: target, tier: Math.max(1, current.tier - 1) };
+}
+
 /**
  * La version allégée en HEVC quand l'appareil le lit (Victor, 12/10/2026), sinon en H.264 ; en SDR
  * (le HDR est ramené par mappage de tons) ; jamais au-delà du 1080p. Mesuré sur la prod le même jour
