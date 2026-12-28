@@ -12018,8 +12018,19 @@ Qui fait quoi, et rien d'autre ne décide :
   bascule, et elle ne se prend jamais sur un film arrêté (`dropRaise`).
 - **L'original passe avant un palier de plus** : si le lien le porte et que son essai est à moins de 20 s, on l'attend. Une montée ne
   repousse pas cet essai ; une descente, si.
-- **Avant la première image allégée, 1,5 est le plancher** (`lighterThanPrepared`), même si le lien tombe pendant la préparation. Seule
-  preuve admise pour moins : le segment à 1,5, demandé, ne passera pas à temps (`overtaken`).
+- **Avant la première image allégée, 1,5 est le plancher** (`firstLighter`), même si le lien tombe pendant la préparation. Deux
+  exceptions : le segment à 1,5, demandé, ne passera pas à temps (`overtaken`) ; ou le film est presque arrêté (4 s d'avance) sur un
+  lien mesuré sous 1,2 Mb/s (`starving`), et la préparation repart plus bas, une fois par bascule.
+- **Une chute juste après l'ouverture n'attend pas que l'avance se soit installée** : une mesure basse seule ne prouve toujours rien
+  (40 Mb/s se lisent 5), mais quatre secondes sans rien recevoir, si (`quiet`). Au-delà de 15 s d'avance, le silence doit durer
+  1,3 fois ce que six morceaux mettent à venir au débit du film.
+- **Pendant la préparation, la lecture en avance de l'original est coupée au bout de trois secondes** si l'avance fond (`CROWDED_MS`).
+  Il reste un morceau en route, que rien ici n'arrête.
+- **Un segment dont rien n'arrive est jugé en 4 à 6 s** (`unseenLimitS`), et la version de 1,5 ou plus cède aussi avant un rechargement.
+- **Ni montée ni essai de l'original tant que le segment en route tarde** (`sustainedBps`) : les trois d'avant décrivent le lien d'avant.
+- **Perdue sur une panne, le film presque arrêté, une préparation se redemande après 3 s**, sans compter d'échec.
+- **Une réouverture qui n'a rien joué demande la version allégée après 8 s** (`OPENING_STALLED_S`), et rend la main à l'hôte après 48 s
+  de silence comme les autres (`watchForOutage`, §97).
 - **À l'arrêt, une version prête que le lien ne porte plus n'est pas rechargée** (`tooHeavyNow`) : choisie juste avant la chute, elle
   pesait 12 Mb/s sur un lien de 0,5. Une fois par préparation.
 - **WebKit ne change pas de codec de son dans un tampon : la source est refaite** (`FluidPort.needsRebuild`, `rebuild`). Sous 1,5, l'AAC
@@ -12061,12 +12072,24 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 
 | Le lien | Figé avant | Figé après | Passages (au plus en une minute) |
 |---|---|---|---|
-| tombe à 0,8 Mb/s | 111 s | 4 s | 2 (2) |
-| tombe à 0,5 | 158 s | 0 s | 1 (1) |
-| tombe à 0,3 | 177 s | 35 s | 1 (1) |
-| 0,5 pendant 90 s, puis 8 (film de 64) | 60 s | 13 s | 5 (3) |
-| dents de scie 0,5 / 8, toutes les 45 s | 17 s | 0 s | 6 (3), 22 en trente minutes |
-| tombe à 5 (film de 64) | 2 s | 2 s | 1 (1) |
+| tombe à 0,8 Mb/s | 111 s | 2 s | 3 (3) |
+| tombe à 0,5 | 162 s | 0 s | 1 (1) |
+| tombe à 0,3 | 195 s | 40 s | 1 (1) |
+| 0,8 six secondes après l'ouverture | 151 s | 9 s | 1 (1) |
+| 0,5 six secondes après l'ouverture | 206 s | 17 s | 2 (2) |
+| 0,3 six secondes après l'ouverture | 239 s | 65 s | 2 (2) |
+| 0,5 pendant 90 s, puis 8 (film de 64) | 61 s | 10 s | 3 (2) |
+| dents de scie 0,5 / 8, toutes les 45 s | 27 s | 3 s | 6 (3) |
+| tombe à 5 (film de 64) | 4 s | 4 s | 1 (1) |
+
+Les chiffres d'avant le 28/12/2026 au soir étaient trop bas : un filet d'octets comptait comme du film joué.
+
+**En vrai film, la cible de 10 s figées après une chute à l'ouverture n'est pas tenue** (Chromium, film de 20 Mb/s, lien de 24 puis
+chute à 15 s ; un essai avant, deux après, machine chargée) : à 0,8, 73 s puis 28 et 18 ; à 0,5, 59 s puis 30 et 1 ; à 0,3, 97 s puis 83
+et 98. Le simulateur est plus optimiste : il ne modélise ni les octets déjà en file, ni les cinq allers-retours d'une préparation derrière
+le dernier morceau de l'original, ni une connexion coupée par le navigateur. Restent à faire dans le lecteur : couper ce morceau une
+fois le film arrêté, recharger une réouverture qui n'a rien reçu (`canReloadSource` le refuse), et juger le silence sur les octets
+reçus, pas sur les morceaux finis.
 
 À 0,3, le plus bas palier ne passe pas non plus : il ne reste rien en dessous.
 
