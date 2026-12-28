@@ -7,9 +7,15 @@ vi.mock("@/lib/session", () => ({ verifySessionFull: (...args: unknown[]) => moc
 const mockJellyfin = { reportPlaybackProgress: vi.fn() };
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: mockJellyfin }));
 const mockJfDevice = vi.fn<(jti: string) => string | null>(() => null);
-vi.mock("@/lib/db", () => ({ sessionDb: { jfDevice: (jti: string) => mockJfDevice(jti) } }));
+vi.mock("@/lib/db", () => ({
+  sessionDb: { jfDevice: (jti: string) => mockJfDevice(jti) },
+  maintenanceDb: { get: () => ({ active: false, noticeAt: null, expiresAt: null }) },
+}));
 // Session sans `jti` ni appareil gardé, sans signature : l'ancien identifiant, le nom de repli.
 const NO_DEVICE = { name: "Navigateur", id: null };
+
+// Le contrôle du titre d'un lien de partage a ses propres tests (`securite-l1-arret-partage`).
+vi.mock("@/lib/share/guard", () => ({ shareRefusal: async () => null }));
 
 let playerEnabled = true;
 vi.mock("@/lib/config", () => ({ config: { get player() { return { enabled: playerEnabled }; } } }));
@@ -151,5 +157,22 @@ describe("le nom du client, et l'état de pause", () => {
     // Le signal d'ouverture, vieux de 200 s, aurait expiré (150 s) : le battement le renouvelle.
     expect(presence.presenceOf("victor")).toMatchObject({ state: "playing", playing: { itemId: item, title: "Le Film" } });
     expect(presence.presenceOf("victor").devices).toEqual(["Mac · Safari"]);
+  });
+
+  it("porte la version de la bibliothèque, et tient l'écran pour ouvert (§211) — pas pour un lien de partage", async () => {
+    const lib = await import("@/lib/libraryVersion");
+    lib.resetLibraryVersionForTests();
+    lib.setLibraryVersion("abc");
+    mockJellyfin.reportPlaybackProgress.mockResolvedValue(undefined);
+    const { POST } = await import("@/app/api/jellyfin/playback/progress/route");
+    const beat = async (role: string) => {
+      mockVerifySessionFull.mockResolvedValue({ u: "nina", role, jfId: "jf-1", jfToken: "tok" });
+      const res = await POST(fakeReq({ itemId: "0123456789abcdef0123456789abcdef", playSessionId: "s", mediaSourceId: "m", positionTicks: 5 }));
+      return res.status === 200 ? ((await res.json()) as { maintenance: { library?: string } }).maintenance.library : undefined;
+    };
+    expect(await beat("share")).toBeUndefined();
+    expect(lib.screensListening(60_000)).toBe(false);
+    expect(await beat("user")).toBe("abc");
+    expect(lib.screensListening(60_000)).toBe(true);
   });
 });

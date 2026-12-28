@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { maintenanceDb } from "@/lib/db";
+import { libraryForScreen } from "@/lib/libraryVersion";
 
 /**
  * L'état d'exploitation annoncé aux spectateurs.
@@ -23,8 +24,10 @@ async function session(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  if (!(await session(req))) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
-  return NextResponse.json(maintenanceDb.get());
+  const who = await session(req);
+  if (!who) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
+  // Et la version de la bibliothèque (DECISIONS.md §211).
+  return NextResponse.json({ ...maintenanceDb.get(), ...libraryForScreen(who.role) });
 }
 
 /**

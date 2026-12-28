@@ -5932,7 +5932,8 @@ Jamais page cachée ; jamais pendant un film (lecteur ouvert, plein écran ou r�
 complète ouverte — la règle est relue à leur fermeture, et une échéance passée pendant un film est
 rattrapée là, une fois ; une seule relecture en vol ; rien d'autre que ces deux catalogues (celui des
 séries, différé, n'est pas demandé pour autant). Pas de bandeau ni de message : un titre arrivé se pose
-dans ses rangées, un titre retiré s'efface.
+dans ses rangées, un titre retiré s'efface. Depuis le 28/12/2026, un changement annoncé par le serveur
+n'attend plus ce quart d'heure (§211).
 
 **Pourquoi.** Le catalogue était figé une fois chargé (relu au lancement et à la reconnexion
 seulement) : une PWA d'iPhone ne se relance presque jamais, elle revient au premier plan. Un film
@@ -12009,3 +12010,51 @@ reprend le reste tel quel. Une correction de la politique ou du raccord va des d
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
 **Tests.** `bascule-fluide-210`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
+
+## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
+
+**Règle.** Un film ou un épisode qui entre dans Jellyfin, ou en sort, est annoncé aux écrans ouverts sans attendre le quart
+d'heure de §96 : le plus souvent moins d'une minute après que Jellyfin sait le lire. Rien à régler, ni ici, ni dans Radarr ou Sonarr.
+
+**Le signal vient de Jellyfin, pas de l'import.** Radarr et Sonarr préviennent à la fin de l'import ; Jellyfin, lui, attend une
+minute sans mouvement dans le dossier avant de le lire (`LibraryMonitorDelay`, 60 s par défaut), même prévenu par eux. Mesuré le
+28/12/2026 sur un Jellyfin 12.4 jetable : fichier déposé et signalé à 09:39:17, compte et élément à 09:40:18 — pistes et durée
+déjà là —, annonce à 09:40:46. Un webhook relisait donc un catalogue qui n'avait pas encore le titre ; il aurait fallu surveiller
+Jellyfin ensuite, et la surveillance suffit seule. Elle vaut aussi pour ce que Jellyfin a seul (§89).
+
+**Le serveur** (`libraryWatch.ts`), toutes les 15 s, **et seulement si un écran a demandé la version depuis 90 s** :
+- **deux comptes** (`getPlayableCounts` : films, épisodes ; 50 à 110 ms chacun). Changé, puis identique au passage suivant — ou au
+  bout d'une minute si une saison n'en finit pas d'arriver —, les listes concernées sont relues, celles des films ou des séries ;
+- **une empreinte** de ce que le catalogue montre (éléments, tags, rapprochements de `matchMovies` et `matchSeries`), recalculée
+  seulement quand une liste a changé. Elle voit aussi ce qu'un compte ne voit pas, un film remplacé par exemple, au rythme
+  ordinaire des listes. Une minute au moins entre deux annonces. Ce qui pose des tags sur les titres passe avant l'annonce.
+
+**Le transport** : le champ `library` de `/api/maintenance`, que chaque écran demande déjà toutes les 15 s page visible. Ni route, ni
+connexion, ni requête de plus. Pendant un film, le battement de lecture remplace cette demande (§84) et porte le même champ
+(`libraryForScreen`) : sans lui, l'écran n'apprenait l'arrivée que 90 s après la fermeture du lecteur, faute d'avoir été compté
+comme ouvert (essai dans un navigateur, 28/12/2026). Une empreinte opaque : ni titre, ni nombre ; chacun relit par ses routes, qui retirent ce que son
+compte ne voit pas (§54). Un compte aux titres masqués peut apprendre que *quelque chose* a changé, jamais quoi. Un lien de
+partage ne la reçoit pas, et ne compte pas comme un écran ouvert.
+
+**L'écran** (`libraryArrival.ts`, `useCatalogueRefresh`) : version changée, les catalogues tenus sont dus (`markCataloguesDue`) et
+relus par le chemin de §96 — `If-None-Match`, une requête à la fois, interface au repos. Deux rappels, à 5 et 30 s, qui ne
+demandent rien si la lecture a abouti. « À suivre » et les épisodes d'une fiche ouverte sont relus aussi. Pendant un film ou sous la
+grille, l'annonce attend leur fermeture ; page cachée, la version est comparée au retour.
+
+**Écarté.**
+- *Un webhook* (`/api/hooks/library`) : trop tôt, un jeton et deux services à régler, une route sans session de plus.
+- *Un flux par écran* (`/api/library/events`) : une connexion ouverte par onglet pour un événement qui arrive quelques fois par jour.
+  `/api/sse` est un flux de la gestion, réservé à l'administrateur.
+- *L'historique de Radarr et Sonarr* : peu coûteux, mais il dit la même chose que le webhook, au même mauvais moment.
+- *Relire « demandé / disponible »* : cet état vient de Jellyseerr, qui l'apprend par son propre passage, plus tard.
+
+**Limites.** Un compte restreint par bibliothèques ou par âge lit une liste gardée deux minutes (`visibleItemIds`) : le titre peut
+n'y paraître qu'à la relecture suivante. Avec `CINE_BACKGROUND_JOBS=off`, rien n'est annoncé.
+
+**Porteurs.** `libraryWatch.ts` (`pollLibrary`, `startLibraryWatch`), `libraryVersion.ts` (sur `globalThis`), `libraryArrival.ts`,
+`catalogueRefresh.ts` (`markCataloguesDue`), `useCatalogueRefresh.ts`, `useMaintenance.ts`, `/api/maintenance`,
+`/api/jellyfin/playback/progress`.
+
+**Tests.** `playback-progress-route`, `libraryWatch`, `libraryArrival`, `useCatalogueRefresh`, `maintenance-route`, `jellyfin-client-listes`, `background-jobs`.
+
+**Origine.** D'après une proposition d'Err0r-v2 : l'idée, la version opaque et l'annonce reprise par `catalogueRefresh` viennent de là.

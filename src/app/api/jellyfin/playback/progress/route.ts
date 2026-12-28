@@ -10,6 +10,7 @@ import { reportPlayback } from "@/lib/playbackReport";
 import { castProgressRelay } from "@/lib/castProgress";
 import { playbackDevice } from "@/lib/playbackDevice";
 import { maintenanceDb } from "@/lib/db";
+import { libraryForScreen } from "@/lib/libraryVersion";
 import { recordPlaybackBeat } from "@/lib/activity/presence";
 import { requestDeviceLabel } from "@/lib/deviceLabel";
 
@@ -80,10 +81,15 @@ export async function POST(req: NextRequest) {
    * téléphone entre deux remplissages de la réserve. Le battement de lecture part de toute façon :
    * il rapporte l'avis de redémarrage au passage (`noteMaintenanceState`), et le sondage ralentit
    * pendant le film. Une ligne lue par clé primaire.
+   *
+   * Et la version de la bibliothèque avec lui (28/12/2026, DECISIONS.md §211). Sans elle, un titre arrivé pendant le
+   * film paraissait 90 s après la fermeture du lecteur : l'écran ne demandait plus rien, le serveur ne voyait donc plus
+   * d'écran ouvert et ne surveillait plus.
    */
   let maintenance: unknown = null;
   try {
-    maintenance = maintenanceDb.get();
+    const state = maintenanceDb.get();
+    maintenance = state && { ...state, ...libraryForScreen(session.role) };
   } catch {
     maintenance = null;
   }

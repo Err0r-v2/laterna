@@ -63,11 +63,20 @@ interface ReadState {
 }
 
 const reads = new Map<string, ReadState>();
+
+/** Les catalogues à relire sans attendre le quart d'heure : le serveur a annoncé un changement (§211). */
+const announced = new Set<string>();
+
+export function markCataloguesDue(): void {
+  for (const key of REFRESHED_CATALOGUE_KEYS) announced.add(key);
+}
+
 let seq = 0;
 
 /** Pour les tests. */
 export function resetCatalogueRefreshForTests(): void {
   reads.clear();
+  announced.clear();
   inFlight = null;
 }
 
@@ -175,12 +184,12 @@ export function noteCatalogueRead<T>(key: string, res: Response, data: T, now = 
 
 /**
  * Faut-il relire ce catalogue ? Seulement s'il a déjà été lu du réseau sur cette page, et pas depuis
- * `CATALOGUE_REFRESH_AFTER_MS`. Jamais lu : la lecture du lancement est en vol, ou a échoué — SWR
+ * `CATALOGUE_REFRESH_AFTER_MS` — ou si le serveur a annoncé un changement. Jamais lu : la lecture du lancement est en vol, ou a échoué — SWR
  * la reprend à la reconnexion et sur ses erreurs, ce n'est pas l'affaire du retour au premier plan.
  */
 export function catalogueRefreshDue(key: string, now = Date.now()): boolean {
   const state = reads.get(key);
-  return state !== undefined && now - state.readAt >= CATALOGUE_REFRESH_AFTER_MS;
+  return state !== undefined && (announced.has(key) || now - state.readAt >= CATALOGUE_REFRESH_AFTER_MS);
 }
 
 /** Ce que la relecture demande à l'écran — injecté, pour que le module reste sans React. */
@@ -268,7 +277,11 @@ export function refreshCatalogues(io: RefreshIo): Promise<RefreshOutcome[]> {
         outcomes.push("dropped");
         continue;
       }
-      outcomes.push(await refreshOne(key, io));
+      // Retirée avant la requête : une annonce reçue pendant qu'elle court demande une autre lecture.
+      const wasAnnounced = announced.delete(key);
+      const outcome = await refreshOne(key, io);
+      if (wasAnnounced && outcome !== "applied" && outcome !== "unchanged") announced.add(key);
+      outcomes.push(outcome);
     }
     return outcomes;
   })();

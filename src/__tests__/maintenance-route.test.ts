@@ -29,6 +29,7 @@ const { store, maintenanceDb } = vi.hoisted(() => {
 vi.mock("@/lib/db", () => ({ maintenanceDb }));
 
 import { GET, POST } from "@/app/api/maintenance/route";
+import { resetLibraryVersionForTests, screensListening, setLibraryVersion } from "@/lib/libraryVersion";
 
 /**
  * Une requête, avec ou sans cookie de session.
@@ -49,6 +50,7 @@ function request(body?: unknown, signedIn = true): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetLibraryVersionForTests();
   store.state = { active: false, noticeAt: null, expiresAt: null };
   mockVerify.mockResolvedValue({ u: "victor", role: "admin" });
 });
@@ -122,5 +124,20 @@ describe("l'état d'exploitation", () => {
     const res = await POST(request({ active: true }, false));
     expect(res.status).toBe(401);
     expect(maintenanceDb.setActive).not.toHaveBeenCalled();
+  });
+
+  it("porte la version de la bibliothèque, et rien d'autre d'elle (§211)", async () => {
+    setLibraryVersion("abc");
+    mockVerify.mockResolvedValue({ u: "nina", role: "user" });
+    expect(await (await GET(request())).json()).toEqual({ active: false, noticeAt: null, expiresAt: null, library: "abc" });
+    expect(screensListening(1000)).toBe(true);
+  });
+
+  it("ne la donne ni à un lien de partage, ni sans session — et ne les compte pas comme des écrans ouverts", async () => {
+    setLibraryVersion("abc");
+    mockVerify.mockResolvedValue({ u: "lien", role: "share" });
+    expect(await (await GET(request())).json()).toEqual({ active: false, noticeAt: null, expiresAt: null });
+    await GET(request(undefined, false));
+    expect(screensListening(60_000)).toBe(false);
   });
 });
