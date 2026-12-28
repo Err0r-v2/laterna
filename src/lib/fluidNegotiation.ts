@@ -1,7 +1,7 @@
 import { detectCodecSupport } from "@/lib/codecSupport";
 import { touchHintHeaders } from "@/lib/deviceLabel";
 import { simulateRequestGate, simulateSilence, simulatorActive } from "@/lib/linkSimulator";
-import { LightUnfit, type FluidHost, type Negotiated } from "@/lib/fluidSwitch";
+import { SoundTooHeavy, type FluidHost, type Negotiated } from "@/lib/fluidSwitch";
 import { isWebKit } from "@/lib/webkitEngine";
 
 /** La version allégée de la bascule fluide (DECISIONS.md §210), demandée par la route de lecture ordinaire. */
@@ -34,7 +34,7 @@ export async function negotiateLight(
     }),
     signal,
   });
-  if (res.status === 409) throw new LightUnfit("son trop lourd pour ce palier");
+  if (res.status === 409) throw new SoundTooHeavy("son trop lourd pour ce palier");
   if (!res.ok) throw new Error(`négociation ${res.status}`);
   const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string };
   const stop = () => stopAtJellyfin(itemId, data);

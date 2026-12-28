@@ -18,3 +18,17 @@ auto-signé pour 127.0.0.1), `/out` pour les images. L'instance écoute sur le p
   25 s en durait 40.
 - WebKit sous Linux ne prouve rien ici (ni `changeType`, ni encodeur de son) : Safari se vérifie sur un appareil.
 - Un film en HEVC part au lecteur serveur dans ces navigateurs : choisir du H.264.
+
+## Sans navigateur : la règle seule
+
+`simuler.sh` joue la vraie `FluidPolicy` sur des liens calculés (`simulation.ts`), en une seconde : secondes figées, passages, et le
+pire cas en une minute. En argument, le `src` d'une autre version, pour comparer deux règles :
+
+```sh
+DETAIL=1 sh tools/bascule-fluide/simuler.sh                 # la règle de ce dépôt, chaque passage
+sh tools/bascule-fluide/simuler.sh /tmp/avant/src           # git archive <commit> src/lib | tar -x -C /tmp/avant
+SECONDES=1800 sh tools/bascule-fluide/simuler.sh            # une demi-heure : un va-et-vient s'y verrait
+```
+
+`NODE_MODULES` désigne les dépendances quand la copie n'en a pas. Le lien y est idéal (ni perte, ni retransmission) et les segments
+suivent des poids mesurés : ces chiffres comparent deux règles, ils ne prédisent pas une séance.

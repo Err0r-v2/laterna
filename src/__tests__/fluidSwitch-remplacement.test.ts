@@ -46,6 +46,7 @@ function bench(negotiate: FluidHost["negotiate"]) {
     yieldLink: () => {},
     joinIndex: () => 0,
     warmReload: () => {},
+    needsRebuild: () => false,
     cancelStage: () => {},
     toLight: async (session: unknown) => {
       playing = opened.at(-1)!.url;

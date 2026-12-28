@@ -1,7 +1,7 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
 import type { LinkMeasure } from "@/lib/slowLink";
-import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, overtaken, readLink, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, RAISE_AFTER_S, emptyInS, lighterThanPrepared, overtaken, readLink, recentBps, runningLate, sustainedBps, switchLeadS, type FluidAction, type FluidTick, type Prepared, type SegmentFlow } from "@/lib/fluidPolicy";
 import { WeakLink } from "@/lib/fluidTrial";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
@@ -251,6 +251,101 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(switchLeadS(1e6, 4e6)).toBe(18);
     expect(switchLeadS(20e6, 1e6)).toBe(12);
     expect(MIN_STAY_S).toBeLessThan(MAX_STAY_S);
+  });
+});
+
+/** Des segments de 3 s, chacun venu en tant de secondes, à un débit donné (Mb/s) ; `waitS` : celui en route. */
+const flow = (took: number[], mbps = 1, waitS = 0): SegmentFlow => ({
+  arrivals: took.map((tookS) => ({ durationS: 3, tookS, bps: (mbps * 1e6 * 3) / tookS, receivingBps: mbps * 2e6 })),
+  waitS,
+});
+
+describe("d'une version allégée à l'autre", () => {
+  const playing = (over: Partial<FluidTick>): FluidTick => ({ now: 100, leadS: 14, linkBps: 1e6, prepared: "none", lightBps: 1.5e6, ...over });
+  const started = () => {
+    const policy = new FluidPolicy(NEED);
+    policy.switchedToLight(0);
+    return policy;
+  };
+
+  it("en retard : deux segments de suite plus lents que leur durée, ou un seul qui n'en finit pas ; un creux n'y suffit pas", () => {
+    expect(runningLate(flow([2, 3.2, 3.4]))).toBe(true);
+    expect(runningLate(flow([3.4, 2]))).toBe(false);
+    expect(runningLate(flow([2, 3.4]))).toBe(false);
+    expect(runningLate(flow([2], 1, 6))).toBe(false);
+    expect(runningLate(flow([2], 1, 6.5))).toBe(true);
+    // Après un saut, l'encodeur repart : le premier segment l'attend, lui.
+    expect(runningLate({ ...flow([], 1, 8), restarting: true })).toBe(false);
+    expect(runningLate({ ...flow([], 1, 12.5), restarting: true })).toBe(true);
+  });
+
+  it("descend sur la lecture honnête, même quand la meilleure mesure dit que tout va bien", () => {
+    expect(started().light(playing({ linkBps: 8e6, flow: flow([4, 4]) }))).toBe("lower");
+    // Avec de l'avance, un lien juste sous le palier ne coûte encore rien.
+    expect(started().light(playing({ leadS: 16, flow: flow([4, 4]) }))).toBe("none");
+    expect(started().light(playing({ linkBps: 0.5e6, flow: flow([2, 2]) }))).toBe("none");
+  });
+
+  it("la version plus légère se prend quand l'avance fond, tout de suite à l'arrêt, et se rend si le lien s'est remis", () => {
+    const at = (leadS: number, took: number[]) => started().light(playing({ prepared: "ready", leadS, flow: flow(took) }));
+    expect([at(14, [4, 4]), at(12, [4, 4]), at(0.5, [4, 4])]).toEqual(["none", "switch", "reload"]);
+    expect([at(11, [4, 2]), at(8, [4, 2]), at(15, [4, 2])]).toEqual(["none", "switch", "cancel"]);
+  });
+
+  it("le débit pour descendre est celui du dernier segment, ou de celui qui ne vient pas ; pour monter, la médiane de trois", () => {
+    expect(recentBps(flow([1, 4]), 1.5e6)).toBeCloseTo(0.75e6);
+    expect(recentBps(flow([1], 1, 9), 1.5e6)).toBeCloseTo(0.5e6);
+    // Rien n'en est arrivé : 12 Mb/s attendus depuis 6 s ne prouvent pas 6 Mb/s.
+    expect(recentBps(flow([], 1, 6), 12e6)).toBe(3e6);
+    expect(recentBps(flow([]), 12e6)).toBeNull();
+    expect(sustainedBps(flow([1, 1]))).toBeNull();
+    expect(sustainedBps({ waitS: 0, arrivals: [2, 90, 3].map((m) => ({ durationS: 3, tookS: 1, bps: 1, receivingBps: m * 1e6 })) })).toBe(3e6);
+  });
+
+  it("monte vingt secondes après le dernier changement, avec de l'avance, et seulement si le lien porte nettement mieux", () => {
+    const at = (over: Partial<FluidTick>) => started().light(playing({ now: RAISE_AFTER_S, lightBps: 0.35e6, flow: flow([1, 1, 1]), ...over }));
+    expect(at({})).toBe("raise");
+    expect(at({ now: RAISE_AFTER_S - 1 })).toBe("none");
+    expect(at({ leadS: 11 })).toBe("none");
+    expect(at({ flow: flow([1, 1]) })).toBe("none");
+    expect(at({ lightBps: 1.5e6 })).toBe("none");
+  });
+
+  it("le lien porte l'original : c'est lui qu'on essaie, et une montée ne repousse pas son heure", () => {
+    const best = { linkBps: 60e6, lightBps: 0.35e6, flow: flow([1, 1, 1], 5) };
+    expect(started().light(playing({ now: 30, ...best }))).toBe("none");
+    expect(started().light(playing({ now: MIN_STAY_S, ...best }))).toBe("stage");
+    const policy = started();
+    policy.switchedToLight(30, true);
+    expect(policy.light(playing({ now: MIN_STAY_S, ...best }))).toBe("stage");
+    // Un essai raté le renvoie loin : en attendant, on monte.
+    for (let i = 0; i < 4; i++) policy.stageFailed(50);
+    expect(policy.light(playing({ now: 80, ...best }))).toBe("raise");
+  });
+
+  it("une rechute dans la minute double l'attente avant de remonter ; une montée tenue, non", () => {
+    const next = (fallAt: number) => {
+      const policy = started();
+      policy.switchedToLight(30, true);
+      policy.switchedToLight(fallAt);
+      for (let now = fallAt; ; now += 1) if (policy.light(playing({ now, lightBps: 0.35e6, flow: flow([1, 1, 1]) })) === "raise") return now - fallAt;
+    };
+    expect(next(60)).toBe(2 * RAISE_AFTER_S);
+    expect(next(95)).toBe(RAISE_AFTER_S);
+  });
+
+  it("une montée prête se prend tant qu'il reste de l'avance, et se rend si la version qui joue peine déjà", () => {
+    const at = (leadS: number, took: number[], prepared: Prepared = "ready") => started().light(playing({ raising: true, prepared, leadS, flow: flow(took) }));
+    expect([at(14, [1, 1]), at(6, [1, 1]), at(14, [1, 1], "running"), at(14, [4, 4]), at(14, [4, 4], "running")]).toEqual(["switch", "none", "none", "cancel", "cancel"]);
+  });
+
+  it("avant d'avoir rien joué, 1,5 reste le plancher ; seul un segment à 1,5 qui ne passe pas autorise moins", () => {
+    const from = (targetBps: number, played: boolean, proven: boolean) => lighterThanPrepared(0.5e6, NEED, { targetBps, tier: 1 }, played, proven)?.targetBps ?? null;
+    expect(from(4.5e6, false, false)).toBe(1.5e6);
+    expect(from(4.5e6, false, true)).toBe(1.5e6);
+    expect(from(1.5e6, false, false)).toBeNull();
+    expect(from(1.5e6, false, true)).toBe(0.35e6);
+    expect(from(4.5e6, true, false)).toBe(0.35e6);
   });
 });
 

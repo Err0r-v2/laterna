@@ -11934,7 +11934,8 @@ Qui fait quoi, et rien d'autre ne décide :
 
 | | |
 |---|---|
-| `FluidPolicy` (`fluidPolicy.ts`) | quand préparer, passer, annuler, revenir. Pure, sans horloge |
+| `FluidPolicy` (`fluidPolicy.ts`) | quand préparer, passer, annuler, descendre, monter, revenir. Pure, sans horloge |
+| `nextLighter`, `nextHeavier` (`slowLinkPolicy.ts`) | quel palier, à la descente et à la montée, pour les deux lecteurs |
 | `FluidSwitch` (`fluidSwitch.ts`) | mesure, négocie avec Jellyfin, exécute, écrit au journal |
 | `useFluidSwitch` | ce que l'hôte prête : sous-titres, réserve, piste, écran d'erreur |
 | `DualReader` | un lecteur de morceaux à deux sources (`SegmentReader`), le seul que `MseSource` connaisse |
@@ -11962,9 +11963,28 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Un lien très lent se mesure** (`readLink`, 64 Kio étalés sur 1,5 s) : en dessous de 0,5 Mb/s, il gardait la moyenne d'avant sa
   chute, et la version choisie pesait 12 Mb/s. Et un segment de raccord qui ne passera pas cède à une version plus légère si
   elle arrive avant lui (`overtaken`) : l'attente n'avait pas de fin.
-- **Une version qui ne conviendra jamais n'est demandée qu'une fois** (`LightUnfit`). Sur WebKit, un E-AC3 trop lourd pour le palier
-  est refusé dès la négociation (`soundFixed`, 409) : Jellyfin ne ré-encode pas en E-AC3, il rend de l'AAC. L'autre bascule
-  prend la main tout de suite, au lieu d'une minute plus tard.
+- **Descendre pendant une version allégée : ses segments jugent** (`runningLate`). Deux de suite plus lents que leur durée, ou un
+  seul attendu plus de 6 s (12 après un saut : l'encodeur repart), sous 15 s d'avance. Le palier se choisit sur la lecture honnête
+  du lien (`recentBps`, le dernier segment ou celui qui ne vient pas), jusqu'à 0,35 ; la version prête se prend à 12 s d'avance.
+  Un segment dont rien n'est arrivé ne promet pas plus que 1,5 Mb/s. Comparer le débit au palier, l'ancienne règle, lisait la
+  meilleure mesure et ne descendait jamais.
+- **Monter d'un palier** (`raise`, `nextHeavier`) : 20 s après le dernier changement, avec 12 s d'avance, sur la médiane de trois
+  segments (`sustainedBps`), et 1,5 fois mieux au moins. Une rechute dans la minute, ou une montée manquée, double l'attente (10 min
+  au plus). Une montée cède dès que la version qui joue prend du retard. Ses échecs ne comptent pas parmi les deux qui arrêtent la
+  bascule, et elle ne se prend jamais sur un film arrêté (`dropRaise`).
+- **L'original passe avant un palier de plus** : si le lien le porte et que son essai est à moins de 20 s, on l'attend. Une montée ne
+  repousse pas cet essai ; une descente, si.
+- **Avant la première image allégée, 1,5 est le plancher** (`lighterThanPrepared`), même si le lien tombe pendant la préparation. Seule
+  preuve admise pour moins : le segment à 1,5, demandé, ne passera pas à temps (`overtaken`).
+- **À l'arrêt, une version prête que le lien ne porte plus n'est pas rechargée** (`tooHeavyNow`) : choisie juste avant la chute, elle
+  pesait 12 Mb/s sur un lien de 0,5. Une fois par préparation.
+- **WebKit ne change pas de codec de son dans un tampon : la source est refaite** (`FluidPort.needsRebuild`, `rebuild`). Sous 1,5, l'AAC
+  est demandé d'emblée ; au-dessus, le son d'origine copié, puis l'AAC si le serveur le dit trop lourd (`soundFixed`, 409,
+  `SoundTooHeavy`) : Jellyfin ne sait pas ré-encoder en E-AC3. La coupure se voit, donc l'avance se joue d'abord jusqu'à 2 s, et
+  une seule suffit : l'AAC reste en montant de palier, jusqu'à l'original, refait lui aussi une fois son essai réussi. Une montée
+  qui obligerait à refaire la source est abandonnée.
+- **Une version qui ne conviendra jamais n'est demandée qu'une fois** (`LightUnfit`), et une source qui n'a pas pu être refaite compte
+  pareil : l'autre bascule prend la main tout de suite, au lieu d'une minute plus tard.
 - **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
 - **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
   seconde par seconde, et le film s'arrêtait autant ou plus.
@@ -11981,7 +12001,7 @@ Qui fait quoi, et rien d'autre ne décide :
   précède l'image de plusieurs secondes. Codecs, taille décodée et débit réel (`mediaBps`) de la version allégée ; le fichier devient
   « Le fichier d'origine », le besoin du lien est celui de ce qui se charge, et « À suivre » annonce la préparation et le passage.
 - **Le son garde son codec** (`soundAsked`) : copié par le lecteur, Jellyfin le copie aussi (`keepAudio`, huit canaux permis) ;
-  ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus. Aux petits débits, Jellyfin plafonne le
+  ré-encodé en AAC, il l'est des deux côtés. Sous 1,5 Mb/s, toujours de l'AAC stéréo. De 1,5 à quelques Mb/s, Jellyfin plafonne le
   son à 448 kb/s et ré-encoderait un E-AC3 à 640 : `keepAudioInUrl` monte ce plafond et l'image rend la différence.
 - **Les sous-titres ne changent pas** : une piste de texte est lue entière chez Jellyfin (`adoptText`), une piste d'images relue
   par petites plages dans le fichier (`ThriftySource`).
@@ -11992,6 +12012,22 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 
 **Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
 `docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.
+
+**Simulé** (la vraie `FluidPolicy` sur cinq minutes, `tools/bascule-fluide/simuler.sh`, 28/12/2026), 10.79.0 puis cette règle :
+
+| Le lien | Figé avant | Figé après | Passages (au plus en une minute) |
+|---|---|---|---|
+| tombe à 0,8 Mb/s | 111 s | 4 s | 2 (2) |
+| tombe à 0,5 | 158 s | 0 s | 1 (1) |
+| tombe à 0,3 | 177 s | 35 s | 1 (1) |
+| 0,5 pendant 90 s, puis 8 (film de 64) | 60 s | 13 s | 5 (3) |
+| dents de scie 0,5 / 8, toutes les 45 s | 17 s | 0 s | 6 (3), 22 en trente minutes |
+| tombe à 5 (film de 64) | 2 s | 2 s | 1 (1) |
+
+À 0,3, le plus bas palier ne passe pas non plus : il ne reste rien en dessous.
+
+**Le journal.** Ligne `source` : `lighterMbps`, `fromMbps` (la version d'avant), `rebuilt`. Bilan `fluid` : `b` descentes, `r` retours, `e`
+essais, `a` préparations rendues, `c` rechargements, `p` montées, `k` reconstructions, `s` secondes en allégée, `m` pire raccord (ms).
 
 **Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
 celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
@@ -12004,12 +12040,12 @@ bridage tient le fichier, la réserve, la négociation et les segments allégés
 Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile. Au journal, `trial` vaut `minuterie` ou `faible`.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
-reprend le reste tel quel. Une correction de la politique ou du raccord va des deux côtés.
+reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'origine ne tient pas : sinon l'AAC n'est jamais demandé. Une correction de la politique ou du raccord va des deux côtés.
 
 **Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
-**Tests.** `bascule-fluide-210`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
 
 ## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
 
