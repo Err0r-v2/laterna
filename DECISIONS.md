@@ -11951,6 +11951,9 @@ Qui fait quoi, et rien d'autre ne décide :
   installée (`settled`), le lien se lit au plus bas de la moyenne et des quatre dernières secondes (`readLink`), une seconde de
   lenteur suffit si tout serait vide en moins de dix, et l'avance déjà demandée est coupée. Jamais à l'ouverture ni après un
   saut : le lien s'y mesure trop bas, et un lien suffisant passait en allégée.
+- **Trop peu d'avance pour un raccord** : le segment où la position sera rechargée se charge tout de suite (`warmReload`), pas une
+  fois le film arrêté. Le reste du délai est à Jellyfin : 4,5 s d'analyse d'un remux de 64 Mb/s avant la première image encodée
+  (`-probesize 1G`, mesuré le 28/12/2026), qu'aucun code d'ici ne raccourcit.
 - **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
 - **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
   seconde par seconde, et le film s'arrêtait autant ou plus.
