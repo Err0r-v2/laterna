@@ -84,7 +84,7 @@ export function SwitchLab() {
             <span>{t("switchLab.quality")}</span>
             {RATES.map((n) => (
               <button key={n} type="button" aria-pressed={n === mbps} className={`chip ${n === mbps ? "chip-on" : ""}`} onClick={() => setDraft((d) => ({ ...d, mbps: n }))}>
-                {t("switchLab.mbps", { n })}
+                {t("lab.mbps", { n })}
               </button>
             ))}
           </div>
@@ -174,7 +174,7 @@ function RunLine({ run, inSeconds }: { run: LabResult; inSeconds: (ms: number | 
     <li className="rounded-lg border border-white/10 p-3 text-sm tabular-nums">
       <p className="font-medium">{t(`switchLab.v_${run.variant}`)}</p>
       <p className="text-muted">
-        {run.title} · {formatTime(run.at)} · {t("switchLab.mbps", { n: run.mbps })}
+        {run.title} · {formatTime(run.at)} · {t("lab.mbps", { n: run.mbps })}
       </p>
       {run.error && <p className="text-warning">{t("switchLab.failed", { why: why(run.error) })}</p>}
       <p>

@@ -28,15 +28,15 @@ export function WeakLinkBar() {
   if (!view || !target) return null;
   const { phase, mbps, restored, handedOver, light, stepBps } = view;
   // La même unité que le choix du lien, pour comparer d'un coup d'œil : 0,5 de connexion, 0,35 d'image.
-  const rate = (bps: number) => t("switchLab.mbps", { n: stepMbps(bps).toLocaleString(getDateLocale(locale)) });
+  const rate = (bps: number) => t("lab.mbps", { n: stepMbps(bps).toLocaleString(getDateLocale(locale)) });
   // Sous 1,5 Mb/s la hauteur ne dépend pas du codec ; au-dessus elle varie, seul le débit est sûr.
   const height = stepBps !== null && stepBps < 1_500_000 ? HEIGHTS[lighterMaxWidth(stepBps, false)] : undefined;
   const picture = handedOver
     ? t("lab.otherPlayer")
     : !light && stepBps === null
-      ? t("mseLab.live_original")
+      ? t("lab.original")
       : stepBps === null
-        ? t("mseLab.live_light")
+        ? t("lab.light")
         : [rate(stepBps), height].filter(Boolean).join(" · ");
   const connection = mbps === null ? t("lab.realLink") : mbps === 0 ? t("lab.cutLink") : phase === "bon" ? t("lab.goodLink") : rate(mbps * 1e6);
   return createPortal(

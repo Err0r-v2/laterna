@@ -27,7 +27,7 @@ export function Lab({ first }: { first: LabTab }) {
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <a href="/#compte=1" className="btn btn-ghost btn-sm self-start">
         <ArrowLeft size={16} />
-        {t("switchLab.back")}
+        {t("lab.back")}
       </a>
       <h1 className="text-xl font-semibold">{t("lab.title")}</h1>
       <div className="grid grid-cols-2 gap-2" role="group" aria-label={t("lab.tests")}>

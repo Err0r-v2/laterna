@@ -4719,15 +4719,6 @@
     }
   },
   "mseLab": {
-    "weak_slow": "Simulated connection: weak, {n} Mb/s",
-    "weak_good": "Simulated connection: restored, {n} Mb/s",
-    "weak_cut": "Simulated connection: cut",
-    "weak_done": "Trial finished: your real connection is back.",
-    "live_stop": "Turn off",
-    "live_light": "lighter video",
-    "live_original": "original quality",
-    "live_soon": "In 3 seconds: {to}",
-    "live_now": "Now: {to}",
     "intro": "The film switches to a lighter video, then an even lighter one, then back to the original, without the page reloading. Three ways are tried in a row. Nothing is recorded on your account.",
     "how": "Under 3 minutes, with sound. Keep the screen on and the page in front of you; the measurements save themselves.",
     "run": "Start the test",
@@ -4743,20 +4734,17 @@
     "e_timeout": "no picture in time",
     "e_direct": "this film does not need a lighter version",
     "e_hidden": "the page did not stay on screen",
-    "e_stop": "stopped"
+    "e_stop": "stopped",
+    "stop": "Stop",
+    "failed": "Failed: {why}"
   },
   "switchLab": {
-    "back": "Back",
     "intro": "When the connection is too slow, the iPhone switches to a lighter video and the page reloads. This lab repeats that switch in four ways, with a real film, and measures the wait. Nothing is recorded on your account: no position, no watched mark.",
     "notSafari": "These trials only mean something on an iPhone, an iPad or Safari on a Mac. Here, the lighter video takes another path.",
     "how1": "Pick a film and a spot far from the beginning.",
     "how2": "Tap “Compare all four”. Allow about 3 minutes; the page reloads by itself several times, without sound.",
     "how3": "Keep the screen on and the page in front of you. Repeat two or three times: the order changes with each series.",
-    "search": "Search for a film",
-    "film": "Film",
-    "position": "Spot in the film: {time}",
     "quality": "Lighter video",
-    "mbps": "{n} Mb/s",
     "prewarm": "Prepare the lighter video in advance",
     "prewarmHint": "As the app does when it has the time. Worth trying without it too.",
     "runAll": "Compare all four",
@@ -4828,6 +4816,20 @@
     "cutLink": "cut",
     "otherPlayer": "fallback player",
     "restore": "Restore",
-    "weaken": "Weaken"
+    "weaken": "Weaken",
+    "back": "Back",
+    "search": "Search for a film",
+    "film": "Film",
+    "position": "Spot in the film: {time}",
+    "mbps": "{n} Mb/s",
+    "stopTrial": "Turn off",
+    "original": "original quality",
+    "light": "lighter video",
+    "soon": "In 3 seconds: {to}",
+    "now": "Now: {to}",
+    "weak_slow": "Simulated connection: weak, {n} Mb/s",
+    "weak_good": "Simulated connection: restored, {n} Mb/s",
+    "weak_cut": "Simulated connection: cut",
+    "weak_done": "Trial finished: your real connection is back."
   }
 }

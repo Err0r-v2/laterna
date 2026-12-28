@@ -1,4 +1,5 @@
 import { noteNativeHlsOpened } from "@/lib/nativeHlsOpened";
+import { stopStream, type LabStream } from "@/components/lab/labStream";
 import { releaseHlsElement, withStartFragment } from "@/components/player/server/serverElement";
 import { negotiationBody } from "@/components/player/server/negotiationBody";
 import { detectCodecSupport } from "@/lib/codecSupport";
@@ -86,23 +87,15 @@ export function leaveNative(plan: LabPlan): void {
   if (!carryPrewarmAcrossReload(plan.itemId)) cancelPrewarm();
 }
 
-/** La séance Jellyfin d'un essai, de quoi l'arrêter. */
-export interface LabStream {
-  itemId: string;
-  playSessionId: string;
-  mediaSourceId: string;
-  deviceId: string;
-}
-
-/** Arrête le transcodage chez Jellyfin par la route des préchauffages : ni rapport, ni position. */
-export async function stopLabStream(stream: LabStream): Promise<boolean> {
-  const post = (url: string, body: unknown) =>
-    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).then(
-      (res) => res.ok,
-      () => false
-    );
-  void post("/api/lab/switch", { playSessionId: stream.playSessionId, done: true });
-  return post("/api/jellyfin/playback/stop", { ...stream, prewarm: true });
+/** Arrête la séance d'un essai, et oublie son inscription auprès du relais. */
+export function stopLabStream(stream: LabStream): Promise<boolean> {
+  void fetch("/api/lab/switch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ playSessionId: stream.playSessionId, done: true }),
+    keepalive: true,
+  }).catch(() => {});
+  return stopStream(stream);
 }
 
 async function negotiate(plan: LabPlan): Promise<PrewarmedStart> {

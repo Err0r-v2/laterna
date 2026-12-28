@@ -4719,15 +4719,6 @@
     }
   },
   "mseLab": {
-    "weak_slow": "Simulierte Verbindung: schwach, {n} Mb/s",
-    "weak_good": "Simulierte Verbindung: wiederhergestellt, {n} Mb/s",
-    "weak_cut": "Simulierte Verbindung: unterbrochen",
-    "weak_done": "Test beendet: Ihre echte Verbindung ist zurück.",
-    "live_stop": "Ausschalten",
-    "live_light": "leichteres Video",
-    "live_original": "Originalqualität",
-    "live_soon": "In 3 Sekunden: {to}",
-    "live_now": "Jetzt: {to}",
     "intro": "Der Film wechselt zu einem leichteren Video, dann zu einem noch leichteren und zurück zum Original, ohne dass die Seite neu lädt. Drei Arten werden nacheinander ausprobiert. In Ihrem Konto wird nichts vermerkt.",
     "how": "Unter 3 Minuten, mit Ton. Lassen Sie den Bildschirm an und die Seite im Vordergrund; die Messwerte werden automatisch gespeichert.",
     "run": "Test starten",
@@ -4743,20 +4734,17 @@
     "e_timeout": "kein Bild in der vorgesehenen Zeit",
     "e_direct": "dieser Film braucht keine leichtere Version",
     "e_hidden": "die Seite blieb nicht im Vordergrund",
-    "e_stop": "angehalten"
+    "e_stop": "angehalten",
+    "stop": "Anhalten",
+    "failed": "Fehlgeschlagen: {why}"
   },
   "switchLab": {
-    "back": "Zurück",
     "intro": "Ist die Verbindung zu langsam, wechselt das iPhone zu einem leichteren Video und die Seite lädt neu. Dieses Labor wiederholt den Wechsel auf vier Arten mit einem echten Film und misst die Wartezeit. In Ihrem Konto wird nichts vermerkt: weder Position noch gesehener Film.",
     "notSafari": "Diese Versuche gelten nur auf einem iPhone, einem iPad oder in Safari auf dem Mac. Hier nimmt das leichtere Video einen anderen Weg.",
     "how1": "Wählen Sie einen Film und eine Stelle weit nach dem Anfang.",
     "how2": "Tippen Sie auf „Alle vier vergleichen“. Rechnen Sie mit etwa 3 Minuten; die Seite lädt mehrmals von selbst neu, ohne Ton.",
     "how3": "Lassen Sie den Bildschirm an und die Seite im Vordergrund. Zwei- bis dreimal wiederholen: Die Reihenfolge wechselt jedes Mal.",
-    "search": "Film suchen",
-    "film": "Film",
-    "position": "Stelle im Film: {time}",
     "quality": "Leichteres Video",
-    "mbps": "{n} Mbit/s",
     "prewarm": "Leichteres Video im Voraus vorbereiten",
     "prewarmHint": "So macht es die App, wenn die Zeit reicht. Auch einmal ohne versuchen.",
     "runAll": "Alle vier vergleichen",
@@ -4828,6 +4816,20 @@
     "cutLink": "unterbrochen",
     "otherPlayer": "Ersatz-Player",
     "restore": "Wiederherstellen",
-    "weaken": "Abschwächen"
+    "weaken": "Abschwächen",
+    "back": "Zurück",
+    "search": "Film suchen",
+    "film": "Film",
+    "position": "Stelle im Film: {time}",
+    "mbps": "{n} Mbit/s",
+    "stopTrial": "Ausschalten",
+    "original": "Originalqualität",
+    "light": "leichteres Video",
+    "soon": "In 3 Sekunden: {to}",
+    "now": "Jetzt: {to}",
+    "weak_slow": "Simulierte Verbindung: schwach, {n} Mb/s",
+    "weak_good": "Simulierte Verbindung: wiederhergestellt, {n} Mb/s",
+    "weak_cut": "Simulierte Verbindung: unterbrochen",
+    "weak_done": "Test beendet: Ihre echte Verbindung ist zurück."
   }
 }

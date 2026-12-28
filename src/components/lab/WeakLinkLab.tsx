@@ -16,6 +16,7 @@ import {
   weakLinkChoice,
   type WeakLinkChoice,
 } from "@/lib/fluidTrial";
+import { setTimedTrial, timedTrialMode } from "@/lib/labTimedTrial";
 import { forgetLighterCarry, usePlaybackQuality, writePlaybackQuality } from "@/lib/playbackQuality";
 
 /**
@@ -23,17 +24,20 @@ import { forgetLighterCarry, usePlaybackQuality, writePlaybackQuality } from "@/
  * lien. Le film s'ouvre par-dessus cette page, qui tient le lien (`fluidTrial.ts`) jusqu'à sa fermeture.
  */
 
+// `minuterie` : l'essai à heure fixe (`labTimedTrial.ts`).
 type Choice = WeakLinkChoice | "minuterie";
 const CHOICES: readonly Choice[] = [...WEAK_LINKS, "minuterie"];
 const keyOf = (choice: Choice) => choice.replace(".", "_");
+
+const trialMode = () => timedTrialMode() ?? fluidTrialMode();
 
 export function WeakLinkLab() {
   const t = useT();
   const film = useLabFilm();
   const { session, play } = usePlayback();
   const original = usePlaybackQuality() === "original";
-  const mode = useSyncExternalStore(subscribeWeakLink, fluidTrialMode, () => null);
-  const [choice, setChoice] = useState<Choice>(() => (fluidTrialMode() === "minuterie" ? "minuterie" : fluidTrialMode() ? weakLinkChoice() : "0.5"));
+  const mode = useSyncExternalStore(subscribeWeakLink, trialMode, () => null);
+  const [choice, setChoice] = useState<Choice>(() => timedTrialMode() ?? (fluidTrialMode() ? weakLinkChoice() : "0.5"));
 
   useEffect(() => {
     holdWeakLink(true);
@@ -49,14 +53,19 @@ export function WeakLinkLab() {
     if (open && reloaded) forThisFilm.current = resumeWeakLink();
     if (!open && playing.current) {
       endWeakLink();
-      if (forThisFilm.current) setFluidTrial(null);
+      if (forThisFilm.current) {
+        setTimedTrial(false);
+        setFluidTrial(null);
+      }
       forThisFilm.current = false;
     }
     playing.current = open;
   }, [open, reloaded]);
 
   const light = (link: Choice | null) => {
-    if (!link || link === "minuterie") setFluidTrial(link);
+    // Avant l'autre, qui prévient la page.
+    setTimedTrial(link === "minuterie");
+    if (!link || link === "minuterie") setFluidTrial(null);
     else setFluidTrial("faible", link);
   };
   const pick = (link: Choice) => {
@@ -94,7 +103,7 @@ export function WeakLinkLab() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold">{t("switchLab.film")}</h2>
+        <h2 className="text-sm font-semibold">{t("lab.film")}</h2>
         <LabFilmPicker film={film} />
       </div>
 
@@ -118,7 +127,7 @@ export function WeakLinkLab() {
       <div className="flex flex-col gap-2 border-t border-white/8 pt-4">
         <p className="text-sm text-muted">{t(mode ? "lab.everywhereOn" : "lab.everywhere")}</p>
         <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => light(mode ? null : choice)}>
-          {t(mode ? "mseLab.live_stop" : "lab.everywhereStart")}
+          {t(mode ? "lab.stopTrial" : "lab.everywhereStart")}
         </button>
       </div>
 

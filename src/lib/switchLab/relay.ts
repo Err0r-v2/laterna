@@ -71,6 +71,12 @@ export function noteLabRequest(run: LabRelayRun, shape: StreamShape, path: reado
   };
 }
 
+/** Tout ce que le relais demande au labo : `null` pour une lecture ordinaire, sinon où partir et à qui dire la réponse. */
+export function labStreamOf(playSessionId: string | null | undefined, itemId: string, shape: StreamShape, path: readonly string[]): { startAt: number | null; answered: (status: number) => void } | null {
+  const run = labRunOf(playSessionId, itemId);
+  return run && { startAt: run.startAt, answered: noteLabRequest(run, shape, path) };
+}
+
 /** Pour les tests. */
 export function resetLabRuns(): void {
   runs().clear();
