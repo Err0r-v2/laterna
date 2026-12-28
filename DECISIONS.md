@@ -12031,9 +12031,11 @@ Qui fait quoi, et rien d'autre ne décide :
   Un segment dont rien n'est arrivé ne promet pas plus que 1,5 Mb/s. Comparer le débit au palier, l'ancienne règle, lisait la
   meilleure mesure et ne descendait jamais.
 - **Monter d'un palier** (`raise`, `nextHeavier`) : 20 s après le dernier changement, avec 12 s d'avance, sur la médiane de trois
-  segments (`sustainedBps`), et 1,5 fois mieux au moins. Une rechute dans la minute, ou une montée manquée, double l'attente (10 min
-  au plus). Une montée cède dès que la version qui joue prend du retard. Ses échecs ne comptent pas parmi les deux qui arrêtent la
+  segments (`sustainedBps`), et 1,5 fois mieux au moins. Une rechute dans les 90 s, ou une montée manquée, double l'attente (10 min
+  au plus) : à 60 s, l'avance retardait assez la descente pour qu'une montée perdue passe pour réussie. Une montée cède dès que la version qui joue prend du retard. Ses échecs ne comptent pas parmi les deux qui arrêtent la
   bascule, et elle ne se prend jamais sur un film arrêté (`dropRaise`).
+  Son premier segment se juge sur les deux secondes qui suivent sa demande (`overtakenBy`) : la moyenne de quinze secondes portait encore
+  le creux, et refusait 14 Mb/s « pour 3,1 » sur un lien revenu à 60, en doublant l'attente suivante (28/12/2026).
 - **L'original passe avant un palier de plus** : si le lien le porte et que son essai est à moins de 20 s, on l'attend. Une montée ne
   repousse pas cet essai ; une descente, si.
 - **Avant la première image allégée, 1,5 est le plancher** (`firstLighter`), même si le lien tombe pendant la préparation. Deux
@@ -12111,6 +12113,8 @@ Qui fait quoi, et rien d'autre ne décide :
   Le premier morceau lu, qui paie le démarrage de la connexion, ne compte pas si l'ensemble va déjà plus vite que la lecture ;
   un essai manqué de peu, ou par une coupure, n'allonge pas l'attente. 8 s lues en 7 étaient refusées, et l'attente grandissait
   à chaque essai : l'original n'est revenu qu'au bout de six minutes (iPhone, 5G, 64 Mb/s, 28/12/2026).
+  Ce que la version allégée charge pendant l'essai compte aussi : à 13 Mb/s, elle prenait la moitié d'un lien de 30, et l'original d'un
+  film de 20 ne revenait jamais. Même marge de 1,3, sur tout ce que le lien a porté.
 - **Le panneau technique dit ce qui est à l'écran** (`FluidSwitch.live`, `DualReader.sessionAt`), pas ce qui se charge : le raccord
   précède l'image de plusieurs secondes. Codecs, taille décodée et débit réel (`mediaBps`) de la version allégée ; le fichier devient
   « Le fichier d'origine », le besoin du lien est celui de ce qui se charge, et « À suivre » annonce la préparation et le passage.

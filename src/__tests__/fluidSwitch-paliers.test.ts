@@ -224,7 +224,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     if (original && opening === undefined) lead += each / NEED;
     if (staged) {
       staged.seconds += each / NEED;
-      if (staged.enough(staged.seconds, 0)) staged.done(true);
+      if (staged.enough(staged.seconds, (staged.seconds * NEED) / 8)) staged.done(true);
     }
     // Ce qui manque à ce pas : un filet d'octets ne fait pas jouer le film.
     frozen += Math.max(0, DT - lead);
@@ -308,6 +308,51 @@ describe("d'une version allégée à l'autre", () => {
     await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
     await w.run(40, 0.5);
     await w.until(() => w.fluidSwitch.state === "original", 60, 90);
+    w.fluidSwitch.close();
+  });
+
+  it.each([15, 25, 45, 90])("%i s de creux à 0,5, puis 60 Mb/s : la première montée ne se juge pas sur le creux", async (hollow) => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(hollow, 0.5);
+    const before = w.passages.length;
+    await w.until(() => w.passages.length > before, 60, 15);
+    expect(Number(w.to().at(-1))).toBeGreaterThan(10);
+    expect(w.notes.fields().slowLink).not.toMatch(/trop lourd \(1\d Mb/);
+    await w.until(() => w.fluidSwitch.state === "original", 60, 15);
+    w.fluidSwitch.close();
+  });
+
+  it("une montée demandée juste avant une rechute cède, le film continue", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.until(() => (w.asked.at(-1)?.bps ?? 0) > 1e7, 60, 30);
+    const before = w.passages.length;
+    await w.run(40, 0.5);
+    expect(w.passages).toHaveLength(before);
+    expect(w.frozen()).toBeLessThan(1);
+    w.fluidSwitch.close();
+  });
+
+  it("un lien qui retombe toutes les quarante-cinq secondes n'est pas suivi à chaque fois", async () => {
+    const w = world();
+    for (let i = 0; i < 7; i++) {
+      await w.run(45, 0.5);
+      await w.run(45, 60);
+    }
+    expect(w.passages.length).toBeLessThan(10);
+    expect(w.frozen()).toBe(0);
+    w.fluidSwitch.close();
+  });
+
+  it.each([30, 24])("l'essai de l'original compte ce que la version allégée prend au lien : %i Mb/s pour un film de 20", async (link) => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.run(120, link);
+    // Vingt-quatre ne portent pas l'original avec la marge voulue : la version allégée reste, comme avant.
+    expect(w.fluidSwitch.state).toBe(link === 30 ? "original" : "light");
     w.fluidSwitch.close();
   });
 

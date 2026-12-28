@@ -367,7 +367,7 @@ describe("d'une version allégée à l'autre", () => {
     expect(started().light(playing({ ...top, flow: flow([2, 2, 2], 15) }))).not.toBe("stage");
   });
 
-  it("une rechute dans la minute double l'attente avant de remonter ; une montée tenue, non", () => {
+  it("une rechute dans les quatre-vingt-dix secondes double l'attente avant de remonter ; une montée tenue, non", () => {
     const next = (fallAt: number) => {
       const policy = started();
       policy.switchedToLight(30, true);
@@ -375,7 +375,8 @@ describe("d'une version allégée à l'autre", () => {
       for (let now = fallAt; ; now += 1) if (policy.light(playing({ now, lightBps: 0.35e6, flow: flow([1, 1, 1]) })) === "raise") return now - fallAt;
     };
     expect(next(60)).toBe(2 * RAISE_AFTER_S);
-    expect(next(95)).toBe(RAISE_AFTER_S);
+    expect(next(95)).toBe(2 * RAISE_AFTER_S);
+    expect(next(125)).toBe(RAISE_AFTER_S);
   });
 
   it("un retour à l'original efface les montées ratées d'avant", () => {

@@ -100,10 +100,11 @@ export const STUCK_RESTART_S = 12;
 /** Au-dessus de cette avance, un segment lent ne coûte rien. */
 export const LATE_LEAD_S = 15;
 
-/** Monter d'un palier : pas avant ce délai depuis le dernier changement. Une rechute dans la minute le double. */
+/** Monter d'un palier : pas avant ce délai depuis le dernier changement. Une rechute dans les quatre-vingt-dix secondes le double. */
 export const RAISE_AFTER_S = 20;
 export const RAISE_LEAD_S = 12;
-const FAILED_RAISE_S = 60;
+/** L'avance, trente secondes au plus, retarde d'autant la descente : à soixante, une montée perdue 45 s plus tard passait pour réussie. */
+const FAILED_RAISE_S = 90;
 /** La médiane de trois segments : un seul, servi d'un coup, ne dit pas ce que le lien porte. */
 const RAISE_SEGMENTS = 3;
 

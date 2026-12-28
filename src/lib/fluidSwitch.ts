@@ -834,8 +834,11 @@ export class FluidSwitch {
       if (Math.abs((this.host.video()?.currentTime ?? head) - head) > JUMP_S + (performance.now() - began) / 500) return null;
       const drained = preparation.raising && ((this.host.playback()?.fluid?.leadS ?? 0) < STAGE_ABORT_LEAD_S || this.unstable());
       if (preparation.overtaken || preparation.cancelled || this.closed || (this.unstable() && !drained)) continue;
-      const { bps: seen, quiet } = this.link();
+      const { bps: lowest, quiet } = this.link();
       const waitedS = (performance.now() - began) / 1000;
+      // Une montée suit un creux, que la moyenne de quinze secondes porte encore : 14 Mb/s refusés « pour 3,1 » sur un lien revenu à 60, et
+      // l'attente doublée (28/12/2026). Elle se juge sur ce qui est venu depuis sa demande, une fois ces deux secondes passées.
+      const seen = !preparation.raising ? lowest : waitedS * 1000 >= LATEST_MS ? this.latestBps() : null;
       const { duration } = session.segments[index];
       const bits = (session.mediaBps ?? step.targetBps) * duration;
       // Rien n'arrive, de personne : lien coupé, ou si lent qu'aucun morceau n'aboutit. Attendre une mesure figeait le film
@@ -883,6 +886,7 @@ export class FluidSwitch {
     const began = performance.now();
     const tookS = () => (performance.now() - began) / 1000;
     let read = 0;
+    let readBytes = 0;
     let first: { seconds: number; tookS: number } | null = null;
     /** L'essai a réussi : l'original préparé attend son tour, plus rien ne l'arrête qu'un saut. */
     let proven = false;
@@ -893,12 +897,17 @@ export class FluidSwitch {
       const enough = await fluid
         .stage((seconds, bytes) => {
           read = seconds;
+          readBytes = bytes;
           first ??= { seconds, tookS: tookS() };
           return seconds >= STAGE_SECONDS || bytes >= STAGE_MAX_BYTES;
         })
         .catch(() => false);
       const stageS = tookS();
-      if (!enough || this.closed || (!forced && !FluidPolicy.carries(read, stageS, first))) {
+      // La version allégée continue de se charger pendant l'essai, et s'arrête au retour : ce qu'elle a pris, le lien l'a porté aussi. À
+      // 13 Mb/s sur un lien de 30, elle faisait échouer chaque essai d'un film de 20 (28/12/2026).
+      const besideS = (Math.max(0, (this.host.measure(stageS * 1000)?.bytes ?? 0) - readBytes) * 8) / (this.host.needBps() ?? Infinity);
+      const carried = FluidPolicy.carries(read, stageS, first) || FluidPolicy.carries(read + besideS, stageS);
+      if (!enough || this.closed || (!forced && !carried)) {
         fluid.cancelStage();
         this.policy?.stageFailed(performance.now() / 1000, read >= STAGE_NEAR * stageS || this.silent());
         this.host.log().note(`retour à l'original remis (${read.toFixed(1)} s lues en ${stageS.toFixed(1)} s, ${why})`);
