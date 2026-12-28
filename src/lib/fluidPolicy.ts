@@ -77,6 +77,8 @@ export interface FluidTick {
   lowBps?: number | null;
   /** Presque rien n'est arrivé ces dernières secondes, quoi que dise la moyenne (`readLink`). */
   quiet?: boolean;
+  /** Le lecteur n'attend aucun morceau : tampon plein. Son avance baisse sans que le lien y soit pour rien. */
+  idle?: boolean;
   prepared: Prepared;
   /** Une version prête attend derrière celle, plus légère, qui se prépare. */
   spare?: boolean;
@@ -166,7 +168,7 @@ export class FluidPolicy {
       if (leadS <= STALLED_LEAD_S && this.slowOrSilent(now, linkBps)) return "reload";
       // Prête, et l'avance touche au seuil en baissant : une mesure haute au milieu d'une chute retenait la bascule jusqu'à
       // deux secondes d'avance (28/12/2026).
-      if (falling && !ample && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+      if (falling && !ample && !tick.idle && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
       // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
       if (this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
         this.restUntil = now + CANCEL_AFTER_S;
@@ -174,7 +176,7 @@ export class FluidPolicy {
       }
     }
     if (prepared === "running" && spare && falling && leadS <= SPARE_LEAD_S) return "spare";
-    this.silentSince = linkBps === null || quiet ? (this.silentSince ?? now) : null;
+    this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;
     if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
       const waitS = short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
       if (falling && leadS <= SILENT_LEAD_S && leadS > STALLED_LEAD_S && now - this.silentSince >= waitS) return "prepare";

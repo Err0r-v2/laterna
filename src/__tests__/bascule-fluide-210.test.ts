@@ -176,6 +176,16 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(new Set(seen)).toEqual(new Set(["none"]));
   });
 
+  it("un tampon plein ne demande rien : ni silence du lien, ni bascule", () => {
+    const run = (prepared: Prepared, idle: boolean) => {
+      const policy = new FluidPolicy(NEED);
+      return Array.from({ length: 16 }, (_, i) => policy.original({ now: i / 2, leadS: 14 - i / 2, linkBps: null, idle, prepared, lightBps: LIGHT }));
+    };
+    expect(new Set([...run("none", true), ...run("ready", true)])).toEqual(new Set(["none"]));
+    expect(run("none", false)).toContain("prepare");
+    expect(run("ready", false)).toContain("switch");
+  });
+
   it("une version prête n'est pas prise sur une avance courte qui respire, si le lien est bon", () => {
     const policy = new FluidPolicy(64e6);
     const seen = Array.from({ length: 20 }, (_, i) => policy.original({ now: i / 2, leadS: 8 - (i % 4) / 2, linkBps: 90e6, prepared: "ready", lightBps: LIGHT }));

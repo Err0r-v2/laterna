@@ -179,6 +179,7 @@ export class FluidSwitch {
         linkBps: this.playing ? this.lightLinkBps() : this.linkBps(),
         lowBps: link.bps,
         quiet: link.quiet,
+        idle: fluid.awaitedMs === 0,
         prepared: this.preparation?.state ?? ("none" as const),
         spare: this.spare !== null,
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
