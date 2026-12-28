@@ -26,6 +26,7 @@ class Session {
   next: Load | null = null;
   joins: Load[] = [];
   best = 0;
+  loaded = false;
   constructor(readonly url: string) {
     this.mediaBps = Number(url.split(":")[0]);
     this.codec = url.split(":")[1];
@@ -86,6 +87,8 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     playing = session;
     if (session) session.next = null;
     if (reload) lead = 0;
+    // Le segment attendu avant de passer est gardé par la séance : il n'est pas chargé deux fois.
+    if (session?.loaded) lead += 3;
     fluid.joins += 1;
     return true;
   };
@@ -201,7 +204,10 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
         asks = asks.filter((a) => a !== ask);
         seen(ask, 0.8e6);
       }
-    for (const [session, join] of joins) if (load(join, each)) session.joins = session.joins.filter((j) => j !== join);
+    for (const [session, join] of joins) if (load(join, each)) {
+      session.loaded = true;
+      session.joins = session.joins.filter((j) => j !== join);
+    }
     if (light?.next && load(light.next, each)) {
       light.best = Math.max(light.best, (light.mediaBps * 3000) / Math.max(100, Date.now() - light.next.since));
       light.next = null;

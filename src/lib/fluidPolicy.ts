@@ -137,9 +137,10 @@ export interface SegmentFlow {
 }
 
 /** Cette version n'arrive plus aussi vite qu'elle se joue. */
-export function runningLate({ arrivals, waitS, restarting }: SegmentFlow): boolean {
+export function runningLate({ arrivals, waitS, restarting }: SegmentFlow, leadS = Infinity): boolean {
   const last = arrivals.slice(-LATE_SEGMENTS);
-  return waitS > (restarting ? STUCK_RESTART_S : STUCK_S) || (last.length === LATE_SEGMENTS && last.every((a) => a.tookS > a.durationS));
+  // Le film presque arrêté, deux secondes de plus à attendre se voient.
+  return waitS > (restarting ? STUCK_RESTART_S : leadS <= NEARLY_STOPPED_S ? UNSEEN_MIN_S : STUCK_S) || (last.length === LATE_SEGMENTS && last.every((a) => a.tookS > a.durationS));
 }
 
 /** Ce qu'on suppose du lien quand un segment n'arrive pas : de quoi porter 1,5 Mbit/s, pas mieux. */
@@ -158,7 +159,9 @@ export function recentBps({ arrivals, waitS }: SegmentFlow, weightBps: number, s
 }
 
 /** La lecture généreuse, pour monter : la médiane des trois derniers segments, le temps de l'encodeur mis à part. */
-export function sustainedBps({ arrivals }: SegmentFlow): number | null {
+export function sustainedBps({ arrivals, waitS }: SegmentFlow): number | null {
+  // Celui en route tarde déjà : les trois d'avant disent un lien qui n'est plus. Sans cela, 14 Mb/s étaient demandés en pleine chute.
+  if (waitS > (arrivals.at(-1)?.durationS ?? 0)) return null;
   const last = arrivals.slice(-RAISE_SEGMENTS).map((a) => a.receivingBps);
   return last.length < RAISE_SEGMENTS ? null : last.sort((a, b) => a - b)[RAISE_SEGMENTS >> 1];
 }
@@ -349,7 +352,7 @@ export class FluidPolicy {
 
   /** La version allégée joue : plus légère, plus lourde, ou l'original. */
   light({ now, leadS, linkBps, prepared, spare, lightBps, flow, raising }: FluidTick): FluidAction {
-    const late = flow !== undefined && leadS < LATE_LEAD_S && runningLate(flow);
+    const late = flow !== undefined && leadS < LATE_LEAD_S && runningLate(flow, leadS);
     if (raising && prepared !== "none") {
       // Le lien est retombé pendant la préparation : la version qui joue peine déjà, une plus lourde ne passerait pas.
       if (late) {
@@ -366,6 +369,8 @@ export class FluidPolicy {
     }
     if (prepared !== "none") return prepared === "running" && spare && leadS <= SPARE_LEAD_S ? "spare" : "none";
     if (late) return now >= this.restUntil ? "lower" : "none";
+    // Un essai de l'original en pleine chute mangeait vingt secondes d'avance avant de renoncer (28/12/2026).
+    if (flow && flow.waitS > (flow.arrivals.at(-1)?.durationS ?? SLOW_FOR_S)) return "none";
     const original = linkBps !== null && linkBps >= TRY_SHARE * this.needBps;
     if (original && now >= this.nextTryAt && leadS >= STAGE_LEAD_S) return "stage";
     if (!flow || lightBps === null || leadS < RAISE_LEAD_S || now - this.movedAt < this.raiseAfterS) return "none";
