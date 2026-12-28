@@ -846,7 +846,10 @@ export class FluidSwitch {
       const unseen = quiet && waitedS >= unseenLimitS(bits);
       const bps = unseen ? unseenBps(bits, waitedS) : seen;
       const lower = preparation.raising ? (this.playing?.step ?? null) : this.lighter(bps, this.host.needBps(), step, true);
-      if (!drained && !(unseen && lower) && (quiet || !overtaken(bps, duration, step.targetBps, lower?.targetBps ?? null, waitedS))) continue;
+      // La version qui joue n'a rien à préparer : une montée que le lien ne porte déjà plus est rendue tout de suite. Comparée à une version
+      // à refaire, une montée à 14 Mb/s était gardée sur un lien retombé à 7.
+      const tooMuch = preparation.raising && !quiet && bps !== null && bps < bits / duration;
+      if (!drained && !tooMuch && !(unseen && lower) && (quiet || !overtaken(bps, duration, step.targetBps, lower?.targetBps ?? null, waitedS))) continue;
       preparation.overtaken = true;
       arrived.then(
         () => (preparation.arrived = true),
@@ -905,7 +908,9 @@ export class FluidSwitch {
       const stageS = tookS();
       // La version allégée continue de se charger pendant l'essai, et s'arrête au retour : ce qu'elle a pris, le lien l'a porté aussi. À
       // 13 Mb/s sur un lien de 30, elle faisait échouer chaque essai d'un film de 20 (28/12/2026).
-      const besideS = (Math.max(0, (this.host.measure(stageS * 1000)?.bytes ?? 0) - readBytes) * 8) / (this.host.needBps() ?? Infinity);
+      // Au poids de la scène lue si elle dépasse la moyenne du film : une scène à 48 Mb/s passait pour portée par un lien de 46.
+      const sceneBps = Math.max(this.host.needBps() ?? Infinity, read > 0 ? (readBytes * 8) / read : 0);
+      const besideS = (Math.max(0, (this.host.measure(stageS * 1000)?.bytes ?? 0) - readBytes) * 8) / sceneBps;
       const carried = FluidPolicy.carries(read, stageS, first) || FluidPolicy.carries(read + besideS, stageS);
       if (!enough || this.closed || (!forced && !carried)) {
         fluid.cancelStage();
