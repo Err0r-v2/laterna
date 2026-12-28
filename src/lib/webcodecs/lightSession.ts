@@ -140,6 +140,17 @@ export class LightSession {
   }
 }
 
+/**
+ * Ce que la réponse a coûté au lien. La liste d'un film de trois heures fait 2,3 Mo et voyage compressée : comptée dépliée,
+ * elle prenait 4 s au lien bridé du labo, et la bascule y paraissait deux fois plus lente qu'elle n'est (28/12/2026).
+ */
+function wireBytes(res: Response, unpacked: number): number {
+  if (!res.headers.get("content-encoding")) return unpacked;
+  const entry = performance.getEntriesByName(res.url, "resource").at(-1) as PerformanceResourceTiming | undefined;
+  // Un navigateur qui ne le dit pas : une liste d'adresses se réduit d'au moins dix fois.
+  return entry?.encodedBodySize || Math.round(unpacked / 10);
+}
+
 /** `headersOnly` : Jellyfin ne répond qu'une fois le segment produit — savoir qu'il l'est ne coûte pas ses octets au lien. */
 async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false, onRate?: (bps: number) => void): Promise<Uint8Array> {
   for (let attempt = 0; ; attempt++) {
@@ -160,7 +171,7 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
       }
       if (res.ok) {
         const bytes = new Uint8Array(await res.arrayBuffer());
-        if (simulatorActive()) await simulateTransfer(bytes.byteLength, headersAt, AbortSignal.any([signal, late.signal]));
+        if (simulatorActive()) await simulateTransfer(wireBytes(res, bytes.byteLength), headersAt, AbortSignal.any([signal, late.signal]));
         // Comptée comme une lecture du fichier : la mesure du lien ne connaît qu'un lien. Le temps de l'encodeur
         // tombe avant les en-têtes, donc hors du débit.
         const endAt = performance.now();

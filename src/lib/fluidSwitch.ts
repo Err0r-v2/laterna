@@ -17,6 +17,7 @@ import {
 import { mbps, nextLighter, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
 import type { LinkMeasure } from "@/lib/slowLink";
 import { NetworkUnavailable } from "@/lib/webcodecs/byteSource";
+import { RELOAD_LEAD_S } from "@/lib/webcodecs/dualReader";
 import { LightSession } from "@/lib/webcodecs/lightSession";
 import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 import { isWebKit } from "@/lib/webkitEngine";
@@ -99,6 +100,8 @@ export class FluidSwitch {
   private failures = 0;
   private closed = false;
   private lastHead = 0;
+  /** Le segment d'un rechargement se charge : l'original lui laisse le lien jusqu'à la décision suivante. */
+  private holding = false;
   /** Bascules, retours, essais ratés — au bilan de la séance. */
   readonly counts = { down: 0, up: 0, tries: 0, cancelled: 0, reloads: 0 };
   private lightSince: number | null = null;
@@ -185,6 +188,10 @@ export class FluidSwitch {
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
       };
       const action: FluidAction = this.playing ? this.policy.light({ ...tick, lightBps: this.playing.step.targetBps }) : this.policy.original(tick);
+      if (this.holding && action !== "switch" && action !== "reload") {
+        this.holding = false;
+        fluid.yieldLink(false);
+      }
       // Pendant une coupure, une seule chose a un sens : demander tout de suite ce qui repartira le premier.
       if (unstable && (action !== "prepare" || this.playing)) return;
       if (video.seeking && action !== "prepare" && action !== "reload") return;
@@ -247,6 +254,8 @@ export class FluidSwitch {
       .finally(() => {
         clearInterval(limit);
         if (!this.playing) fluid?.yieldLink(false);
+        // L'avance courte n'attend pas le tour suivant.
+        if (preparation.state === "ready") this.tick();
       });
   }
 
@@ -323,6 +332,8 @@ export class FluidSwitch {
 
   private cancel(why: string): void {
     this.dropSpare();
+    if (this.holding && !this.playing) this.host.playback()?.fluid?.yieldLink(false);
+    this.holding = false;
     const { preparation } = this;
     if (!preparation) return;
     preparation.cancelled = true;
@@ -355,6 +366,7 @@ export class FluidSwitch {
     const fluid = this.host.playback()?.fluid;
     if (this.busy || !preparation || !opened || !fluid) return;
     this.busy = true;
+    this.holding = false;
     const before = this.playing;
     const from = fluid.leadS;
     let loadMs: number | null = null;
@@ -365,7 +377,11 @@ export class FluidSwitch {
         const index = fluid.joinIndex(opened.session);
         // Une image clé allégée trop loin ou trop près : le tour suivant regardera de nouveau, l'avance fond.
         if (index === null) {
-          if (from > 2) return;
+          if (from > RELOAD_LEAD_S) {
+            fluid.warmReload(opened.session);
+            this.holding = true;
+            return;
+          }
           reload = true;
         } else {
           const askedAt = performance.now();
@@ -402,7 +418,7 @@ export class FluidSwitch {
       this.host.log().note(`bascule fluide impossible (${(error instanceof Error ? error.message : String(error)).slice(0, 80)})`);
       if (this.preparation === preparation && this.playing !== opened) this.cancel("raccord impossible");
     } finally {
-      if (!this.playing) fluid.yieldLink(false);
+      if (!this.playing && !this.holding) fluid.yieldLink(false);
       this.busy = false;
     }
   }

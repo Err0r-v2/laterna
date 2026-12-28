@@ -16,6 +16,8 @@ import { trace } from "./trace";
 
 /** Le raccord le plus proche de la tête : de quoi envoyer et décoder l'image clé avant qu'elle soit due. */
 export const JOIN_MARGIN_S = 1.5;
+/** L'avance sous laquelle un raccord devenu impossible devient un rechargement de la position. */
+export const RELOAD_LEAD_S = 2;
 /**
  * Une trame de son au plus (AC-3 : 32 ms). Les deux sons ne découpent pas aux mêmes instants : reprendre à la première
  * trame entière laissait un trou de 15 ms ; la norme, elle, accepte un recouvrement et coupe la trame d'avant.
@@ -71,6 +73,17 @@ export class DualReader implements SegmentReader {
     const end = Math.min(ends.image, ends.sound ?? Infinity);
     const index = session.segments.findLastIndex((s) => s.at + delay <= end);
     return index >= 0 && session.segments[index].at + delay >= ends.head + JOIN_MARGIN_S ? index : null;
+  }
+
+  /**
+   * Trop peu d'avance pour un raccord : la position sera rechargée au bout de ce qui reste. Ses segments se chargent dès
+   * maintenant, au lieu d'attendre que le film soit arrêté.
+   */
+  warmReload(session: LightSession, ends: SourceEnds): void {
+    const end = Math.min(ends.image, ends.sound ?? Infinity) - this.delay;
+    const index = segmentIndexAt(session.segments, Math.max(0, Math.max(ends.head - this.delay, end - RELOAD_LEAD_S)));
+    session.warm(index);
+    session.warm(index + 1);
   }
 
   /** Passe à cette version allégée. `hard` : la position va être rechargée, il n'y a pas d'avance à raccorder. */

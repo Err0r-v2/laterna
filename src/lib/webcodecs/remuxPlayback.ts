@@ -410,6 +410,8 @@ export interface FluidPort {
   /** Depuis combien de temps l'original attend un morceau sans rien recevoir. Zéro : il ne demande rien. */
   readonly awaitedMs: number;
   joinIndex(session: LightSession): number | null;
+  /** Charge d'avance ce qu'un rechargement de la position demandera. */
+  warmReload(session: LightSession): void;
   toLight(session: LightSession, reload: boolean): Promise<boolean>;
   stage(enough: (seconds: number, bytes: number) => boolean): Promise<boolean>;
   cancelStage(): void;
@@ -633,6 +635,7 @@ export class RemuxPlayback {
         if (now && self.source instanceof HttpByteSource) self.source.dropReadahead();
       },
       joinIndex: (session) => self.dual?.joinIndex(session, ends()) ?? null,
+      warmReload: (session) => self.dual?.warmReload(session, ends()),
       toLight: async (session, reload) => {
         const { mse, dual } = self;
         if (!mse || !dual) return false;
