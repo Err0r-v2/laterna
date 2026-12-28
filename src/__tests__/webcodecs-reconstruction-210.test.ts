@@ -501,14 +501,29 @@ describe("ce qui arrive pendant la reconstruction", () => {
     expect(video.currentTime).toBe(300);
   });
 
-  it("une source neuve refusée passe la main, sans se dire perdue", async () => {
-    const { playback, fluid, onError } = await playing();
+  it("deux sauts relatifs pendant la réouverture s'ajoutent, et la position rendue est la leur", async () => {
+    const { video, playback, fluid } = await playing();
+    video.advance(100);
+    await fluid.rebuild(light(2000).session);
+    expect(video.currentTime).toBe(0);
+    for (const expected of [110, 120]) {
+      void playback.seek(playback.position + 10);
+      expect([playback.position, playback.seekPending]).toEqual([expected, true]);
+    }
+    await until(() => fluid.joins === 1 && fluid.leadS > 5 && !playback.seekPending, "arrivé");
+    expect([video.currentTime, playback.position]).toEqual([120, 120]);
+  });
+
+  it("une source neuve refusée passe la main, sans se dire perdue, et sans perdre la position", async () => {
+    const { video, playback, fluid, onError } = await playing();
+    video.advance(103);
+    onError.mockImplementation(() => expect(playback.position).toBe(103));
     Source.refuse = AAC;
     expect(await fluid.rebuild(light(2000).session)).toBe(true);
     await until(() => onError.mock.calls.length > 0, "l'hôte est prévenu");
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0][0]).toContain("reconstruction impossible");
-    expect([onError.mock.calls[0][1], playback.lost, fluid.gone]).toEqual(["playback", false, true]);
+    expect([onError.mock.calls[0][1], playback.lost, fluid.gone, playback.position]).toEqual(["playback", false, true, 103]);
   });
 
   it("un segment introuvable : l'erreur remonte, et le film joue toujours sur l'ancienne source", async () => {

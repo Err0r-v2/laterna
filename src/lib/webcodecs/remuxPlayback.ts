@@ -619,6 +619,11 @@ export class RemuxPlayback {
   private rebuilding = false;
   /** L'ouverture de la source refaite, tant qu'elle dure : un saut demandé pendant ce temps l'attend. */
   private reopening: Promise<void> | null = null;
+  /**
+   * Où le film en est quand aucune source ne peut le dire : le saut qui attend `reopening`, ou la place d'une réouverture échouée.
+   * Sans elle, un second « +10 s » pendant la coupure repartait de l'ancienne position, et l'hôte à qui la main est rendue lisait 0.
+   */
+  private heldAt: number | null = null;
 
   /** Voir `FluidPort.rebuild`. */
   private async rebuildOn(session: LightSession | null): Promise<boolean> {
@@ -646,6 +651,7 @@ export class RemuxPlayback {
             .catch((error: unknown) => {
               // L'élément n'a plus de source, et plus rien ici ne lui en rendra une : la main passe au lecteur serveur.
               if (this.destroyed) return;
+              this.heldAt ??= next.wantedHead;
               this.mse = null;
               this.options.onError(`reconstruction impossible : ${error instanceof Error ? error.message : String(error)}`, "playback");
             })
@@ -873,7 +879,7 @@ export class RemuxPlayback {
   /** See MseSource.lost: the platform took the source, and only a rebuild brings it back. */
   /** Voir `MseSource.seekPending`. Faux sans source : il n'y a alors rien en cours. */
   get seekPending(): boolean {
-    return this.mse?.seekPending ?? false;
+    return (this.reopening !== null && this.heldAt !== null) || (this.mse?.seekPending ?? false);
   }
 
   get lost(): boolean {
@@ -901,12 +907,21 @@ export class RemuxPlayback {
   }
 
   get position(): number {
-    return this.mse?.position ?? 0;
+    return this.heldAt ?? this.mse?.position ?? 0;
   }
 
   seek(seconds: number): Promise<void> {
     // Une source en train de s'ouvrir n'a pas encore ses tampons : ce qu'un saut y lirait serait perdu.
-    if (this.reopening) return this.reopening.then(() => this.mse?.seek(seconds));
+    // Le dernier demandé l'emporte ; si la réouverture échoue, l'hôte reprend à cette place.
+    if (this.reopening) {
+      this.heldAt = seconds;
+      return this.reopening.then(() => {
+        const target = this.heldAt;
+        if (!this.mse || target === null) return;
+        this.heldAt = null;
+        return this.mse.seek(target);
+      });
+    }
     return this.mse?.seek(seconds) ?? Promise.resolve();
   }
 
