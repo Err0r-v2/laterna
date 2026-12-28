@@ -185,12 +185,14 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
       }
       if (res.ok) {
         const bytes = new Uint8Array(await res.arrayBuffer());
-        if (simulatorActive()) await simulateTransfer(wireBytes(res, bytes.byteLength), headersAt, AbortSignal.any([signal, late.signal]));
+        const wire = wireBytes(res, bytes.byteLength);
+        if (simulatorActive()) await simulateTransfer(wire, headersAt, AbortSignal.any([signal, late.signal]));
         // Comptée comme une lecture du fichier : la mesure du lien ne connaît qu'un lien. Le temps de l'encodeur
-        // tombe avant les en-têtes, donc hors du débit.
+        // tombe avant les en-têtes, donc hors du débit. Ses octets sur le fil : la liste, comptée dépliée, faisait paraître
+        // le lien trop rapide pendant la préparation, et la première version se choisissait trop haut.
         const endAt = performance.now();
-        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, null);
-        if (bytes.byteLength >= 100_000 && endAt - headersAt >= 5) onRate?.((bytes.byteLength * 8000) / (endAt - headersAt));
+        diagRequest(sentAt, headersAt, endAt, wire, null);
+        if (wire >= 100_000 && endAt - headersAt >= 5) onRate?.((wire * 8000) / (endAt - headersAt));
         return bytes;
       }
       if (res.status < 500 || attempt >= RETRY_MS.length) throw new Error(`segment allégé ${res.status}`);

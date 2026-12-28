@@ -11,11 +11,13 @@ import { takeLumenFacts } from "./lumenFacts";
 import { displayIsHdr, hdrLightCap } from "./hdrDisplay";
 import { NO_INDEX_REACH_SECONDS, reachable } from "./seekArrival";
 import { playerWarning, type PlayerWarning } from "./playerWarning";
-import { HttpByteSource, type ByteSource, type DiskChunks, type HeldBytes } from "./byteSource";
+import { HttpByteSource, isReadAbandoned, type ByteSource, type DiskChunks, type HeldBytes } from "./byteSource";
 import { fromMatroskaTrack, type PlayerTrack } from "./playerTrack";
 import { keptRangeAt, type MatroskaFile, type MatroskaTrack, type MediaSample } from "./matroska";
 import { forgetMediaHeader, mediaHeaderKey, openMediaFile } from "./mediaFile";
 import { MseSource, type RecoveryFacts, type UnreadableZoneEvent } from "./mseSource";
+import { codecFamily } from "./mseSupport";
+import { isWebKit } from "@/lib/webkitEngine";
 import { choosePlaybackPath, NATIVE_PATH, type ChosenPath } from "./pathSelector";
 import type { AudioLeadGap } from "./audioLeadGap";
 import type { SeekServed } from "./mseTypes";
@@ -424,6 +426,10 @@ export interface FluidPort {
    * Refait la source du `<video>` à la position courante, sur cette version (`null` : l'original), avec le son de celle-ci : la seule
    * façon de changer de codec sur WebKit. Une coupure courte et visible, sans recharger la page ni passer au lecteur serveur.
    * Même contrat que `toLight` : `true` dès que c'est accepté, puis `joins` avance quand le premier segment est posé.
+   *
+   * Le film continue pendant que le premier segment se charge ; `rebuild(null)` attend même que la tête arrive à l'original préparé
+   * par `stage`. `false` ou une erreur : l'ancienne source joue toujours. Une fois accepté, un échec passe par `onError`, sans
+   * `lost` : l'hôte prend le lecteur serveur.
    */
   rebuild(session: LightSession | null): Promise<boolean>;
 }
@@ -537,6 +543,7 @@ export class RemuxPlayback {
     probeDecodingInfo(plan.videoMimeType, this.videoTrack, this.source.size, plan.durationSeconds);
     this.dual = this.fluid ? new DualReader(this.remuxer, plan) : null;
     this.plan = plan;
+    this.buffered = plan;
     this.mse = await MseSource.attach(
       this.video,
       this.dual ?? this.remuxer,
@@ -606,6 +613,54 @@ export class RemuxPlayback {
   }
 
   private plan: RemuxPlan | null = null;
+  /** Le plan de la source que l'élément tient : celui de l'original, ou celui d'une version allégée (`rebuildOn`). */
+  private buffered: RemuxPlan | null = null;
+  /** Une reconstruction se prépare : une seule à la fois. */
+  private rebuilding = false;
+  /** L'ouverture de la source refaite, tant qu'elle dure : un saut demandé pendant ce temps l'attend. */
+  private reopening: Promise<void> | null = null;
+
+  /** Voir `FluidPort.rebuild`. */
+  private async rebuildOn(session: LightSession | null): Promise<boolean> {
+    const { mse, dual } = this;
+    if (!mse || !dual || this.rebuilding || this.reopening) return false;
+    this.rebuilding = true;
+    const stopped = () => this.destroyed || this.mse !== mse || mse.lost;
+    const head = () => mse.wantedHead;
+    // Ce que l'original télécharge d'avance prendrait le lien que la version allégée attend — ou l'inverse.
+    this.source.holdReadahead?.(session !== null);
+    let done = false;
+    try {
+      // Tant que ce n'est pas chargé, l'élément garde sa source et le film continue.
+      const loaded = await (session ? dual.loadLight(session, head, stopped) : dual.loadOriginal(head, stopped));
+      if (!loaded || stopped()) return false;
+      done = await mse.reopen(
+        (at) => {
+          const plan = dual.reopenAt(session, at);
+          if (plan) this.buffered = plan;
+          return plan;
+        },
+        (next, opened) => {
+          this.mse = next;
+          this.reopening = opened
+            .catch((error: unknown) => {
+              // L'élément n'a plus de source, et plus rien ici ne lui en rendra une : la main passe au lecteur serveur.
+              if (this.destroyed) return;
+              this.mse = null;
+              this.options.onError(`reconstruction impossible : ${error instanceof Error ? error.message : String(error)}`, "playback");
+            })
+            .finally(() => (this.reopening = null));
+        }
+      );
+      return done;
+    } catch (error) {
+      if (this.destroyed || isReadAbandoned(error)) return false;
+      throw error;
+    } finally {
+      this.rebuilding = false;
+      if (!done && !this.destroyed) this.source.holdReadahead?.(dual.active === "light");
+    }
+  }
 
   private fluidPort(): FluidPort {
     // Le port lit l'instance au moment où on l'interroge : la source n'existe pas encore quand il est créé.
@@ -622,7 +677,10 @@ export class RemuxPlayback {
         return Math.max(0, Math.max(head, Math.min(image, sound ?? Infinity) - 3) - delay());
       },
       get sound() {
-        return { mime: self.plan?.audioMimeType ?? null, copied: !self.remuxer.diagnostics().transcodedAudio };
+        const mime = self.buffered?.audioMimeType ?? null;
+        // D'une autre famille que celui de l'original, il vient d'une version allégée : Jellyfin l'a ré-encodé.
+        const own = codecFamily(mime) === codecFamily(self.plan?.audioMimeType);
+        return { mime, copied: own && !self.remuxer.diagnostics().transcodedAudio };
       },
       get joins() {
         return self.mse?.joins ?? 0;
@@ -668,8 +726,13 @@ export class RemuxPlayback {
         self.dual?.cancelStage();
         if (self.dual?.active === "light") self.source.holdReadahead?.(true);
       },
-      needsRebuild: () => false,
-      rebuild: () => Promise.reject(new Error("reconstruction pas encore écrite")),
+      needsRebuild: (session) => {
+        const now = codecFamily(self.buffered?.audioMimeType);
+        const next = codecFamily(session ? session.audio?.mime : self.plan?.audioMimeType);
+        // Un son absent d'un côté n'est pas un codec qui change : c'est à qui choisit la version de la refuser.
+        return isWebKit() && now !== "" && next !== "" && now !== next;
+      },
+      rebuild: (session) => self.rebuildOn(session),
       toOriginal: async () => {
         const { mse, dual } = self;
         // Tant que la version allégée n'est pas arrivée à l'image clé préparée, sa lecture n'est pas interrompue.
@@ -842,6 +905,8 @@ export class RemuxPlayback {
   }
 
   seek(seconds: number): Promise<void> {
+    // Une source en train de s'ouvrir n'a pas encore ses tampons : ce qu'un saut y lirait serait perdu.
+    if (this.reopening) return this.reopening.then(() => this.mse?.seek(seconds));
     return this.mse?.seek(seconds) ?? Promise.resolve();
   }
 
