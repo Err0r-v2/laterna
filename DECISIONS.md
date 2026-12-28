@@ -4323,8 +4323,10 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   repris par `play` (`reloadedLighter`, « Automatique » seulement) **à la place** de la mémoire des deux
   minutes : une séance allégée reste allégée après un changement de piste, même la mémoire expirée. Un
   palier hérité le reste (`lighterCarried`, ne réarme rien) ; `lighterReloaded` sur le `start`.
-- *Dégressif* — sur le lecteur serveur déjà allégé, les mêmes règles visent le palier suivant :
-  `max(1,5, min(précédent / 2, mesuré / 2))` ; au plancher, plus de palier.
+- *Dégressif* — sur le lecteur serveur déjà allégé, les mêmes règles visent le palier suivant (`nextLighter`) :
+  `max(1,5, min(précédent / 2, mesuré / 2))`, puis, depuis le 28/12/2026, les marches fixes 1 / 0,6 / 0,35 Mbit/s ;
+  au plus bas, plus de palier. La première bascule et la mémoire des deux minutes restent à 1,5 au moins.
+- *Retour en cours de film* (28/12/2026, `linkClimb.ts`) — voir « Le film allégé revient de lui-même » plus bas.
 - *Écran final* « Lecture impossible : la connexion est trop lente. » (Réessayer · Fermer, qui ferme le
   lecteur) — seulement quand plus aucune bascule n'est possible : réglage « Originale », version allégée
   non permise, ou plancher atteint. Sans lenteur prouvée : l'ancien renoncement, l'ancien motif.
@@ -4356,7 +4358,7 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
 - *Choix gardés* — position, piste audio, sous-titre (index Jellyfin : adresse du fichier à côté, ou rang
   parmi les pistes du conteneur, `embeddedSubtitleIndexes`). Le relais `lighter` est hors `handedOver` :
   la lecture suivante repart sur le natif.
-- *D'une lecture à l'autre* — le film reste allégé jusqu'à sa fin. Une lecture lancée moins de 2 min
+- *D'une lecture à l'autre* — une lecture lancée moins de 2 min
   après une séance allégée, quel que soit le titre, démarre allégée au dernier palier (`carriedLighter`,
   `playbackQuality.ts`, posé par `PlaybackProvider` ; mémoire de page et `sessionStorage`, liée au compte,
   jamais persistante). C'est **la seule** mémoire de la version allégée : le palier d'une bascule voyage
@@ -4400,7 +4402,7 @@ rangé avec les connexions lentes, jamais contre le fichier.
 `nextLighter`, `lighterMaxWidth`, `LinkRecovery`, `SlowLog`), `slowLinkRunner.ts` (§79), `lighterPrewarm.ts`
 (`prewarmStatusOf`), `networkTrouble.ts`, `unsentPosition.ts`, `transcodePolicy.ts`, `prewarmSessions.ts`,
 `playbackQuality.ts` (`carriedLighter`), `serverReload.ts` (`shouldReloadDirect`, `directReloadIntent`,
-`reloadedLighter`), `linkSimulator.ts`, `slowLinkMonitor.ts`. **Appelants.** `ExperimentalPlayerHost`, `PlayerHost` / `ActivePlayer`,
+`reloadedLighter`), `linkSimulator.ts`, `slowLinkMonitor.ts`, `linkClimb.ts`. **Appelants.** `ExperimentalPlayerHost`, `PlayerHost` / `ActivePlayer`,
 `PlaybackProvider`, `PlayerControls` (Qualité), `usePlaybackSession`, `HttpByteSource`, routes `direct`,
 `playback/start`, `playback/stop`. **Tests.** `slowLinkPolicy.test.ts`, `lighterPrewarm.test.ts`,
 `linkSimulator.test.ts`, `ExperimentalPlayerHost.test.tsx` (« §78 », « les saccades »),
@@ -4472,7 +4474,8 @@ allégée et sans source plus lourde, rend `null` — le besoin retombe sur la s
 - plafond ordinaire (`pickMaxBitrate`) — la classe annoncée, jamais `downlink` (corrigé ce jour).
 **Seule exception, voulue** : `LinkRecovery` *efface* la mémoire des deux minutes sur la seule mesure (110 %
 du besoin d'origine tenus 10 s). Elle ne fait que lever une restriction — la lecture suivante revient au
-comportement ordinaire —, jamais en poser une. **Tests** : `ExperimentalPlayerHost.test.tsx` et
+comportement ordinaire —, jamais en poser une. Depuis le 28/12/2026, `LinkClimb` de même : une mesure prouvée deux
+fois *remonte* la qualité, jamais elle ne la baisse. **Tests** : `ExperimentalPlayerHost.test.tsx` et
 `PlayerHost-connexion-lente.test.tsx` (« un lien mesuré très lent sans aucun blocage : ni préchauffage ni
 bascule »), `jellyfin-playback-start-route.test.ts` (« débit visé : le plafond recopié… »),
 `networkBitrate.test.ts`.
@@ -4496,6 +4499,41 @@ négociation. Un changement de titre (`titleChanged`) et la sortie d'« Automati
 nouvelle bascule annule la preuve de lien rétabli. L'abandon d'une ouverture native après 35 s sans image n'a
 jamais lieu page cachée ; le délai entier recommence au retour. Tests : `slowLinkRunner.test.ts`,
 `slowLink.test.ts`.
+
+**Le film allégé revient de lui-même en pleine qualité (28/12/2026).** Un creux de deux minutes laissait le reste du
+film en 480p, et avec les marches sous 1,5 Mbit/s, en 240p : seule la lecture suivante remontait. `LinkClimb`
+(`linkClimb.ts`, une instance par `ActivePlayer`, un pas par seconde pendant une version allégée) rend le film au
+lecteur natif quand le lien porte de nouveau l'original. D'après la remontée proposée par Err0r-v2.
+
+- *Mesurer sans gêner* — un palier de 350 kbit/s dit mal ce que le lien porterait, et Safari en HLS natif ne dit rien :
+  il faut une sonde, sur le vrai fichier, près de la position courante (`probeLink`). Trois secondes, 32 Mo et une fois
+  et demie le débit de l'original au plus ; arrêtée à une seconde si la réponse est déjà non. Seulement avec 12 s
+  d'avance, et abandonnée sous 6.
+- *Prouver deux fois* — première sonde après une minute de version allégée, seconde 10 s plus tard ; la plus basse des
+  deux doit valoir 1,3 fois le débit moyen de l'original (`ORIGINAL_SHARE`, la marge de §210). Une sonde décevante
+  double l'écart avant la suivante, d'une à dix minutes.
+- *Ne pas osciller* — une version allégée revenue moins de dix minutes après un retour est une rechute : l'attente
+  double (deux, quatre… dix minutes). Retenu par titre, et dans `sessionStorage` (`cine:link-climb`) : sur WebKit la
+  rechute recharge la page.
+- *Jamais* — en « Originale », en diffusion (ouverte ainsi ou lancée en route), en pause, pendant un saut ou une
+  coupure, page cachée, dans une image dans l'image ou le plein écran d'iOS (ils tiennent à l'élément), à moins de deux
+  minutes de la fin, ni quand le natif avait cédé pour autre chose que le lien (`nativeLeftForLink`) : il referait son
+  échec en boucle. Sur Safari, ni sans geste dans la page (§209).
+- *Même séance de spectateur* — `sessionBackToNative` rend la même lecture à la seconde même, avec ses pistes (index
+  Jellyfin) et sans rien de ce qui la tenait au lecteur serveur. `PlayerHost` la substitue à celle du fournisseur tant
+  que celle-ci n'a pas changé (`backToNative`) : l'ancien relais n'est plus le sien, une nouvelle bascule l'est. Vitesse,
+  volume et plein écran de la page ne tiennent pas au lecteur. Le palier retenu deux minutes est effacé.
+- *Un meilleur palier, à défaut* — l'original ne passe pas, mais `nextHeavier` trouve nettement mieux : hls.js
+  seulement, après trois fois l'attente (trois minutes au moins), préparé 15 s plus loin et pris à cet endroit ; une
+  préparation qui ne sert pas est refermée. Sans elle, un film trop lourd pour le lien restait en 240p sur un lien de
+  8 Mbit/s. **Jamais sur Safari** : il faudrait recharger la page pour un gain partiel.
+
+*Journal* : `slowLink` (« retour au lecteur natif à … », « montée préparée… », « montée abandonnée (…) »),
+`diag.climbProbes` au bilan (nombre de sondes, puis les huit dernières en Mb/s), `start` `why: "lighter"` avec
+« montée, palier … ». **Différent exprès** : la bascule fluide (§210) remonte dans le lecteur natif, sans coupure ; ici
+chaque passage en est une. **Non vérifié** : sur un vrai navigateur, la durée de la coupure et la relance du son par
+Safari. **Tests** : `linkClimb.test.ts`, `PlayerHost-retour-natif.test.tsx`, `PlayerHost-connexion-lente.test.tsx`
+(« la descente entière… »).
 
 ## 79. La connexion lente s'exécute à un seul endroit pour les deux lecteurs
 
@@ -11899,6 +11937,12 @@ rejouable : une clé choisie par la page (`lighterReady.ts`, elle passe le recha
 - **Une erreur se classe, puis se répare** (`lighterRepair.ts`, `useLighterRepair.ts`), d'après ce que le relais a servi
   (`noteLighterStream`). Trois réparations, 45 s ; le compteur ne repart qu'après 30 s de film. L'échelle du son n'est pas
   appelée pour ces séances : elle renégociait, revenait à `#t=`, et retenait un codec innocent.
+- **Une réparation ne remonte jamais une séance déjà sous 1,5 Mbit/s** (28/12/2026) : elle retombe à 1,5 depuis plus haut, et
+  garde le palier sinon.
+- **Le retour au natif (§78) se fait dans la page** (28/12/2026) : le natif n'ouvre pas de HLS, l'interdit d'une seconde séance
+  ne le concerne pas. L'élément est vidé avant, sinon Safari continue le flux. `reloadAttempt` est effacé : une rechute doit
+  pouvoir recharger, « une fois par séance » repart avec ce retour. Et sans geste dans la page rechargée
+  (`navigator.userActivation`), pas de retour : Safari refuserait de lancer le nouvel élément.
 
 - **Un déclenchement plus tôt, à seuils égaux** (27/12/2026, sur 97 bascules et 2 541 ouvertures du journal) :
   - l'ouverture se surveille jusqu'à l'image *qui bouge* (`moved`), plus jusqu'au lecteur construit : 14 s sans aucune règle sur un

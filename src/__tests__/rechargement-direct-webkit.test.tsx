@@ -277,10 +277,10 @@ describe("WebKit : la bascule natif → serveur recharge la page tout de suite",
 
 describe("une bascule rechargée qui casse se répare d'après sa vraie cause (§209)", () => {
   const segment = (n: number, over: Record<string, unknown> = {}) => ({ kind: "segment", n, status: 200, ms: 30, bytes: 10, whole: true, ...over });
-  const reload = async () => {
+  const reload = async (targetBps = 3_000_000) => {
     sessionStorage.setItem(
       PLAYER_RELOAD_INTENT_KEY,
-      JSON.stringify({ itemId: "film", title: "Film", resumeAt: 600, attempt: 1, server: true, carry: { direct: { decidedAt: Date.now(), opening: false, clean: true }, lighter: { ...STEP, targetBps: 3_000_000, real: true } } })
+      JSON.stringify({ itemId: "film", title: "Film", resumeAt: 600, attempt: 1, server: true, carry: { direct: { decidedAt: Date.now(), opening: false, clean: true }, lighter: { ...STEP, targetBps, real: true } } })
     );
     page();
     await advanceUntil(() => expect(starts()).toHaveLength(1));
@@ -340,6 +340,18 @@ describe("une bascule rechargée qui casse se répare d'après sa vraie cause (�
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     await advanceUntil(() => expect(starts()).toHaveLength(2));
     expect(String(starts()[1].trigger)).toContain("sans image");
+  }, 15_000);
+
+  it("une séance déjà sous 1,5 Mbit/s : aucune réparation ne la remonte", async () => {
+    await reload(600_000);
+    relay.requests = [segment(200, { status: 502, whole: false })];
+    await fail(4);
+    await advanceUntil(() => expect(starts()).toHaveLength(2));
+    // Trop lent : le palier le plus bas d'une réparation est 1,5 — plus lourd que celui-ci. L'écran, pas une montée.
+    relay.requests = [segment(201, { whole: false, ms: 0 })];
+    await act(() => vi.advanceTimersByTimeAsync(36_000));
+    await advanceUntil(() => expect(reported.some((r) => r.kind === "error")).toBe(true));
+    expect(startBodies.map((b) => b.maxBitrate)).toEqual(startBodies.map(() => 600_000));
   }, 15_000);
 
   it("le serveur ne produit rien : trois essais, puis l'écran, jamais une roue sans fin", async () => {

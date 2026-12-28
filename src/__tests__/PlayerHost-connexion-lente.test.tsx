@@ -109,6 +109,7 @@ vi.mock("hls.js", () => {
   return { default: Hls };
 });
 
+import { LinkClimb } from "@/lib/linkClimb";
 import { PlayerHost } from "@/components/PlayerHost";
 import { carriedLighter, forgetLighterCarry, writePlaybackQuality } from "@/lib/playbackQuality";
 import { forgetPrewarm } from "@/lib/lighterPrewarm";
@@ -787,6 +788,40 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     cleanup();
     expect(reported.find((r) => r.kind === "stop")!.fields.lighterCleared).toBeUndefined();
     expect(carriedLighter()).toEqual({ targetBps: 1_500_000, tier: 2 });
+  });
+
+  it("la descente entière en pleine lecture : 1,5 → 1 → 0,6 → 0,35, chacun repris de sa préparation ; au plus bas, le film continue sans erreur", async () => {
+    // Jellyfin sert le débit demandé : le besoin de chaque flux est celui de son palier.
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const res = await answer(url, init);
+      if (url !== "/api/jellyfin/playback/start") return res;
+      const { maxBitrate } = JSON.parse(String(init?.body)) as { maxBitrate: number };
+      const info = reponse.playbackInfo;
+      return { ok: true, status: 200, json: async () => ({ ...reponse, playbackInfo: { ...info, video: { ...info.video, bitRate: maxBitrate * 0.9 }, audio: { codec: "aac", channels: 2, bitRate: maxBitrate * 0.1 } } }) };
+    });
+    switchedTo({ targetBps: 1_500_000, tier: 1 });
+    const told = vi.spyOn(LinkClimb.prototype, "descended");
+    await mounted();
+    const switched = () => reported.filter((r) => r.kind === "start" && r.fields.why === "lighter").map((r) => r.fields);
+    for (const [linkMbps, stepMbps] of [[1.4, 1], [0.85, 0.6], [0.48, 0.35]]) {
+      await picture();
+      await act(async () => void fireEvent(video(), new Event("waiting")));
+      await flow((linkMbps * 1e6) / 8, 7);
+      for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      expect(switched().at(-1)).toMatchObject({ lighterMbps: stepMbps, prewarm: { used: true } });
+    }
+    expect(switched()).toHaveLength(3);
+    // La remontée l'apprend à chaque fois : c'est ce qui fait doubler son attente.
+    expect(told).toHaveBeenCalledTimes(3);
+    await picture();
+    await act(async () => void fireEvent(video(), new Event("waiting")));
+    await trickle(25_000, 20);
+    expect(switched()).toHaveLength(3);
+    expect(reported.filter((r) => r.kind === "error")).toHaveLength(0);
+    // Un creux ne fait pas repartir la lecture suivante en 240p.
+    cleanup();
+    expect(carriedLighter()?.targetBps).toBe(1_500_000);
   });
 
   it("le lien à 115 % du besoin classique pendant 10 s : la mémoire s'efface — la lecture suivante sera native", async () => {
