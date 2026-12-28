@@ -1166,6 +1166,11 @@ une chaîne répondait 500 (audit du 26/09/2026).
 **Voulu.** 400 et « Identifiants requis » pour ce qui est refusé ici, comme un champ vide : rien
 de plus précis à dire à qui envoie cela.
 
+**Un mot de passe refusé n'est pas renvoyé tel quel (28/12/2026).** Une télécommande bloquée sur OK a renvoyé six fois le
+même en dix secondes : autant d'échecs chez Jellyfin, et l'adresse de la maison bannie par le pare-feu. La page garde le dernier
+401 pendant dix secondes, pas plus : changé ailleurs, il devient peut-être le bon (`REFUSED_HOLD_MS`, `login/page.tsx`) et réaffiche son message sans rien envoyer ; un caractère changé
+part tout de suite, une panne (5xx) ou une attente imposée (429) se réessaie telle quelle. Tests : `login-recours.test.tsx`.
+
 **Décidé le 26/09/2026.**
 
 ## 31. La forme d'une fiche de titre sur téléphone
