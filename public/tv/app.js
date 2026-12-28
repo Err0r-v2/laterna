@@ -300,6 +300,9 @@
       if (kind === "poster" || !item.backdropUrl) return kind === "backdrop" ? "" : tmdbSize(item.posterUrl || "", "w342");
       return tmdbSize(item.backdropUrl, kind === "tile" ? "w780" : "w1280");
     }
+    // La vignette d'un épisode porte l'empreinte de son image. Sans elle, le navigateur gardait l'ancienne un jour
+    // ou plus : La casa de papel, réidentifiée, montrait encore les images de la version coréenne (28/12/2026).
+    if (item.thumbnailUrl && (kind === "thumb" || kind === "tile")) return item.thumbnailUrl + "&kind=" + kind;
     const url = kind === "poster" ? item.posterUrl : item.backdropUrl;
     if (url && kind === "thumb" && url.startsWith("/api/jellyfin/image?")) {
       return url.replace("kind=backdrop", "kind=backdrop-small");
@@ -1348,7 +1351,7 @@
       list.push({
         id: ep.jellyfinItemId, seriesId: id, season, code, type: "series", tmdbId: series.tmdbId, year: series.year, posterUrl: series.posterUrl,
         title: series.title, logoUrl: series.logoUrl, name: ep.title || "", subtitle: ep.title ? code + " · " + ep.title : code,
-        overview: ep.overview || "", positionTicks: ep.resumeTicks || 0, runtimeTicks: ep.runtimeTicks, seen: ep.watched
+        overview: ep.overview || "", thumbnailUrl: ep.thumbnailUrl, positionTicks: ep.resumeTicks || 0, runtimeTicks: ep.runtimeTicks, seen: ep.watched
       });
     }));
     return serial = { id, list, next: data.nextEpisode && data.nextEpisode.itemId, at: Date.now() };
