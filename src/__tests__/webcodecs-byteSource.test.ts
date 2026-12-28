@@ -54,6 +54,44 @@ const chunksAsked = () => [...new Set(asked.map(([from]) => from / CHUNK))].sort
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe("HttpByteSource", () => {
+  it("lue au fil de l'eau pour la bascule fluide, une plage rend les mêmes octets, et rien n'est lu ainsi sans elle", async () => {
+    let [streamed, whole] = [0, 0];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit & { headers?: Record<string, string> }) => {
+      if (init?.method === "HEAD") return { ok: true, headers: { get: () => String(SIZE) } };
+      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(init?.headers?.Range ?? "")!.map(Number);
+      const bytes = Uint8Array.from({ length: to - from + 1 }, (_, i) => (from + i) % 251);
+      return {
+        status: 206,
+        headers: { get: () => `bytes ${from}-${to}/${SIZE}` },
+        arrayBuffer: async () => (whole++, bytes.buffer),
+        get body() {
+          streamed++;
+          // Des morceaux inégaux, comme le réseau les rend.
+          let [at, size] = [0, 7];
+          return new ReadableStream<Uint8Array>({
+            pull(controller) {
+              if (at >= bytes.length) return controller.close();
+              controller.enqueue(bytes.slice(at, at + size));
+              at += size;
+              size = (size * 3) % 100_003;
+            },
+          });
+        },
+      };
+    });
+    const source = await HttpByteSource.open("/film.mkv");
+    await settle();
+    expect(streamed).toBe(0);
+    source.countArrivals = true;
+    const before = whole;
+    const read = await source.read(5 * CHUNK + 123, 300_000);
+    expect(streamed).toBeGreaterThan(0);
+    expect(whole).toBe(before);
+    expect(read.length).toBe(300_000);
+    expect(read.every((byte, i) => byte === (5 * CHUNK + 123 + i) % 251)).toBe(true);
+    source.close();
+  });
+
   it("fetches both ends of the file before anyone asks", async () => {
     // A Matroska file is read from the front for its header and from wherever the Cues were
     // written for its index, which on a file made for streaming is the very end. Fetched one

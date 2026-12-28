@@ -12,7 +12,7 @@ import type { RemuxPlan } from "./remuxer";
 import type { SegmentReader } from "./segmentReader";
 import { joinSource, type JoinReport, type SourceEnds, type SourceJoin } from "./mseJoin";
 import { trace, traceRecent } from "./trace";
-import { diagInterval, diagNow, diagStallFacts } from "./playbackDiagnosis";
+import { diagArrivedAt, diagInterval, diagNow, diagStallFacts } from "./playbackDiagnosis";
 import { describeNetwork, isFileReplaced, isNetworkFailure, isReadAbandoned } from "./byteSource";
 import { networkUnstable } from "@/lib/networkTrouble";
 import { isUnreadableZone } from "./unreadableZone";
@@ -902,7 +902,7 @@ export class MseSource {
 
   private async runFill(): Promise<void> {
     // Une zone illisible : le lecteur de fichier est resté devant elle, et il n'y a rien d'autre à lire.
-    if (this.destroyed || this.ended || this.changing || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
+    if (this.destroyed || this.ended || this.changing || this.readingHold || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
     if (this.sourceGone()) return this.announceLoss();
     // À chaque battement d'horloge aussi, pas seulement après un envoi : une avance bornée par la
     // place du son (`audioRoom`) n'envoie plus rien, et l'arrière qui la bornait ne serait alors
@@ -1942,7 +1942,10 @@ export class MseSource {
       // Un saut demandé pendant l'attente repositionne tout lui-même : ce changement n'a plus d'objet.
       if (!hard && (this.generation !== generation || this.seekState.requested !== null)) return false;
       join = choose(this.ends);
-      if (join) this.join = join;
+      if (join) {
+        this.join = join;
+        this.readingHold = null;
+      }
     } finally {
       this.changing = false;
     }
@@ -1956,6 +1959,37 @@ export class MseSource {
     else this.resumeReading();
     void this.fill();
     return join !== null;
+  }
+
+  /**
+   * Suspend la lecture, morceau en route compris, puis la reprend où elle en était (DECISIONS.md §210). Le film presque arrêté sur un
+   * lien tombé, ce morceau ne vaut plus une demi-seconde d'image et retient dix-sept secondes la version qui le ferait repartir.
+   * Un changement de source accepté lève la suspension. Rend si elle est posée.
+   */
+  holdReading(held: boolean): boolean {
+    if (held) {
+      if (this.readingHold) return true;
+      if (!this.canReloadSource || !this.remuxer.seekable) return false;
+      this.readingHold = { at: Date.now(), generation: this.generation };
+      this.remuxer.abandonReads();
+      return true;
+    }
+    const hold = this.readingHold;
+    this.readingHold = null;
+    if (!hold || this.destroyed) return false;
+    this.lastAppendAt = Date.now();
+    // Un saut a tout repositionné entre-temps : il n'y a qu'à lire. Et la boucle coupée finit d'abord, son dernier morceau envoyé.
+    void Promise.resolve(this.fillTask).then(() => {
+      if (this.destroyed || this.readingHold) return;
+      if (this.generation === hold.generation && !this.changing) this.resumeReading();
+      void this.fill();
+    });
+    return false;
+  }
+  private readingHold: { at: number; generation: number } | null = null;
+  /** Depuis combien de temps la lecture est suspendue ; 0 : elle ne l'est pas. */
+  get readingHeldMs(): number {
+    return this.readingHold ? Math.max(1, Date.now() - this.readingHold.at) : 0;
   }
 
   /** Où le film en est, ou va être : la cible d'un saut pas encore arrivé, sinon la tête. */
@@ -2205,6 +2239,8 @@ export class MseSource {
   }
 
   private networkSilentMs(): number {
+    // Suspendue pour une version allégée, c'est elle qui attend : une vraie coupure se voit toujours, sur ses octets à elle.
+    if (this.readingHold) return Date.now() - Math.max(this.readingHold.at, diagArrivedAt());
     try {
       return (this.remuxer as { networkSilentMs?: () => number }).networkSilentMs?.() ?? 0;
     } catch {
@@ -2306,6 +2342,7 @@ export class MseSource {
     // guessing how long a segment takes to arrive — and guessing short, as a 4K file over a slow
     // link showed, means seeking again to the very place already being fetched.
     if (this.fillTask) return;
+    if (this.readingHold) return;
     // Une coupure tenue attend son prochain essai (§97) : une reprise relirait sur le même réseau
     // absent en vidant les tampons. La borne est `watchForOutage`.
     if (this.outageHold) return;

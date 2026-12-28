@@ -41,6 +41,20 @@ describe("le simulateur de connexion", () => {
     expect(done).toBe(true);
   });
 
+  it("dit ce qui arrive à mesure, et pas un octet de trop à la fin", async () => {
+    vi.useFakeTimers();
+    armLinkSimulator();
+    setSimulatedLink({ mbps: 8 });
+    let got = 0;
+    const transfer = simulateTransfer(1_000_000, performance.now(), null, (bytes) => (got += bytes));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(got).toBeGreaterThan(300_000);
+    expect(got).toBeLessThan(700_000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await transfer;
+    expect(got).toBe(1_000_000);
+  });
+
   it("coupure totale : la requête échoue comme un réseau tombé ; coupure de 5 s : rétablie seule", () => {
     vi.useFakeTimers();
     armLinkSimulator();

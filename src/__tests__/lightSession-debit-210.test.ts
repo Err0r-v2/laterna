@@ -46,4 +46,18 @@ describe("le débit lu sur la liste d'une version allégée", () => {
   it("compte telle quelle une liste envoyée sans compression", async () => {
     expect((await bytesCounted(null))[0]).toBe(LIST.length);
   });
+
+  it("une préparation abandonnée coupe ses téléchargements", async () => {
+    let cut = false;
+    vi.stubGlobal(
+      "fetch",
+      (_url: string, { signal }: RequestInit) =>
+        new Promise((_, reject) => signal!.addEventListener("abort", () => ((cut = true), reject(new DOMException("coupé", "AbortError")))))
+    );
+    const abort = new AbortController();
+    const opening = LightSession.open("https://banc.test/main.m3u8", 0, { signal: abort.signal });
+    abort.abort();
+    await expect(opening).rejects.toThrow("coupé");
+    expect(cut).toBe(true);
+  });
 });
