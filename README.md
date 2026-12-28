@@ -2,7 +2,7 @@
 
 <img src="public/icon.svg" alt="Laterna" width="112">
 
-# Laterna
+# Laterna for Jellyfin
 
 **Your Jellyfin server, as a cinema.**<br>
 A self-hosted cinema for the whole household:
