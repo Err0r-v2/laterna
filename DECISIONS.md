@@ -11881,8 +11881,8 @@ inscrite par `/api/lab/switch`. La négociation y est toujours marquée `prewarm
 **Ce que le banc ne peut pas dire.** Le WebKit de Playwright ne lit pas le HLS natif : les segments que Safari redemande après
 le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
 
-**À retirer.** Ce que ce labo, « Sans recharger » et l'essai à heure fixe touchent hors de leurs dossiers porte la même mention,
-« Labo à retirer (§207) » ; `TrialPolicy` et `FluidHost.trial` (§210) en sont aussi.
+**À l'écart de la lecture.** Le relais de flux, la porte et la bascule fluide ne connaissent les labos que par les lignes marquées
+« Labo (§207) » ; `TrialPolicy` et `FluidHost.trial` (§210) en sont aussi.
 
 **Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
 

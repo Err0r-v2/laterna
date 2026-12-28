@@ -1,7 +1,7 @@
 /**
- * Labo à retirer (§207), avec `TrialPolicy` : l'essai à heure fixe (DECISIONS.md §210). Le lecteur change de source à intervalles réguliers,
- * pour voir et entendre les raccords là où un simulateur ne prouve rien — Safari. Allumé depuis `/labo`, dans cet onglet, deux
- * heures. Le lien bridé, qui reste, est dans `fluidTrial.ts`.
+ * L'essai à heure fixe du labo (DECISIONS.md §210, `TrialPolicy`). Le lecteur change de source à intervalles réguliers, pour
+ * voir et entendre les raccords là où un simulateur ne prouve rien — Safari. Allumé depuis `/labo`, dans cet onglet, deux
+ * heures. Le lien bridé est dans `fluidTrial.ts`.
  */
 const KEY = "cine:bascule-heure-fixe";
 const LASTS_MS = 2 * 3600_000;

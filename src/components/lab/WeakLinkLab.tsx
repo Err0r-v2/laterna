@@ -16,7 +16,7 @@ import {
   weakLinkChoice,
   type WeakLinkChoice,
 } from "@/lib/fluidTrial";
-import { setTimedTrial, timedTrialMode } from "@/lib/labTimedTrial"; // Labo à retirer (§207)
+import { setTimedTrial, timedTrialMode } from "@/lib/labTimedTrial";
 import { forgetLighterCarry, usePlaybackQuality, writePlaybackQuality } from "@/lib/playbackQuality";
 
 /**
@@ -24,7 +24,7 @@ import { forgetLighterCarry, usePlaybackQuality, writePlaybackQuality } from "@/
  * lien. Le film s'ouvre par-dessus cette page, qui tient le lien (`fluidTrial.ts`) jusqu'à sa fermeture.
  */
 
-// Labo à retirer (§207) : `minuterie`, ici et plus bas, l'essai à heure fixe (`labTimedTrial.ts`).
+// `minuterie` : l'essai à heure fixe (`labTimedTrial.ts`).
 type Choice = WeakLinkChoice | "minuterie";
 const CHOICES: readonly Choice[] = [...WEAK_LINKS, "minuterie"];
 const keyOf = (choice: Choice) => choice.replace(".", "_");
@@ -54,7 +54,7 @@ export function WeakLinkLab() {
     if (!open && playing.current) {
       endWeakLink();
       if (forThisFilm.current) {
-        setTimedTrial(false); // Labo à retirer (§207)
+        setTimedTrial(false);
         setFluidTrial(null);
       }
       forThisFilm.current = false;

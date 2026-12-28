@@ -298,7 +298,7 @@ const ADMIN_ONLY_READS: RegExp[] = [
   // compris. La route le vérifie aussi (`adminOnly`) ; ses écritures (scan, décision) ne sont pas dans la
   // liste blanche des comptes.
   /^\/api\/admin\/subsync(\/|$)/,
-  // Labo à retirer (§207) : ce que Safari a demandé pendant un essai. La route le vérifie aussi ; son
+  // Labo (§207) : ce que Safari a demandé pendant un essai. La route le vérifie aussi ; son
   // écriture n'est pas dans la liste blanche des comptes.
   /^\/api\/lab\/switch\/?$/,
 ];
@@ -355,8 +355,8 @@ const ADMIN_ONLY_PAGES = new Set([
   "jellyfin",
   "jellyseerr",
   "labo",
-  "labo-bascule", // Labo à retirer (§207)
-  "labo-mse", // Labo à retirer (§207)
+  "labo-bascule",
+  "labo-mse",
   "parametres",
   "person",
   "qbittorrent",

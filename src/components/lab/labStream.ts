@@ -1,4 +1,4 @@
-// Labo à retirer (§207), avec le second des deux onglets qui s'en servent.
+// Labo (§207) : commun aux essais avec et sans rechargement.
 
 /** La séance Jellyfin d'un essai, de quoi l'arrêter. */
 export interface LabStream {

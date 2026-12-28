@@ -5,9 +5,9 @@ import { ArrowLeft } from "lucide-react";
 import { useT } from "@/components/TranslationProvider";
 import { OtherTests } from "@/components/lab/OtherTests";
 import { WeakLinkLab } from "@/components/lab/WeakLinkLab";
-import { MseLab } from "@/components/mseLab/MseLab"; // Labo à retirer (§207)
-import { stopLab } from "@/components/switchLab/labStore"; // Labo à retirer (§207)
-import { SwitchLab } from "@/components/switchLab/SwitchLab"; // Labo à retirer (§207)
+import { MseLab } from "@/components/mseLab/MseLab";
+import { stopLab } from "@/components/switchLab/labStore";
+import { SwitchLab } from "@/components/switchLab/SwitchLab";
 import { LAB_TABS, labHref, type LabTab } from "@/lib/labTabs";
 
 /** Le labo de l'administrateur (`/labo`) : un essai à la fois, pensé pour un iPhone tenu en main. */
@@ -16,7 +16,7 @@ export function Lab({ first }: { first: LabTab }) {
   const [tab, setTab] = useState(first);
   const open = (next: LabTab) => {
     if (next === tab) return;
-    // Labo à retirer (§207) : l'essai avec rechargement vit hors de React : quitté en route, il rechargerait la page sous l'autre.
+    // L'essai avec rechargement vit hors de React : quitté en route, il rechargerait la page sous l'autre.
     stopLab();
     window.history.replaceState(window.history.state, "", labHref(next));
     setTab(next);
@@ -37,7 +37,6 @@ export function Lab({ first }: { first: LabTab }) {
           </button>
         ))}
       </div>
-      {/* Labo à retirer (§207) : `source` et `bascule`. */}
       {tab === "faible" ? <WeakLinkLab /> : tab === "source" ? <MseLab /> : tab === "bascule" ? <SwitchLab /> : <OtherTests />}
     </main>
   );

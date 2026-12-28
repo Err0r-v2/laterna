@@ -7,7 +7,7 @@ import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/n
 import { negotiateLight } from "@/lib/fluidNegotiation";
 import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
 import { fluidTrialMode, runWeakLink } from "@/lib/fluidTrial";
-import { timedTrialMode } from "@/lib/labTimedTrial"; // Labo à retirer (§207)
+import { timedTrialMode } from "@/lib/labTimedTrial"; // Labo (§207)
 import { networkUnstable } from "@/lib/networkTrouble";
 import type { SlowLog } from "@/lib/slowLinkPolicy";
 import { ExternalSubtitleTrack, isExternalTrack } from "@/lib/webcodecs/externalSubtitles";
@@ -96,10 +96,10 @@ export function useFluidSwitch({
       fluidRef.current = null;
       setSource("original");
       if (!playback.fluid) return;
-      const timed = timedTrialMode(); // Labo à retirer (§207)
+      const timed = timedTrialMode(); // Labo (§207)
       const mode = timed ?? fluidTrialMode();
       const fluid = new FluidSwitch({
-        trial: timed !== null, // Labo à retirer (§207)
+        trial: timed !== null, // Labo (§207)
         playback: () => (remuxRef.current === playback ? playback : null),
         video: () => videoElRef.current,
         needBps: () => needBpsRef.current,

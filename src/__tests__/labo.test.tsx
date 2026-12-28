@@ -152,7 +152,6 @@ describe("la page", () => {
   });
 });
 
-// Labo à retirer (§207).
 describe("l'essai à heure fixe", () => {
   it("s'allume à la place du lien bridé, s'éteint avec le film, et cède au lien choisi ensuite", async () => {
     const { Lab } = await import("@/components/lab/Lab");
