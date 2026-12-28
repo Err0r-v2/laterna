@@ -11947,6 +11947,13 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Une coupure prépare aussi** (`SILENT_LEAD_S`) : sous quinze secondes d'avance et rien de reçu, la version la plus légère se
   demande sans attendre une mesure. La demande est refaite tant que le lien se tait, sans compter comme un échec (`insist`), et la
   lecture en avance déjà partie est coupée : au retour, ses morceaux prenaient cinq sixièmes du lien.
+- **Une avance courte est normale sur un film très lourd** (7 à 8 s à 64 Mb/s sur iPhone, tampon plein). Une fois l'avance
+  installée (`settled`), le lien se lit au plus bas de la moyenne et des quatre dernières secondes (`readLink`), une seconde de
+  lenteur suffit si tout serait vide en moins de dix, et l'avance déjà demandée est coupée. Jamais à l'ouverture ni après un
+  saut : le lien s'y mesure trop bas, et un lien suffisant passait en allégée.
+- **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
+- **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
+  seconde par seconde, et le film s'arrêtait autant ou plus.
 - **Une source adoptée n'est plus jamais fermée sous le lecteur**, même si son premier segment tarde (`joined`).
 - **Une coupure ne jette pas ce qui est prêt.** Au retour du lien, un segment allégé arrive bien avant l'original : la position
   est rechargée dessus, coupure tenue ou non (`canReloadSource`).
