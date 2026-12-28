@@ -1,0 +1,51 @@
+import { detectCodecSupport } from "@/lib/codecSupport";
+import { touchHintHeaders } from "@/lib/deviceLabel";
+import type { FluidHost, Negotiated } from "@/lib/fluidSwitch";
+
+/** La version allégée de la bascule fluide (DECISIONS.md §210), demandée par la route de lecture ordinaire. */
+export async function negotiateLight(
+  itemId: string,
+  audioStreamIndex: number | undefined,
+  ...[step, at, sound, signal]: Parameters<FluidHost["negotiate"]>
+): Promise<Negotiated> {
+  const support = await detectCodecSupport();
+  const res = await fetch("/api/jellyfin/playback/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...touchHintHeaders() },
+    body: JSON.stringify({
+      itemId,
+      maxBitrate: step.targetBps,
+      lighter: true,
+      // Rien d'annoncé à Jellyfin : la séance du film reste celle du lecteur.
+      prewarm: true,
+      audioStreamIndex,
+      startTicks: at > 0 ? Math.floor(at * 10_000_000) : undefined,
+      codecSupport: { video: support.video, audio: sound ? { [sound.codec]: true } : {} },
+      ...(sound?.copied ? { keepAudio: true } : {}),
+      disableAudioCodecs: [],
+      forCast: false,
+      nativeHls: false,
+    }),
+    signal,
+  });
+  if (!res.ok) throw new Error(`négociation ${res.status}`);
+  const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string };
+  const stop = () => stopAtJellyfin(itemId, data);
+  if (data.isDirectPlay || !data.manifestUrl) {
+    stop();
+    throw new Error("rien à alléger");
+  }
+  return { manifestUrl: data.manifestUrl, stop };
+}
+
+/** L'encodage de cette séance est arrêté chez Jellyfin. Part même pendant une fermeture de page. */
+function stopAtJellyfin(itemId: string, data: { manifestUrl?: string; playSessionId?: string; mediaSourceId?: string }): void {
+  if (!data.playSessionId) return;
+  const deviceId = data.manifestUrl ? new URL(data.manifestUrl, location.href).searchParams.get("DeviceId") : null;
+  void fetch("/api/jellyfin/playback/stop", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, deviceId: deviceId ?? "", prewarm: true }),
+    keepalive: true,
+  }).catch(() => {});
+}

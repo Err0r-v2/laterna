@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useT } from "@/components/TranslationProvider";
 import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
 import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
+import { negotiateLight } from "@/lib/fluidNegotiation";
 import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
 import { fluidTrialActive } from "@/lib/fluidTrial";
 import { networkUnstable } from "@/lib/networkTrouble";
@@ -93,7 +94,6 @@ export function useFluidSwitch({
       const trial = fluidTrialActive();
       const fluid = new FluidSwitch({
         trial,
-        itemId,
         playback: () => (remuxRef.current === playback ? playback : null),
         video: () => videoElRef.current,
         needBps: () => needBpsRef.current,
@@ -101,8 +101,12 @@ export function useFluidSwitch({
         allowed: () => autoLighterRef.current,
         blocked: () => latest.current.blocked || document.visibilityState === "hidden",
         unstable: networkUnstable,
-        audioStreamIndex: () =>
-          jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1),
+        negotiate: (...asked) =>
+          negotiateLight(
+            itemId,
+            jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1),
+            ...asked
+          ),
         log: () => slowLog,
         trace,
         report: (fields) => {

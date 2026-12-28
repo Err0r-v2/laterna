@@ -1,7 +1,5 @@
 "use client";
 
-import { detectCodecSupport } from "@/lib/codecSupport";
-import { touchHintHeaders } from "@/lib/deviceLabel";
 import {
   FluidPolicy,
   TrialPolicy,
@@ -36,8 +34,15 @@ const MAX_FAILURES = 2;
 /** Un raccord demandé et jamais posé : le segment n'est pas venu. */
 const JOIN_LIMIT_MS = 20_000;
 
+/** Une version allégée ouverte chez Jellyfin, et de quoi l'y arrêter. */
+export interface Negotiated {
+  manifestUrl: string;
+  stop: () => void;
+}
+
 export interface FluidHost {
-  itemId: string;
+  /** Demande cette version à Jellyfin. La seule chose que chaque installation fait à sa façon ; lève si elle ne l'a pas. */
+  negotiate(step: LighterStep, at: number, sound: { codec: string; copied: boolean } | null, signal: AbortSignal): Promise<Negotiated>;
   playback(): RemuxPlayback | null;
   video(): HTMLVideoElement | null;
   needBps(): number | null;
@@ -50,7 +55,6 @@ export interface FluidHost {
   blocked(): boolean;
   /** Des tentatives échouent : rien à préparer, mais ce qui est prêt peut servir. */
   unstable(): boolean;
-  audioStreamIndex(): number | undefined;
   log(): SlowLog;
   trace(text: string): void;
   report(fields: Record<string, unknown>): void;
@@ -240,36 +244,10 @@ export class FluidSwitch {
     // Là où la version allégée commencera : au bout de ce qui est déjà là. L'encodeur part de cet endroit.
     const at = fluid.joinTargetS;
     const sound = soundAsked(fluid.sound);
-    const support = await detectCodecSupport();
-    const res = await fetch("/api/jellyfin/playback/start", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...touchHintHeaders() },
-      body: JSON.stringify({
-        itemId: host.itemId,
-        maxBitrate: step.targetBps,
-        lighter: true,
-        // Rien d'annoncé à Jellyfin : la séance du film reste celle du lecteur.
-        prewarm: true,
-        audioStreamIndex: host.audioStreamIndex(),
-        startTicks: at > 0 ? Math.floor(at * 10_000_000) : undefined,
-        codecSupport: { video: support.video, audio: sound ? { [sound.codec]: true } : {} },
-        ...(sound?.copied ? { keepAudio: true } : {}),
-        disableAudioCodecs: [],
-        forCast: false,
-        nativeHls: false,
-      }),
-      signal: AbortSignal.timeout(PREPARE_LIMIT_MS),
-    });
-    if (!res.ok) throw new Error(`négociation ${res.status}`);
-    const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string };
-    const stop = () => stopAtJellyfin(host.itemId, data);
-    if (data.isDirectPlay || !data.manifestUrl) {
-      stop();
-      throw new Error("rien à alléger");
-    }
+    const { manifestUrl, stop } = await host.negotiate(step, at, sound, AbortSignal.timeout(PREPARE_LIMIT_MS));
     let session: LightSession;
     try {
-      session = await LightSession.open(data.manifestUrl, at, { peek: true });
+      session = await LightSession.open(manifestUrl, at, { peek: true });
     } catch (error) {
       stop();
       throw error;
@@ -521,16 +499,4 @@ function refusalOf(session: LightSession, sound: SoundNow): string | null {
   if (session.audio && !Source.isTypeSupported(session.audio.mime)) return `son refusé ici (${session.audio.mime})`;
   if (session.audio && isWebKit() && family(session.audio.mime) !== family(sound.mime)) return `le son changerait de codec (${session.audio.mime})`;
   return null;
-}
-
-/** L'encodage de cette séance est arrêté chez Jellyfin. Part même pendant une fermeture de page. */
-function stopAtJellyfin(itemId: string, data: { manifestUrl?: string; playSessionId?: string; mediaSourceId?: string }): void {
-  if (!data.playSessionId) return;
-  const deviceId = data.manifestUrl ? new URL(data.manifestUrl, location.href).searchParams.get("DeviceId") : null;
-  void fetch("/api/jellyfin/playback/stop", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, deviceId: deviceId ?? "", prewarm: true }),
-    keepalive: true,
-  }).catch(() => {});
 }
