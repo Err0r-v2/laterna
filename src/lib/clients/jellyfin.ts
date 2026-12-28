@@ -555,6 +555,25 @@ export const jellyfin = {
       `${cfg.url}/Items/Counts`,
       { headers }
     ),
+  /**
+   * Combien de films et d'épisodes réels Jellyfin peut lire — demandé toutes les quinze secondes (DECISIONS.md §211).
+   *
+   * Pas `/Items/Counts` : il compte aussi livres, coffrets et versions multiples, et répond en 340 à 560 ms là où
+   * ces deux questions en prennent 50 à 100 chacune (mesuré le 28/12/2026).
+   */
+  getPlayableCounts: async () => {
+    const count = async (type: "Movie" | "Episode") => {
+      const page = await fetchJson<{ TotalRecordCount?: number }>(
+        `${cfg.url}/Items?IncludeItemTypes=${type}&Recursive=true&CollapseBoxSetItems=false&IsMissing=false&EnableImages=false&EnableUserData=false&Limit=1&EnableTotalRecordCount=true`,
+        { headers }
+      );
+      // Un zéro supposé passerait pour une bibliothèque vidée, puis pour un arrivage entier.
+      if (typeof page.TotalRecordCount !== "number") throw new Error("Jellyfin n'a pas donné de total");
+      return page.TotalRecordCount;
+    };
+    const [movies, episodes] = await Promise.all([count("Movie"), count("Episode")]);
+    return { movies, episodes };
+  },
   refreshLibrary: () =>
     fetchJson<void>(`${cfg.url}/Library/Refresh`, { method: "POST", headers }),
 

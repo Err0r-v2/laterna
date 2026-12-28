@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, act, waitFor, cleanup } from "@testing-library/react";
 import useSWR, { SWRConfig } from "swr";
 import { cinemaFetcher } from "@/lib/cinemaPayload";
-import { useCatalogueRefresh } from "@/lib/useCatalogueRefresh";
+import { ARRIVAL_RETRY_MS, useCatalogueRefresh } from "@/lib/useCatalogueRefresh";
+import { noteLibraryVersion, resetLibraryArrivalForTests } from "@/lib/libraryArrival";
 import { CATALOGUE_REFRESH_AFTER_MS, resetCatalogueRefreshForTests } from "@/lib/catalogueRefresh";
 import { MOVIES_CATALOGUE_KEY } from "@/lib/catalogueKeys";
 import { setWatchingFullScreen } from "@/lib/playbackBusy";
@@ -65,6 +66,7 @@ function comeBack() {
 
 beforeEach(() => {
   resetCatalogueRefreshForTests();
+  resetLibraryArrivalForTests();
   uiQuietForTests.reset();
   setWatchingFullScreen(false);
   renders = 0;
@@ -212,5 +214,73 @@ describe("useCatalogueRefresh", () => {
     expect(held.items).toBe(fresh.items);
     expect(held.jellyfinDown).toBe(true);
     expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2");
+  });
+});
+
+/** D'après les essais d'Err0r-v2 sur la même idée. */
+describe("un titre annoncé par le serveur (§211)", () => {
+  const say = (version: string) => act(() => noteLibraryVersion(version));
+  const arrive = () => {
+    answer = () => new Response(JSON.stringify(wire([1, 2, 3])), { status: 200, headers: { etag: 'W/"b"' } });
+  };
+
+  it("paraît sans attendre le quart d'heure, en une requête conditionnelle", async () => {
+    await launched();
+    say("v1");
+    expect(requests).toHaveLength(1);
+    arrive();
+    say("v2");
+    await waitFor(() => expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2,Film 3"));
+    expect(requests).toHaveLength(2);
+    expect(requests[1].ifNoneMatch).toBe('W/"a"');
+  });
+
+  it("rien de neuf pour ce compte (un titre qu'il ne voit pas) : un 304, aucun rendu", async () => {
+    await launched();
+    say("v1");
+    const before = renders;
+    answer = () => new Response(null, { status: 304 });
+    say("v2");
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(renders).toBe(before);
+  });
+
+  it("pendant un film : rien ; rattrapé à la fermeture du lecteur", async () => {
+    const view = await launched();
+    say("v1");
+    view.setBlocked(true);
+    setWatchingFullScreen(true);
+    arrive();
+    say("v2");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(1);
+    setWatchingFullScreen(false);
+    view.setBlocked(false);
+    await waitFor(() => expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2,Film 3"));
+    expect(requests).toHaveLength(2);
+  });
+
+  it("une requête ratée est retentée, deux fois au plus ; réussie, plus rien ne part", async () => {
+    await launched();
+    say("v1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    answer = () => new Response(null, { status: 502 });
+    say("v2");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(ARRIVAL_RETRY_MS[1] + 60_000)));
+    expect(requests).toHaveLength(2 + ARRIVAL_RETRY_MS.length);
+    answer = () => new Response(null, { status: 304 });
+    say("v3");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(ARRIVAL_RETRY_MS[1] + 60_000)));
+    expect(requests).toHaveLength(3 + ARRIVAL_RETRY_MS.length);
+  });
+
+  it("démonté, l'écran n'écoute plus", async () => {
+    const view = await launched();
+    say("v1");
+    view.unmount();
+    say("v2");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(1);
   });
 });

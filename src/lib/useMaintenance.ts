@@ -1,11 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import useSWR, { mutate } from "swr";
 import { fetcher, playerBootstrapOptions } from "@/lib/swr";
 import { isPublicPath } from "@/lib/publicPaths";
 import { isWatchingFullScreen } from "@/lib/playbackBusy";
 import { progressBeatFresh } from "@/lib/progressBeat";
+import { noteLibraryVersion } from "@/lib/libraryArrival";
 
 export const MAINTENANCE_KEY = "/api/maintenance";
 
@@ -53,6 +55,11 @@ export interface MaintenanceState {
    * sondage suffit à faire disparaître le bandeau à l'heure dite, même resté ouvert toute la nuit.
    */
   expiresAt: number | null;
+  /**
+   * La version de la bibliothèque (DECISIONS.md §211) : portée par cette réponse, que chaque écran demande déjà, plutôt
+   * que par une connexion ou une requête de plus. Absente quand le serveur n'a encore rien relevé.
+   */
+  library?: string;
 }
 
 /**
@@ -89,6 +96,8 @@ export function useMaintenance(): MaintenanceState {
     // `false` et la minuterie continue) : le filet reprend seul si le battement cesse.
     isPaused: maintenanceFedByPlayback,
   });
+  const library = data?.library;
+  useEffect(() => noteLibraryVersion(library), [library]);
   // Un état inconnu n'est pas une maintenance : tant que la réponse n'est pas là, rien ne s'affiche.
   return { active: data?.active ?? false, noticeAt: data?.noticeAt ?? null, expiresAt: data?.expiresAt ?? null };
 }
