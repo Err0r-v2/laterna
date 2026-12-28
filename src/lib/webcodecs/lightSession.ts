@@ -20,6 +20,8 @@ export class LightSession {
   /** Ce qui est en route, pour le couper seul quand la lecture part ailleurs (`abandon`). */
   private readonly loading = new Map<number, AbortController>();
   private lastBytesAt = 0;
+  /** Les derniers segments arrivés : depuis quand chacun était attendu, et quand il est venu (`Date.now()`). */
+  landed: { from: number; to: number }[] = [];
   private sequence = 1;
   /** Le débit des derniers segments, du premier octet au dernier. */
   private rates: number[] = [];
@@ -87,6 +89,7 @@ export class LightSession {
       // Un échec n'est pas gardé : la demande suivante repart.
       asked.then(
         (bytes) => {
+          this.landed = [...this.landed, { from: this.lastBytesAt, to: Date.now() }].slice(-KEPT_SEGMENTS);
           done();
           this.weights = [...this.weights, { bytes: bytes.byteLength, seconds: this.segments[index].duration }].slice(-KEPT_SEGMENTS);
         },

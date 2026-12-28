@@ -172,7 +172,9 @@ const JUMP_S = 3;
 
 /**
  * Les segments de la version qui joue, vus du dehors : ils arrivent un par un, et `silentMs` dit depuis quand celui en route est
- * demandé. Un nouveau départ, c'est que le précédent est arrivé.
+ * demandé. Un nouveau départ, c'est que le précédent est arrivé. Ceux qui sont venus entre deux regards se lisent dans `landed` :
+ * sans eux, un lien rétabli livrait chaque segment en 40 ms sans que personne ne le voie, les débits de la chute restaient les
+ * derniers connus, et le film pouvait finir en 360p sur 60 Mb/s (banc du 28/12/2026).
  */
 class SegmentWatch {
   private session: LightSession | null = null;
@@ -182,6 +184,7 @@ class SegmentWatch {
   private arrivals: SegmentFlow["arrivals"] = [];
   private restarting = false;
   private waitS = 0;
+  private lookedAt = 0;
 
   get flow(): SegmentFlow {
     return { arrivals: this.arrivals, waitS: this.waitS, restarting: this.restarting };
@@ -191,6 +194,7 @@ class SegmentWatch {
   begin(opened: Opened | null, loadMs: number | null): void {
     this.session = opened?.session ?? null;
     this.since = null;
+    this.lookedAt = Date.now();
     this.waitS = 0;
     this.restarting = false;
     this.arrivals = opened && loadMs !== null ? [arrival(opened, loadMs, loadMs)] : [];
@@ -214,6 +218,14 @@ class SegmentWatch {
       }
       this.restarting = false;
     }
+    // Demandés et arrivés depuis le dernier regard : ni attendus alors, ni en route maintenant.
+    for (const { from, to } of opened.session.landed ?? []) {
+      if (from <= this.lookedAt || from < this.ignoredBefore) continue;
+      const tookMs = Math.max(1, to - from);
+      this.arrivals = [...this.arrivals, arrival(opened, tookMs, measure(now - from)?.receivingMs ?? tookMs)].slice(-6);
+      this.restarting = false;
+    }
+    this.lookedAt = now;
     this.since = began;
     this.waitS = began === null || shared ? 0 : Math.max(0, (now - Math.max(began, this.ignoredBefore)) / 1000);
   }

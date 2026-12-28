@@ -12057,6 +12057,9 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Un creux bref ne fait pas baisser la qualité** si l'avance suffit à le passer. Le lien revenu pendant que le segment du raccord se
   charge, la version reste prête et l'original continue (`recovered`). Après un creux trop long, le premier essai de l'original vient à
   quinze secondes si l'avance est déjà refaite (`EARLY_TRY_S`), une fois ; ensuite, l'attente habituelle.
+- **Un segment arrivé entre deux regards compte aussi** (`LightSession.landed`, lu par `SegmentWatch`) : un lien rétabli le livre en
+  40 ms, la bascule regarde deux fois par seconde. Sans lui, les débits de la chute restaient les derniers connus et le film pouvait
+  finir en 360p sur 60 Mb/s (trois essais sur sept au banc de Lumen, 28/12/2026 ; test dans `fluidSwitch-paliers.test.ts`).
 - **Plus aucun palier au-dessus de la version qui joue, et ses segments arrivent trois fois plus vite qu'ils ne se jouent : l'original
   s'essaie** (`onlyOriginalLeft`), même mesuré à 40 % du besoin. Un segment court finit avant que la connexion ait pris sa vitesse, et
   un film de 64 Mb/s ne revenait jamais sur un lien de 100.

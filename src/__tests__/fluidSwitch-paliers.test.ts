@@ -26,6 +26,7 @@ class Session {
   next: Load | null = null;
   joins: Load[] = [];
   best = 0;
+  landed: { from: number; to: number }[] = [];
   loaded = false;
   constructor(readonly url: string) {
     this.mediaBps = Number(url.split(":")[0]);
@@ -196,7 +197,9 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     const each = stale > 0 ? 0 : (mbps * 1e6 * DT) / Math.max(1, flows);
     stale = Math.max(0, stale - mbps * 1e6 * DT);
     if (each && flows) arrivedAt = Date.now();
-    if (each && flows) got = [...got, { at: Date.now(), bits: each * flows }].slice(-200);
+    // Un segment léger ne remplit pas le lien : seuls ses octets comptent.
+    const spareBits = light?.next ? Math.max(0, each - light.next.left) : 0;
+    if (each && flows) got = [...got, { at: Date.now(), bits: each * flows - spareBits }].slice(-200);
     for (const chunk of [...chunks])
       if (load(chunk, each)) {
         chunks = chunks.filter((c) => c !== chunk);
@@ -211,7 +214,9 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
       session.joins = session.joins.filter((j) => j !== join);
     }
     if (light?.next && load(light.next, each)) {
-      light.best = Math.max(light.best, (light.mediaBps * 3000) / Math.max(100, Date.now() - light.next.since));
+      // Sous 100 Ko, un segment ne dit rien du meilleur débit (`fetchBytes`).
+      if (light.mediaBps * 3 >= 0.8e6) light.best = Math.max(light.best, (light.mediaBps * 3000) / Math.max(100, Date.now() - light.next.since));
+      light.landed = [...light.landed, { from: light.next.since, to: Date.now() + 40 }].slice(-6);
       light.next = null;
       lead += 3;
     }
@@ -292,6 +297,15 @@ describe("d'une version allégée à l'autre", () => {
     expect(w.notes.fields().slowLink).toContain("source montée 1.5 Mb/s après");
     await w.until(() => w.fluidSwitch.state === "original", 80);
     expect(w.passages.filter((p) => p.how === "rechargée")).toEqual([]);
+    w.fluidSwitch.close();
+  });
+
+  it("un lien rétabli d'un coup livre chaque segment entre deux regards : la version la plus légère n'est pas gardée pour autant", async () => {
+    // Une scène calme : la version pèse bien moins que son palier, et quinze secondes n'en font pas de quoi mesurer le lien.
+    const w = world({ negotiate: async (step) => ({ manifestUrl: `${step.targetBps < 1e6 ? 120_000 : step.targetBps}:mp4a`, stop: () => {} }) });
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(40, 0.5);
+    await w.until(() => w.fluidSwitch.state === "original", 60, 90);
     w.fluidSwitch.close();
   });
 
