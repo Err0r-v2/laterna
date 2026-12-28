@@ -159,6 +159,12 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(seen).toEqual(["none", "none", "none", "prepare"]);
   });
 
+  it("l'ouverture : une mesure basse et une avance qui monte ne préparent rien", () => {
+    const policy = new FluidPolicy(NEED);
+    const seen = Array.from({ length: 16 }, (_, i) => policy.original({ now: i / 2, leadS: 1 + i / 2, linkBps: 14e6, prepared: "none", lightBps: null }));
+    expect(new Set(seen)).toEqual(new Set(["none"]));
+  });
+
   it("plus rien n'arrive alors que la moyenne est encore haute : préparée quand l'avance courte fond", () => {
     const policy = new FluidPolicy(64e6);
     const seen = [0, 0.5, 1].map((now) => policy.original({ now, leadS: 7 - now, linkBps: 90e6, quiet: true, prepared: "none", lightBps: null }));
@@ -168,7 +174,7 @@ describe("quand passer en allégée (FluidPolicy)", () => {
   it("une version prête n'est pas prise sur une avance courte qui respire, si le lien est bon", () => {
     const policy = new FluidPolicy(64e6);
     const seen = Array.from({ length: 20 }, (_, i) => policy.original({ now: i / 2, leadS: 8 - (i % 4) / 2, linkBps: 90e6, prepared: "ready", lightBps: LIGHT }));
-    expect(seen.slice(7)).not.toContain("switch");
+    expect(seen).not.toContain("switch");
   });
 
   it("le lien se lit au plus bas de sa moyenne et de ses dernières secondes", () => {

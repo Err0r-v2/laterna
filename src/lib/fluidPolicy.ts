@@ -131,8 +131,9 @@ export class FluidPolicy {
   /** L'original joue. */
   original({ now, leadS, linkBps, quiet = false, prepared, spare, lightBps }: FluidTick): FluidAction {
     const falling = this.falling(now, leadS);
-    // Une avance toujours courte monte et descend sans que le lien faiblisse : seul un lien bon depuis un moment la contredit.
-    const steady = !quiet && linkBps !== null && linkBps >= this.needBps && this.goodSince !== null && now - this.goodSince >= SLOW_FOR_S;
+    // Une avance courte monte et descend sans que le lien faiblisse, et l'ouverture se mesure toujours trop basse : un lien
+    // qui porte largement le film à cet instant retient la bascule (45 Mb/s pour 20 passait en allégée, 28/12/2026).
+    const ample = !quiet && linkBps !== null && linkBps >= STAGE_RATIO * this.needBps;
     if (prepared === "none") this.preparedAt = now;
     this.fullSince = leadS >= FULL_LEAD_S ? (this.fullSince ?? now) : null;
     if (prepared === "ready") {
@@ -140,7 +141,7 @@ export class FluidPolicy {
       if (leadS <= STALLED_LEAD_S && this.slowOrSilent(now, linkBps)) return "reload";
       // Prête, et l'avance touche au seuil en baissant : une mesure haute au milieu d'une chute retenait la bascule jusqu'à
       // deux secondes d'avance (28/12/2026).
-      if (falling && !steady && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+      if (falling && !ample && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
       // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
       if (this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
         this.restUntil = now + CANCEL_AFTER_S;
@@ -166,7 +167,9 @@ export class FluidPolicy {
     if (now - this.slowSince < (urgent ? URGENT_FOR_S : SLOW_FOR_S)) return "none";
     // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
     if (prepared === "ready") return !spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps) ? "lower" : "none";
-    return prepared === "none" && now >= this.restUntil && emptyS < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
+    // Une avance courte qui ne baisse pas dément la mesure.
+    const melting = falling || leadS > SILENT_LEAD_S;
+    return prepared === "none" && melting && now >= this.restUntil && emptyS < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
   }
 
   /** À l'arrêt : le lien est lent, ou se tait. Un saut sur un bon lien passe aussi par zéro d'avance. */
