@@ -79,7 +79,7 @@ build() {
   rm -rf "$src"; mkdir -p "$src"
   # L'arbre du commit, et lui seul : ni la copie de travail, ni `data/`, ni `.env`.
   git -C "$REPO" archive "$sha" | tar -x -C "$src"
-  docker build -q --build-arg BUILD_REF="$sha" -t "$(image_of "$sha")" "$src" >/dev/null
+  docker build -q ${REGRESS_SKIP_TESTS:+--build-arg SKIP_TESTS=1} --build-arg BUILD_REF="$sha" -t "$(image_of "$sha")" "$src" >/dev/null
   rm -rf "$src"
   echo "image $(image_of "$sha")"
 }
