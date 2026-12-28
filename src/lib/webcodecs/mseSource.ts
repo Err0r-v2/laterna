@@ -8,7 +8,9 @@
 // back leaves you unable to tell a path that works from a path that was never used.
 
 import { playerWarning } from "./playerWarning";
-import type { Remuxer, RemuxPlan } from "./remuxer";
+import type { RemuxPlan } from "./remuxer";
+import type { SegmentReader } from "./segmentReader";
+import { joinSource, type JoinReport, type SourceEnds, type SourceJoin } from "./mseJoin";
 import { trace, traceRecent } from "./trace";
 import { diagInterval, diagNow, diagStallFacts } from "./playbackDiagnosis";
 import { describeNetwork, isFileReplaced, isNetworkFailure, isReadAbandoned } from "./byteSource";
@@ -72,6 +74,13 @@ export class MseSource {
    * ce que le tampon tient déjà à partir de son propre début, qui est retiré juste avant l'envoi.
    */
   private trimBeforeNextAppend = false;
+  /** Le changement de source en cours (§210) : rien ne se lit tant que le lecteur de morceaux n'est pas passé à l'autre. */
+  private changing = false;
+  /** Le raccord que fera le prochain segment — voir `changeSource`. */
+  private join: SourceJoin | null = null;
+  /** Le dernier raccord fait, et combien : pour qui l'a demandé, et pour le journal. */
+  lastJoin: JoinReport | null = null;
+  joins = 0;
   /**
    * Plus aucune lecture jusqu'au nouvel essai : le lecteur de fichier est resté là où l'erreur l'a
    * laissé, peut-être au milieu d'une grappe, et seul le nouvel essai le repositionne. Sans ce
@@ -229,7 +238,7 @@ export class MseSource {
 
   private constructor(
     private readonly video: HTMLVideoElement,
-    private readonly remuxer: Remuxer,
+    private readonly remuxer: SegmentReader,
     private readonly plan: RemuxPlan,
     private readonly callbacks: MseCallbacks,
     Source: MediaSourceCtor
@@ -323,7 +332,7 @@ export class MseSource {
 
   static async attach(
     video: HTMLVideoElement,
-    remuxer: Remuxer,
+    remuxer: SegmentReader,
     plan: RemuxPlan,
     callbacks: MseCallbacks,
     startSeconds = 0,
@@ -860,7 +869,7 @@ export class MseSource {
 
   private async runFill(): Promise<void> {
     // Une zone illisible : le lecteur de fichier est resté devant elle, et il n'y a rien d'autre à lire.
-    if (this.destroyed || this.ended || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
+    if (this.destroyed || this.ended || this.changing || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
     if (this.sourceGone()) return this.announceLoss();
     // À chaque battement d'horloge aussi, pas seulement après un envoi : une avance bornée par la
     // place du son (`audioRoom`) n'envoie plus rien, et l'arrière qui la bornait ne serait alors
@@ -887,14 +896,14 @@ export class MseSource {
         if (lead >= MIN_BUFFER_SECONDS && !this.streamingWanted) break;
         // A seek is waiting. Reading thirty more seconds of a place the viewer has already left
         // is what makes a second seek feel like it does nothing for several seconds.
-        if (this.seekState.requested !== null) break;
+        if (this.seekState.requested !== null || this.changing) break;
         // La piste copiée s'est tue et la tête y est : l'image s'empilait jusqu'au quota, sans rien à jouer.
         if (lead < SILENT_TRACK_LEAD_SECONDS && this.handSilentTrack()) break;
 
         const builtFrom = diagNow();
         const segment = await this.remuxer.nextSegment();
         diagInterval("segment", builtFrom);
-        if (this.generation !== generation || this.destroyed || this.networkGaveUp) break;
+        if (this.generation !== generation || this.destroyed || this.networkGaveUp || this.changing) break;
         // La borne d'un ajout devant (`performSeek`), pas la fin du fichier : la suite est déjà là.
         // D'ordinaire vue avec le dernier segment, plus bas ; ici, une borne trouvée sans rien avant.
         if (!segment && this.remuxer.stoppedShort) {
@@ -956,7 +965,27 @@ export class MseSource {
         // remplacer est retiré d'abord — jamais deux fois les mêmes images dans le tampon, ce qui
         // n'arrive nulle part ailleurs dans ce lecteur — et tout ce qui précède reste.
         // Lu avant d'être effacé : ce segment relu n'entre pas dans la mesure du débit, plus bas.
-        const reread = this.trimBeforeNextAppend;
+        const join = this.join;
+        const reread = this.trimBeforeNextAppend || join !== null;
+        let fragments = segment.video;
+        // Le premier segment d'une autre source (§210) : il retire lui-même ce qu'il remplace.
+        if (join && this.videoOps && segment.video.length > 0) {
+          this.join = null;
+          this.trimBeforeNextAppend = false;
+          this.lastJoin = await joinSource(join, segment.video[0], this.videoOps, this.audioOps, () => this.video.currentTime, (queue, from) => this.clearFrom(queue, from));
+          this.joins += 1;
+          trace(
+            `source changée à ${this.lastJoin.joinAt.toFixed(2)} s, tête à ${this.lastJoin.headAt.toFixed(2)} s — ${join.video.mime}, ` +
+              `trou ${this.lastJoin.holeMs} ms puis ${this.lastJoin.gapMs} ms, ${this.lastJoin.tookMs} ms`
+          );
+          // Ce que pesait l'autre ne dit rien de celle-ci : le budget se remesure, comme à une ouverture.
+          this.videoRate.reset();
+          this.audioRate.reset();
+          fragments = segment.video.slice(1);
+          deepestSoFar = this.bufferedEnd();
+          furthestLanes = this.laneProgress();
+          fruitless = 0;
+        }
         if (this.trimBeforeNextAppend) {
           this.trimBeforeNextAppend = false;
           const from = this.remuxer.diagnostics().segmentStartSeconds + this.delaySeconds;
@@ -984,7 +1013,7 @@ export class MseSource {
           // One call per fragment. Handing over a whole keyframe group at once is what this
           // splitting exists to stop — see Remuxer.fragmentise — so joining them back together
           // here would undo all of it.
-          for (const fragment of segment.video) {
+          for (const fragment of fragments) {
             await this.appendTo(this.videoOps, fragment, generation);
             if (this.generation !== generation || this.destroyed) break;
           }
@@ -1840,6 +1869,72 @@ export class MseSource {
     this.video.currentTime = landing;
     this.guard.opened(landing, !this.startPaused);
     this.armOpeningReassert(landing);
+  }
+
+  /** Où en est la tête, et jusqu'où chaque tampon la couvre — ce qu'un changement de source regarde (§210). */
+  get ends(): SourceEnds {
+    const head = this.anchor;
+    const end = (queue: BufferQueue | null) => {
+      const ranges = queue?.buffer.buffered;
+      if (!ranges) return head;
+      const i = rangeAround(ranges, head, 0.1);
+      return i >= 0 ? ranges.end(i) : head;
+    };
+    return { head, image: end(this.videoOps), sound: this.audioOps ? end(this.audioOps) : null };
+  }
+
+  /** Un changement de source se tenterait-il maintenant ? Jamais au milieu d'un saut, d'une coupure ou d'une panne. */
+  get canChangeSource(): boolean {
+    return this.canReloadSource && !this.networkHold && !this.outageHold;
+  }
+
+  /**
+   * Et recharger la position sur l'autre source ? Aussi pendant une coupure tenue : à l'arrêt, un segment allégé arrive bien
+   * avant les morceaux de l'original qui réessaient (22 s d'attente à 3 Mb/s, 28/12/2026). Le saut lève ces verrous.
+   */
+  private get canReloadSource(): boolean {
+    return (
+      !this.destroyed && !this.stuck && !this.changing && this.join === null && !this.networkGaveUp &&
+      !this.zones.zone && this.pendingStart === null && !this.sourceGone() && this.delaySeconds >= 0 && this.appendsTraced > 0
+    );
+  }
+
+  /**
+   * Change la source des morceaux sans toucher à ce qui joue (DECISIONS.md §210). La lecture en cours s'arrête, `choose`
+   * fait passer le lecteur de morceaux à l'autre source et rend le raccord ; le segment suivant le pose. `null` rendu par
+   * `choose` : rien ne change, la lecture reprend où elle en était. `hard` : plus d'avance à raccorder — la position est
+   * rechargée depuis la nouvelle source, comme un saut sur place.
+   */
+  async changeSource(choose: (ends: SourceEnds) => SourceJoin | null, hard = false): Promise<boolean> {
+    if (hard ? !this.canReloadSource : !this.canChangeSource || this.seekState.pending || this.video.seeking) return false;
+    this.changing = true;
+    const { generation } = this;
+    let join: SourceJoin | null = null;
+    try {
+      this.remuxer.abandonReads();
+      await this.fillTask?.catch(() => {});
+      if (this.destroyed || this.sourceGone()) return false;
+      // Un saut demandé pendant l'attente repositionne tout lui-même : ce changement n'a plus d'objet.
+      if (!hard && (this.generation !== generation || this.seekState.requested !== null)) return false;
+      join = choose(this.ends);
+      if (join) this.join = join;
+    } finally {
+      this.changing = false;
+    }
+    if (hard) {
+      if (join) void this.seek(this.seekState.intent?.target ?? this.anchor, "autre source");
+      return join !== null;
+    }
+    this.ended = false;
+    this.lastAppendAt = Date.now();
+    if (join) this.readUpTo = join.at;
+    else {
+      // La lecture coupée plus haut reprend là où elle s'était arrêtée, comme après une coupure gardée.
+      this.remuxer.seekTo(this.readUpTo);
+      this.trimBeforeNextAppend = true;
+    }
+    void this.fill();
+    return join !== null;
   }
 
   /** Retire d'un tampon tout ce qui suit cet instant — voir `trimBeforeNextAppend`. */

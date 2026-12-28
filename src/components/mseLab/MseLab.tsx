@@ -8,6 +8,7 @@ import { useT } from "@/components/TranslationProvider";
 import { MseLabRun, type LabStep, type Mode, type ModeResult } from "@/components/mseLab/labRun";
 import { catalogueTitles, cinemaFetcher } from "@/lib/cinemaPayload";
 import { MOVIES_CATALOGUE_KEY } from "@/lib/catalogueKeys";
+import { fluidTrialMode, setFluidTrial, type FluidTrialMode } from "@/lib/fluidTrial";
 import { formatTime } from "@/lib/playerClock";
 
 /** L'écran du labo « même lecteur, autre source » : un film, un endroit, un bouton. Le déroulé est dans `labRun.ts`. */
@@ -71,6 +72,8 @@ export function MseLab({ playMs }: { playMs?: number }) {
         <p className="text-sm text-muted">{t("mseLab.intro")}</p>
       </header>
 
+      <LiveTrial />
+
       <div className="relative">
         <video ref={video} playsInline className="aspect-video w-full rounded-lg bg-black" />
         <canvas ref={still} hidden className="pointer-events-none absolute inset-0 h-full w-full rounded-lg bg-black object-contain" />
@@ -113,6 +116,40 @@ export function MseLab({ playMs }: { playMs?: number }) {
         </ul>
       )}
     </main>
+  );
+}
+
+/** L'essai dans le vrai lecteur (§210) : ce que ce labo ne montre pas — les sous-titres, les sauts, plusieurs allers-retours. */
+function LiveTrial() {
+  const t = useT();
+  const [on, setOn] = useState(() => fluidTrialMode());
+  const choose = (mode: FluidTrialMode | null) => {
+    setFluidTrial(mode);
+    setOn(mode);
+  };
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-white/10 p-3">
+      <h2 className="font-medium">{t("mseLab.live_title")}</h2>
+      {on ? (
+        <>
+          <p className="text-sm text-muted">{t(on === "faible" ? "mseLab.weak_on" : "mseLab.live_on")}</p>
+          <button type="button" className="btn btn-ghost self-start" onClick={() => choose(null)}>
+            {t("mseLab.live_stop")}
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-muted">{t("mseLab.weak_how")}</p>
+          <button type="button" className="btn btn-primary self-start" onClick={() => choose("faible")}>
+            {t("mseLab.weak_start")}
+          </button>
+          <p className="text-sm text-muted">{t("mseLab.live_how")}</p>
+          <button type="button" className="btn btn-ghost self-start" onClick={() => choose("minuterie")}>
+            {t("mseLab.live_start")}
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 

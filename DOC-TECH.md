@@ -2200,6 +2200,12 @@ Jellyfin transcode stopped (`DELETE /Videos/ActiveEncodings`, through the stop r
 only stops a session the start route registered as a pre-warm for that account, `prewarmSessions.ts`). Measures taken while the page
 is hidden are never judged: an opening restarts its measurement on return.
 
+**The fluid switch** (DECISIONS §210; admins only by default, `FLUID_SWITCH`) comes before all of the above while a film plays in the
+native player: the same player, the same `MediaSource`, another source of bytes. `FluidPolicy` prepares a lighter version when the
+lead is melting, `DualReader` hands its segments to `MseSource`, which joins them at the end of what is already buffered, and the
+original returns the same way once it has been read 1.3 times faster than it plays. The rules above remain for the opening, for
+the server player, and whenever this one cannot act.
+
 **The lighter version** is a Jellyfin transcode at half the measured throughput, 1.5 Mbit/s at least,
 always under the file's need, lowered again on each further failure
 (`max(1.5, min(previous / 2, measured / 2))`) down to the floor. HEVC (Main 8-bit, `hvc1`) when the device

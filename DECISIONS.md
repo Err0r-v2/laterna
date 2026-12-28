@@ -11923,7 +11923,80 @@ hls.js, le changement de piste et l'ouverture directe au lecteur serveur gardent
 **Tests.** `lighterReadiness`, `lighterRepair`, « §209 » dans `rechargement-direct-webkit`, `slowLinkRunner`,
 `jellyfin-stream-proxy-route`, `jellyfin-playback-start-route`.
 
-## 210. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
+## 210. La bascule fluide : deux sources, un seul lecteur (28/12/2026)
+
+**Règle.** Quand le lien ne porte plus l'original, le lecteur natif change de source sans s'arrêter : une version allégée est
+préparée tôt, prise tard, dans les mêmes tampons ; et l'original revient de la même façon quand le lien le porte de nouveau.
+La bascule qui change de lecteur (§78, §209) reste, pour l'ouverture et dès que celle-ci ne peut rien.
+
+Qui fait quoi, et rien d'autre ne décide :
+
+| | |
+|---|---|
+| `FluidPolicy` (`fluidPolicy.ts`) | quand préparer, passer, annuler, revenir. Pure, sans horloge |
+| `FluidSwitch` (`fluidSwitch.ts`) | mesure, négocie avec Jellyfin, exécute, écrit au journal |
+| `useFluidSwitch` | ce que l'hôte prête : sous-titres, réserve, piste, écran d'erreur |
+| `DualReader` | un lecteur de morceaux à deux sources (`SegmentReader`), le seul que `MseSource` connaisse |
+| `MseSource.changeSource`, `joinSource` | le raccord dans les tampons |
+| `LightSession` | la version allégée, segment par segment |
+
+- **Le raccord est au bout de l'avance.** Rien n'est jeté : l'original se joue jusqu'à la dernière image reçue. D'où douze
+  secondes d'avance au moins pour partir (`SWITCH_LEAD_S`) : partir plus tôt ne se voit pas, trop tard arrête le film.
+- **La négociation passe avant la lecture en avance** (`yieldLink`), et le segment du raccord coupe celle qui est partie
+  (`dropReadahead`).
+- **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`) : la préparation est rendue au bout de 30 s.
+- **Le lien tombe encore pendant la préparation** : une plus légère se prépare, la première reste en secours (`spare`).
+- **Une coupure prépare aussi** (`SILENT_LEAD_S`) : sous quinze secondes d'avance et rien de reçu, la version la plus légère se
+  demande sans attendre une mesure. La demande est refaite tant que le lien se tait, sans compter comme un échec (`insist`), et la
+  lecture en avance déjà partie est coupée : au retour, ses morceaux prenaient cinq sixièmes du lien.
+- **Une avance courte est normale sur un film très lourd** (7 à 8 s à 64 Mb/s sur iPhone, tampon plein). Une fois l'avance
+  installée (`settled`), le lien se lit au plus bas de la moyenne et des quatre dernières secondes (`readLink`), une seconde de
+  lenteur suffit si tout serait vide en moins de dix, et l'avance déjà demandée est coupée. Jamais à l'ouverture ni après un
+  saut : le lien s'y mesure trop bas, et un lien suffisant passait en allégée.
+- **Trop peu d'avance pour un raccord** : le segment où la position sera rechargée se charge tout de suite (`warmReload`), pas une
+  fois le film arrêté. Le reste du délai est à Jellyfin : 4,5 s d'analyse d'un remux de 64 Mb/s avant la première image encodée
+  (`-probesize 1G`, mesuré le 28/12/2026), qu'aucun code d'ici ne raccourcit.
+- **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
+- **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
+  seconde par seconde, et le film s'arrêtait autant ou plus.
+- **Une source adoptée n'est plus jamais fermée sous le lecteur**, même si son premier segment tarde (`joined`).
+- **Une coupure ne jette pas ce qui est prêt.** Au retour du lien, un segment allégé arrive bien avant l'original : la position
+  est rechargée dessus, coupure tenue ou non (`canReloadSource`).
+- **Le retour se prouve.** L'original est lu à côté, huit secondes, 1,3 fois plus vite qu'il ne se joue, sans que l'avance
+  allégée descende sous 7 s ; ces octets deviennent les premiers rejoués. Un retour suivi d'une rechute double l'attente (40 s,
+  10 min au plus). Le lien se juge alors sur le meilleur segment (`bestBps`) : leur moyenne le sous-estime.
+- **Le son garde son codec** (`soundAsked`) : copié par le lecteur, Jellyfin le copie aussi (`keepAudio`, huit canaux permis) ;
+  ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus. Aux petits débits, Jellyfin plafonne le
+  son à 448 kb/s et ré-encoderait un E-AC3 à 640 : `keepAudioInUrl` monte ce plafond et l'image rend la différence.
+- **Les sous-titres ne changent pas** : une piste de texte est lue entière chez Jellyfin (`adoptText`), une piste d'images relue
+  par petites plages dans le fichier (`ThriftySource`).
+- **Changer de piste audio pendant une version allégée** passe au lecteur serveur au même palier : l'original ne passerait pas.
+
+**À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
+description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.
+
+**Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
+`docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.
+
+**Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
+celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
+
+**L'essai du labo** (`/labo-mse`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
+lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
+Second mode, `faible` (`WeakLink`) : la connexion est bridée dans la page (`linkSimulator.ts`) et la vraie `FluidPolicy` décide.
+Le lien baisse, revient, se tait, baisse encore, revient ; chaque étape attend que le passage se soit vu, avec un plafond. Le
+bridage tient le fichier, la réserve, la négociation et les segments allégés ; il est rendu à la fin, ou à la fermeture du film.
+Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile. Au journal, `trial` vaut `minuterie` ou `faible`.
+
+**Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
+reprend le reste tel quel. Une correction de la politique ou du raccord va des deux côtés.
+
+**Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
+fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
+
+**Tests.** `bascule-fluide-210`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
+
+## 211. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 
 **Règle.** `/tv.html` demande le fichier d'origine : HEVC 10 bits copié, 4K et HDR compris, dès que le moteur de la TV
 dit le décoder (`isTypeSupported`, jamais le modèle). La première version plafonnait au H.264 1080p par prudence ;
@@ -11949,7 +12022,7 @@ page n'est pas compilée et vise Chromium 63. `watchLink`, `prepare`, `descend`,
   s'arrête avant le premier segment : aucun film Dolby Vision ne se serait lancé.
 - *Lecture directe* (MP4) : la balise vidéo cache ses requêtes, le débit se déduit de la croissance du tampon.
 
-## 211. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
+## 212. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
 
 **L'app** (`tizen/`, un `.wgt` à charger soi-même) ne contient que l'écran d'adresse. L'interface reste servie par le serveur
 (`/tv.html?app`) : même origine que les API, donc le cookie de session et les refus d'écriture d'un autre site ne changent

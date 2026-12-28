@@ -1,0 +1,288 @@
+/**
+ * Quand passer en version allégée sans que le film s'arrête, et quand en revenir (DECISIONS.md §210) : préparer tôt,
+ * basculer tard, annuler si le lien se remet. Pure et sans horloge : `FluidSwitch` mesure, demande, exécute.
+ *
+ * La règle des blocages (`decidePlayback`, §78) attend qu'un arrêt se voie. Celle-ci regarde l'avance fondre.
+ */
+
+import { MIN_RECEIVED_BYTES, type LinkMeasure } from "@/lib/slowLink";
+
+/** Trois secondes de suite sous le besoin : une seule mesure basse est un creux, pas une lenteur. */
+export const SLOW_FOR_S = 3;
+/** L'avance sera vide dans moins de ceci : c'est le temps de préparer (négociation et encodage : 3 à 13 s mesurées). */
+export const PREPARE_WHEN_EMPTY_IN_S = 45;
+/**
+ * L'avance sous laquelle on bascule. Le raccord se fait au bout de ce qui est déjà là, donc partir plus tôt ne se voit pas
+ * et n'enlève rien à l'original ; partir trop tard arrête le film. Le segment du raccord a mis 9,4 s à venir sur un lien
+ * de 5 Mb/s dont la file était pleine, là où le calcul disait 1,5 (28/12/2026) : d'où douze secondes au moins.
+ */
+export const SWITCH_LEAD_S = 12;
+export const SWITCH_LEAD_MAX_S = 18;
+/** Une avance qui reste pleine dit que le lien suffit, quoi qu'en dise la mesure : elle ne voit que de petits morceaux. */
+export const FULL_LEAD_S = 26;
+/** La plus légère n'est toujours pas prête : mieux vaut la première que rien. */
+export const SPARE_LEAD_S = 8;
+/** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
+export const STALLED_LEAD_S = 0.6;
+/**
+ * Plus rien n'arrive et l'avance fond : la version allégée se demande sans attendre de mesurer. Au retour du lien, elle est la
+ * première à passer ; sans elle, 25 s de coupure puis 3 Mb/s laissaient le film figé 26 s, le temps de mesurer (28/12/2026).
+ */
+export const SILENT_LEAD_S = 15;
+/**
+ * Un film très lourd ne garde que 7 à 8 s d'avance sur iPhone (le tampon est plein) : trois secondes d'attente en mangent la
+ * moitié. Quand tout sera vide dans moins de `URGENT_EMPTY_IN_S`, une seconde suffit (64 Mb/s sur un lien tombé à 5, 28/12/2026).
+ */
+export const URGENT_EMPTY_IN_S = 10;
+export const URGENT_FOR_S = 1;
+/**
+ * Ces règles rapides attendent que l'avance se soit installée : à l'ouverture et après un saut elle est courte par nature, et
+ * le lien se mesure trop bas (40 Mb/s lus 5) — un lien suffisant passait en allégée dès les premières secondes.
+ */
+export const SETTLED_LEAD_S = 4;
+export const SETTLED_FOR_S = 5;
+/** Le lien s'est remis : la préparation ne sert plus. */
+export const CANCEL_AFTER_S = 30;
+/** Préparation ratée : l'original continue, et on ne redemande pas tout de suite. */
+export const REST_AFTER_FAILURE_S = 60;
+
+/** Avant de penser au retour : le temps qu'un lien instable montre ce qu'il vaut. */
+export const MIN_STAY_S = 40;
+export const MAX_STAY_S = 600;
+/** L'avance allégée qu'il faut pour que l'essai du retour ne coûte rien à la lecture. */
+export const STAGE_LEAD_S = 12;
+/** L'essai s'arrête si l'avance allégée fond jusque-là. */
+export const STAGE_ABORT_LEAD_S = 7;
+/** Un lien qui porte à peine l'original ne le ferait pas longtemps : il faut le lire nettement plus vite qu'il ne se joue. */
+export const STAGE_RATIO = 1.3;
+/** Ce que l'essai lit : assez pour juger, et l'avance avec laquelle l'original repart. */
+export const STAGE_SECONDS = 8;
+export const STAGE_MAX_BYTES = 48e6;
+export const STAGE_LIMIT_S = 25;
+/** Sous cette part du besoin, inutile d'essayer : le lien se mesure déjà sur les segments allégés. */
+const TRY_SHARE = 0.7;
+/** Un retour suivi d'une bascule en moins de ce temps était une erreur : l'attente suivante double. */
+const FAILED_RETURN_S = 180;
+
+export type Prepared = "none" | "running" | "ready" | "failed";
+
+export interface FluidTick {
+  /** Secondes, horloge quelconque. */
+  now: number;
+  /** Secondes de film devant la tête. */
+  leadS: number;
+  /** Débit pendant la réception ; `null` : trop peu reçu pour le dire. */
+  linkBps: number | null;
+  /** Le même, au plus bas de la moyenne et des toutes dernières secondes (`readLink`). */
+  lowBps?: number | null;
+  /** Presque rien n'est arrivé ces dernières secondes, quoi que dise la moyenne (`readLink`). */
+  quiet?: boolean;
+  /** Le lecteur n'attend aucun morceau : tampon plein. Son avance baisse sans que le lien y soit pour rien. */
+  idle?: boolean;
+  prepared: Prepared;
+  /** Une version prête attend derrière celle, plus légère, qui se prépare. */
+  spare?: boolean;
+  /** Le débit d'un segment allégé, pour savoir ce que coûte le premier. */
+  lightBps: number | null;
+}
+
+export type FluidAction = "none" | "prepare" | "cancel" | "switch" | "reload" | "lower" | "spare" | "stage";
+
+export interface LinkReading {
+  bps: number | null;
+  quiet: boolean;
+}
+
+/**
+ * Le lien, d'après sa moyenne et ses toutes dernières secondes : la plus basse des deux. Après une chute nette, la moyenne
+ * disait encore 34 Mb/s sur un lien de 5 : la version choisie ne passait pas (28/12/2026). Une réception trop brève pour être
+ * mesurée est un lien rapide, pas un silence.
+ */
+export function readLink(average: LinkMeasure | null, recent: LinkMeasure | null): LinkReading {
+  const rate = (m: LinkMeasure | null, minMs: number) => (m && m.receivingMs >= minMs && m.bytes >= MIN_RECEIVED_BYTES ? (m.bytes * 8) / (m.receivingMs / 1000) : null);
+  const [slow, fast] = [rate(average, 1000), rate(recent, 200)];
+  const bps = slow === null || fast === null ? slow : Math.min(slow, fast);
+  return { bps, quiet: recent !== null && recent.bytes < MIN_RECEIVED_BYTES };
+}
+
+/** Dans combien de temps l'avance est vide, à ce débit. */
+export function emptyInS(leadS: number, linkBps: number, needBps: number): number {
+  return linkBps >= needBps ? Infinity : leadS / (1 - linkBps / needBps);
+}
+
+/** L'avance à laquelle basculer : plus le premier segment allégé met de temps à venir, plus tôt il faut partir. */
+export function switchLeadS(linkBps: number | null, lightBps: number | null): number {
+  // Le premier segment partage encore le lien avec le morceau d'original en route.
+  const loadS = linkBps && lightBps ? (2 * 3 * lightBps) / linkBps : 3;
+  return Math.min(SWITCH_LEAD_MAX_S, Math.max(SWITCH_LEAD_S, 8 + loadS));
+}
+
+export class FluidPolicy {
+  private slowSince: number | null = null;
+  private silentSince: number | null = null;
+  private goodSince: number | null = null;
+  private fullSince: number | null = null;
+  private heldSince: number | null = null;
+  private settledLead = false;
+  private preparedAt = 0;
+  private leads: { now: number; leadS: number }[] = [];
+  private lightAt: number | null = null;
+  private returnedAt = -Infinity;
+  private nextTryAt = 0;
+  private restUntil = -Infinity;
+  private stayS = MIN_STAY_S;
+
+  constructor(private readonly needBps: number) {}
+
+  /** L'avance baisse-t-elle, sur les trois dernières secondes ? Elle ne ment pas ; le débit mesuré, si. */
+  private falling(now: number, leadS: number): boolean {
+    this.leads = [...this.leads.filter((l) => now - l.now <= SLOW_FOR_S), { now, leadS }];
+    return leadS < this.leads[0].leadS - 0.5;
+  }
+
+  /** L'avance s'est installée depuis l'ouverture, le dernier saut ou le dernier arrêt. */
+  get settled(): boolean {
+    return this.settledLead;
+  }
+  private settle(now: number, leadS: number): void {
+    if (leadS <= STALLED_LEAD_S) this.settledLead = false;
+    this.heldSince = leadS >= SETTLED_LEAD_S ? (this.heldSince ?? now) : null;
+    if (this.heldSince !== null && now - this.heldSince >= SETTLED_FOR_S) this.settledLead = true;
+  }
+
+  /** L'original joue. */
+  original(tick: FluidTick): FluidAction {
+    const { now, leadS, prepared, spare, lightBps } = tick;
+    this.settle(now, leadS);
+    const short = this.settledLead && leadS <= SILENT_LEAD_S;
+    const linkBps = short && tick.lowBps !== undefined ? tick.lowBps : tick.linkBps;
+    const quiet = short && tick.quiet === true;
+    const falling = this.falling(now, leadS);
+    // Une avance courte monte et descend sans que le lien faiblisse, et l'ouverture se mesure toujours trop basse : un lien
+    // qui porte largement le film à cet instant retient la bascule (45 Mb/s pour 20 passait en allégée, 28/12/2026).
+    const ample = !quiet && linkBps !== null && linkBps >= STAGE_RATIO * this.needBps;
+    if (prepared === "none") this.preparedAt = now;
+    this.fullSince = leadS >= FULL_LEAD_S ? (this.fullSince ?? now) : null;
+    if (prepared === "ready") {
+      // Plus rien ne reste : la version prête est la seule issue, que le lien réponde ou non.
+      if (leadS <= STALLED_LEAD_S && this.slowOrSilent(now, linkBps)) return "reload";
+      // Prête, et l'avance touche au seuil en baissant : une mesure haute au milieu d'une chute retenait la bascule jusqu'à
+      // deux secondes d'avance (28/12/2026).
+      if (falling && !ample && !tick.idle && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+      // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
+      if (this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
+        this.restUntil = now + CANCEL_AFTER_S;
+        return "cancel";
+      }
+    }
+    if (prepared === "running" && spare && falling && leadS <= SPARE_LEAD_S) return "spare";
+    this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;
+    if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
+      const waitS = short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
+      if (falling && leadS <= SILENT_LEAD_S && leadS > STALLED_LEAD_S && now - this.silentSince >= waitS) return "prepare";
+    }
+    if (linkBps === null) return "none";
+    if (linkBps >= this.needBps) {
+      this.goodSince ??= now;
+      if (now - this.goodSince >= SLOW_FOR_S) this.slowSince = null;
+      return prepared !== "none" && now - this.goodSince >= CANCEL_AFTER_S ? "cancel" : "none";
+    }
+    this.goodSince = null;
+    this.slowSince ??= now;
+    const emptyS = emptyInS(leadS, linkBps, this.needBps);
+    const urgent = short && falling && emptyS < URGENT_EMPTY_IN_S;
+    if (now - this.slowSince < (urgent ? URGENT_FOR_S : SLOW_FOR_S)) return "none";
+    // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
+    if (prepared === "ready") return !spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps) ? "lower" : "none";
+    // Une avance courte qui ne baisse pas dément la mesure.
+    const melting = falling || leadS > SILENT_LEAD_S;
+    return prepared === "none" && melting && now >= this.restUntil && emptyS < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
+  }
+
+  /** À l'arrêt : le lien est lent, ou se tait. Un saut sur un bon lien passe aussi par zéro d'avance. */
+  private slowOrSilent(now: number, linkBps: number | null): boolean {
+    if (linkBps === null) return true;
+    return linkBps < this.needBps && this.slowSince !== null && now - this.slowSince >= SLOW_FOR_S;
+  }
+
+  /** La version allégée joue. */
+  light({ now, leadS, linkBps, prepared, lightBps }: FluidTick): FluidAction {
+    if (linkBps === null) return "none";
+    // Elle non plus ne passe pas : le palier d'en dessous, de la même façon.
+    if (lightBps !== null && linkBps < lightBps) {
+      this.slowSince ??= now;
+      if (now - this.slowSince < SLOW_FOR_S) return "none";
+      if (prepared === "ready") return leadS <= STALLED_LEAD_S ? "reload" : leadS <= switchLeadS(linkBps, lightBps / 2) ? "switch" : "none";
+      return prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, lightBps) < PREPARE_WHEN_EMPTY_IN_S ? "lower" : "none";
+    }
+    this.slowSince = null;
+    if (now < this.nextTryAt || leadS < STAGE_LEAD_S || linkBps < TRY_SHARE * this.needBps) return "none";
+    return "stage";
+  }
+
+  /** L'original lu à côté a-t-il prouvé que le lien le porte ? */
+  static carries(seconds: number, tookS: number): boolean {
+    return seconds >= STAGE_RATIO * Math.max(0.1, tookS);
+  }
+
+  prepareFailed(now: number): void {
+    this.restUntil = now + REST_AFTER_FAILURE_S;
+  }
+
+  switchedToLight(now: number): void {
+    // Le retour d'avant n'a pas tenu : on attend plus longtemps avant le prochain.
+    if (this.lightAt === null) this.stayS = now - this.returnedAt < FAILED_RETURN_S ? Math.min(MAX_STAY_S, this.stayS * 2) : this.stayS;
+    this.lightAt = now;
+    this.nextTryAt = now + this.stayS;
+    this.slowSince = null;
+    this.goodSince = null;
+  }
+
+  /** L'essai du retour n'a pas suffi. */
+  stageFailed(now: number): void {
+    this.stayS = Math.min(MAX_STAY_S, this.stayS * 1.5);
+    this.nextTryAt = now + this.stayS;
+  }
+
+  switchedToOriginal(now: number): void {
+    this.lightAt = null;
+    this.returnedAt = now;
+    this.slowSince = null;
+    this.goodSince = null;
+  }
+}
+
+/**
+ * L'essai (`fluidTrial.ts`) : même mécanique, sans regarder le lien. Le raccord se fait au bout de l'avance, trente secondes au
+ * plus : à soixante-quinze d'un passage à l'autre, chaque version se voit au moins quarante secondes.
+ */
+export class TrialPolicy extends FluidPolicy {
+  private at: number | null = null;
+  private wait = 12;
+  private readonly every = 75;
+
+  override original({ now, prepared }: FluidTick): FluidAction {
+    this.at ??= now;
+    if (prepared === "ready") return "switch";
+    return prepared === "none" && now - this.at >= this.wait ? "prepare" : "none";
+  }
+  override light({ now, leadS }: FluidTick): FluidAction {
+    return now - (this.at ?? now) >= this.wait && leadS >= STAGE_LEAD_S ? "stage" : "none";
+  }
+  private again(now: number, wait: number): void {
+    this.at = now;
+    this.wait = wait;
+  }
+  override prepareFailed(now: number): void {
+    this.again(now, 30);
+  }
+  override stageFailed(now: number): void {
+    this.again(now, 20);
+  }
+  override switchedToLight(now: number): void {
+    this.again(now, this.every);
+  }
+  override switchedToOriginal(now: number): void {
+    this.again(now, this.every);
+  }
+}

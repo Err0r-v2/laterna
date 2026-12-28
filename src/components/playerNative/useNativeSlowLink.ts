@@ -99,6 +99,7 @@ export function useNativeSlowLink({
   stallAtRef,
   mountedAtRef,
   offerStutterRef,
+  fluidUrgent,
   movedRef,
   noteMoved,
 }: {
@@ -152,6 +153,8 @@ export function useNativeSlowLink({
   stallAtRef: RefObject<number | null>;
   mountedAtRef: RefObject<number>;
   offerStutterRef: RefObject<(kind: "long" | "repeated") => void>;
+  /** La bascule fluide (§210) s'en charge-t-elle ? */
+  fluidUrgent: () => boolean;
   movedRef: RefObject<boolean>;
   noteMoved: (value: boolean) => void;
 }) {
@@ -221,7 +224,7 @@ export function useNativeSlowLink({
       },
       giveUp: () => fallToStable(`aucune image après ${GIVE_UP_AFTER_MS / 1000} s`, undefined, slowFields()),
       playbackDecision: () => playbackDecisionRef.current(),
-      seekBlocked: () => !readyRef.current || !!runtimeError || !!networkLost || !!error || document.visibilityState === "hidden",
+      seekBlocked: () => !readyRef.current || !!runtimeError || !!networkLost || !!error || document.visibilityState === "hidden" || fluidUrgent(),
       paused: () => videoElRef.current?.paused === true,
       clock: () => videoElRef.current?.currentTime ?? null,
       stalledSince: () => stallAtRef.current,
@@ -234,7 +237,7 @@ export function useNativeSlowLink({
       position: () => intendedPosition(),
       seekSignal: setSeekSignal,
     } satisfies SlowLinkHost);
-  }, [runner, itemId, slowLog, tracks.audio, info?.audio, currentAudio, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, stallAtRef, videoElRef, wantedAudioRef]);
+  }, [runner, itemId, slowLog, tracks.audio, info?.audio, currentAudio, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, stallAtRef, videoElRef, wantedAudioRef, fluidUrgent]);
   // La première image qui bouge : le préchauffage d'ouverture ne sert plus à ouvrir. Et au démontage, rien d'orphelin.
   useEffect(() => {
     if (moved) runner.openingPicture();
@@ -421,5 +424,5 @@ export function useNativeSlowLink({
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [slowLog, mountedAtRef, movedRef, setMeasureEpoch, setSlowSignal]);
 
-  return { closeFromScreen };
+  return { closeFromScreen, lighterTakeover };
 }

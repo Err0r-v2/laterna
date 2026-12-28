@@ -160,6 +160,11 @@ export class ByteRate {
     if (this.samples.length > RATE_WINDOW) this.samples.shift();
   }
 
+  /** La source des octets a changé (§210) : ce qu'elle pesait ne dit rien de la suivante. */
+  reset(): void {
+    this.samples = [];
+  }
+
   /** Octets par seconde, ou null tant que rien n'a été mesuré. Le plus lourd de la fenêtre l'emporte à moitié. */
   get bytesPerSecond(): number | null {
     if (this.samples.length === 0) return null;

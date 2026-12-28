@@ -1087,7 +1087,10 @@ export class HttpByteSource implements ByteSource {
         // Seulement si l'entrée est encore la sienne : un morceau abandonné puis redemandé a déjà
         // une promesse neuve à cette place, et l'effacer en lancerait une troisième au prochain
         // appel — ou ferait croire à la lecture en avance que rien n'est en route.
-        if (this.inflight.get(index) === promise) this.inflight.delete(index);
+        if (this.inflight.get(index) === promise) {
+          this.inflight.delete(index);
+          this.unasked.delete(index);
+        }
         if (this.inflightControllers.get(index) === own) this.inflightControllers.delete(index);
       });
 
@@ -1162,6 +1165,24 @@ export class HttpByteSource implements ByteSource {
     this.readaheadHeld = held;
   }
 
+  /** Les morceaux demandés par la lecture en avance que personne n'attend encore. */
+  private readonly unasked = new Set<number>();
+
+  /** Coupe la lecture en avance déjà partie (§210) : sur un lien lent, elle tient le lien que la version allégée attend. */
+  dropReadahead(): void {
+    for (const index of this.unasked) {
+      this.inflightControllers.get(index)?.abort();
+      this.inflightControllers.delete(index);
+      this.inflight.delete(index);
+    }
+    this.unasked.clear();
+  }
+
+  /** Cette plage et rien de plus, sans la garder — voir `ThriftySource`. */
+  readExactly(start: number, end: number): Promise<Uint8Array> {
+    return this.fetchWithRetries(start, end, this.controller.signal);
+  }
+
   private prefetchAfter(index: number): void {
     if (this.controller.signal.aborted || !this.readahead || this.readaheadHeld) return;
     const depth = performance.now() < this.focusUntil ? SEEK_PREFETCH_CHUNKS : PREFETCH_CHUNKS;
@@ -1171,6 +1192,7 @@ export class HttpByteSource implements ByteSource {
       // Un morceau que la réserve d'avance a déjà en route n'est pas demandé une seconde fois : elle
       // le livre dans quelques instants, et la lecture en avance n'est jamais pressée.
       if (this.chunks.has(next) || this.inflight.has(next) || this.reserve.has(next) || this.reserveInflight.has(next)) continue;
+      this.unasked.add(next);
       void this.fetchChunk(next).catch(() => {
         // A failed read-ahead is not an error: the real read will try again and report properly.
       });
@@ -1318,6 +1340,7 @@ export class HttpByteSource implements ByteSource {
     const lastChunk = Math.floor((end - 1) / CHUNK_SIZE);
 
     this.lastDemanded = lastChunk;
+    for (let index = firstChunk; index <= lastChunk; index++) this.unasked.delete(index);
     // Fast path: the whole read sits inside one chunk, so it's a view, not a copy.
     if (firstChunk === lastChunk) {
       const chunk = await this.fetchChunk(firstChunk);

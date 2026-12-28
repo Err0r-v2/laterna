@@ -1269,6 +1269,11 @@ export class Remuxer {
     this.source.warm?.(from);
   }
 
+  /** Rien de ce fichier ne sera lu avant un prochain `seekTo` : ses lectures en route sont coupées (§210). */
+  abandonReads(): void {
+    this.source.abandon?.(this.source.size);
+  }
+
   /** Le premier envoi d'une ouverture : la source rend l'avance qu'une reprise retenait (`focusOpening`). */
   openingSettled(): void {
     try {

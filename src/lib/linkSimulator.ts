@@ -21,10 +21,12 @@ interface SimState {
   cut: boolean;
   /** Fin d'une coupure brève (`Date.now()`), ou 0. */
   cutUntil: number;
+  /** Plus rien n'arrive, sans que rien n'échoue : un tunnel, vu d'un téléphone. */
+  silent: boolean;
 }
 
 let armed = false;
-let state: SimState = { bps: 50_000_000, cut: false, cutUntil: 0 };
+let state: SimState = { bps: 50_000_000, cut: false, cutUntil: 0, silent: false };
 /** Ce qui a réellement été livré, pour le tableau de la page (octets, instants). */
 const delivered: [number, number][] = [];
 const listeners = new Set<() => void>();
@@ -53,6 +55,7 @@ export function armLinkSimulator(): void {
 /** Désarmé : la réception redevient exactement celle d'avant. */
 export function disarmLinkSimulator(): void {
   armed = false;
+  state = { ...state, silent: false };
   try {
     sessionStorage.removeItem(FLAG);
   } catch {
@@ -61,11 +64,12 @@ export function disarmLinkSimulator(): void {
   emit();
 }
 
-export function setSimulatedLink(next: { mbps?: number; cut?: boolean; cutForMs?: number }): void {
+export function setSimulatedLink(next: { mbps?: number; cut?: boolean; cutForMs?: number; silent?: boolean }): void {
   state = {
     bps: typeof next.mbps === "number" && next.mbps > 0 ? next.mbps * 1e6 : state.bps,
     cut: typeof next.cut === "boolean" ? next.cut : state.cut,
     cutUntil: typeof next.cutForMs === "number" ? Date.now() + next.cutForMs : state.cutUntil,
+    silent: next.silent ?? state.silent,
   };
   emit();
 }
@@ -130,6 +134,14 @@ export function simulateRequestGate(): void {
   if (cutNow()) throw new TypeError("coupure simulée");
 }
 
+/** Attend la fin d'un silence simulé ; rend la main sans lever si la requête est abandonnée entre-temps. */
+export async function simulateSilence(signal?: AbortSignal | null): Promise<void> {
+  while (state.silent && !signal?.aborted) await sleep(100, signal);
+}
+
+/** En dessous, une réponse passe entre deux morceaux au lieu d'attendre son tour : sur un vrai lien, elle partage. */
+const SMALL_BYTES = 64 * 1024;
+
 /**
  * Après réception d'un corps de `bytes` octets dont les en-têtes sont arrivés à `headersAt`
  * (`performance.now()`) : attendre ce qu'il aurait fallu à ce débit. Une coupure survenue pendant le
@@ -144,12 +156,15 @@ export function simulateRequestGate(): void {
 let linkFreeAt = 0;
 
 export async function simulateTransfer(bytes: number, headersAt: number, signal?: AbortSignal | null): Promise<void> {
+  await simulateSilence(signal);
   const due = (bytes * 8 * 1000) / state.bps;
+  if (bytes < SMALL_BYTES && !signal?.aborted) return void (await sleep(due, signal));
   // La réponse occupe le lien après celles déjà en file : au plus tôt quand ses en-têtes sont arrivés.
   const start = Math.max(headersAt, linkFreeAt);
   const end = start + due;
   linkFreeAt = end;
   await sleep(end - performance.now(), signal);
+  await simulateSilence(signal);
   if (signal?.aborted) {
     // Abandonnée (saut, fermeture) : elle rend le temps qu'elle n'a pas pris, et ne compte pas comme livrée.
     // `sleep` se termine sans lever : la place restait prise, et le saut simulé attendait encore les morceaux
@@ -217,7 +232,7 @@ export function throttledHlsLoader<T extends new (config: never) => unknown>(Bas
 export function resetLinkSimulator(): void {
   linkFreeAt = 0;
   armed = false;
-  state = { bps: 50_000_000, cut: false, cutUntil: 0 };
+  state = { bps: 50_000_000, cut: false, cutUntil: 0, silent: false };
   delivered.length = 0;
   try {
     sessionStorage.removeItem(FLAG);

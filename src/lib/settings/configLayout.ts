@@ -101,7 +101,7 @@ export const CONFIG_LAYOUT = {
   ],
   /** Lecture : le lecteur intégré et son relais vers Jellyfin, rien d'autre. */
   playback: [
-    { group: "playback", keys: ["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK"] },
+    { group: "playback", keys: ["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK", "FLUID_SWITCH"] },
   ],
   /** Diffusion et hors-ligne : le Chromecast, puis les téléchargements. */
   diffusion: [

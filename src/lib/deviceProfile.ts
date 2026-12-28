@@ -106,6 +106,11 @@ export interface DeviceProfileOptions {
    */
   reencodeAudio?: "stereo" | "surround";
   /**
+   * Le son est à copier, quel que soit le nombre de ses canaux (§210) : au-delà de six, Jellyfin le ré-encodait en AAC
+   * et repliait le 7.1, six décibels plus bas que le même son copié par le lecteur (mesuré le 28/12/2026).
+   */
+  keepAudio?: boolean;
+  /**
    * La lecture directe refusée pour une autre piste son que la première du fichier : une balise `<video>` ne
    * joue que celle-là. La condition est celle de jellyfin-web (`IsSecondaryAudio`). Posée seulement quand
    * Jellyfin vient d'accorder cette lecture directe-là (route `playback/start`) : absente, le profil est celui
@@ -182,7 +187,7 @@ export function buildDeviceProfile(
         AudioCodec: options.reencodeAudio ? "aac" : (audioCodecs.length ? audioCodecs : ["aac"]).join(","),
         Protocol: "hls",
         Context: "Streaming",
-        MaxAudioChannels: options.reencodeAudio === "stereo" ? "2" : options.reencodeAudio === "surround" ? "5" : "6",
+        MaxAudioChannels: options.reencodeAudio === "stereo" ? "2" : options.reencodeAudio === "surround" ? "5" : options.keepAudio ? "8" : "6",
       },
     ],
     CodecProfiles: [

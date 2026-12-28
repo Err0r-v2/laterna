@@ -1,0 +1,323 @@
+// La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
+import { describe, expect, it } from "vitest";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, readLink, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import { WeakLink } from "@/lib/fluidTrial";
+import { soundAsked } from "@/lib/fluidSwitch";
+import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
+import { DualReader } from "@/lib/webcodecs/dualReader";
+import type { LightSession } from "@/lib/webcodecs/lightSession";
+import type { RemuxPlan, Remuxer } from "@/lib/webcodecs/remuxer";
+
+const NEED = 20e6;
+const LIGHT = 4e6;
+
+/** Un film de dix minutes sur un lien donné, une demi-seconde à la fois. */
+function play(link: (t: number) => number, { start = 25, seconds = 600, openS = 6 } = {}) {
+  const policy = new FluidPolicy(NEED);
+  let [lead, source, prepared, readyAt, frozen] = [start, "original" as "original" | "light", "none" as Prepared, 0, 0];
+  const done: { t: number; action: FluidAction; lead: number }[] = [];
+  let recent: number[] = [];
+  for (let t = 0; t < seconds; t += 0.5) {
+    const cost = source === "light" ? LIGHT : NEED;
+    lead = Math.min(source === "light" ? 60 : 30, lead + (0.5 * link(t)) / cost) - 0.5;
+    if (lead < 0) {
+      frozen += -lead;
+      lead = 0;
+    }
+    recent = [...recent, link(t)].slice(-30);
+    const linkBps = recent.reduce((a, b) => a + b, 0) / recent.length;
+    if (prepared === "running" && t >= readyAt) prepared = "ready";
+    const tick = { now: t, leadS: lead, linkBps: linkBps < 1e4 ? null : linkBps, prepared, lightBps: LIGHT };
+    const action = source === "light" ? policy.light(tick) : policy.original(tick);
+    if (action === "none") continue;
+    done.push({ t, action, lead });
+    if (action === "prepare" || action === "lower") [prepared, readyAt] = ["running", t + openS];
+    if (action === "cancel") prepared = "none";
+    if (action === "switch" || action === "reload") {
+      [source, prepared] = ["light", "none"];
+      policy.switchedToLight(t);
+    }
+    if (action === "stage") {
+      const tookS = (STAGE_SECONDS * NEED) / link(t);
+      if (FluidPolicy.carries(STAGE_SECONDS, tookS)) {
+        source = "original";
+        policy.switchedToOriginal(t);
+      } else policy.stageFailed(t);
+    }
+  }
+  return { done, frozen, source, of: (a: FluidAction) => done.filter((d) => d.action === a) };
+}
+
+describe("quand passer en allégée (FluidPolicy)", () => {
+  it("un bon lien ne prépare rien", () => {
+    expect(play(() => 60e6).done).toEqual([]);
+  });
+
+  it("un lien trop lent : préparée tôt, prise tard, sans arrêt", () => {
+    const { of, frozen } = play(() => 10e6);
+    expect(of("prepare")).toHaveLength(1);
+    expect(of("switch")).toHaveLength(1);
+    expect(of("switch")[0].t - of("prepare")[0].t).toBeGreaterThan(5);
+    expect(of("switch")[0].lead).toBeGreaterThan(5);
+    expect(frozen).toBe(0);
+  });
+
+  it("le lien se remet avant la bascule : la préparation est rendue, l'original n'a jamais cessé", () => {
+    const { of, source, frozen } = play((t) => (t < 14 ? 15e6 : 60e6));
+    expect(of("cancel").length).toBe(of("prepare").length);
+    expect(of("switch")).toEqual([]);
+    expect(source).toBe("original");
+    expect(frozen).toBe(0);
+  });
+
+  it("le lien se remet après : retour à l'original, une seule fois", () => {
+    const { of, source, frozen } = play((t) => (t < 60 ? 8e6 : 60e6));
+    expect(of("switch")).toHaveLength(1);
+    expect(of("stage")).toHaveLength(1);
+    expect(source).toBe("original");
+    expect(frozen).toBe(0);
+  });
+
+  it("un lien en dents de scie ne fait pas la navette : l'attente double", () => {
+    const { of, frozen } = play((t) => (Math.floor(t / 60) % 2 === 0 ? 6e6 : 60e6), { seconds: 1800 });
+    expect(of("switch").length + of("reload").length).toBeLessThanOrEqual(6);
+    expect(frozen).toBeLessThan(1);
+  });
+
+  it("une mesure basse sur une avance qui reste pleine : la préparation est rendue, sans en refaire une aussitôt", () => {
+    const policy = new FluidPolicy(NEED);
+    const seen: string[] = [];
+    let prepared: Prepared = "none";
+    for (let now = 0; now < 60; now += 0.5) {
+      const action = policy.original({ now, leadS: 30, linkBps: 5e6, prepared, lightBps: LIGHT });
+      if (action === "none") continue;
+      seen.push(action);
+      prepared = action === "prepare" ? "ready" : "none";
+    }
+    expect(seen).toEqual(["prepare", "cancel"]);
+  });
+
+  it("le lien continue de tomber : une plus légère se prépare, la première reste en secours", () => {
+    const policy = new FluidPolicy(NEED);
+    const at = (now: number, leadS: number, prepared: Prepared, spare: boolean) => policy.original({ now, leadS, linkBps: 3e6, prepared, spare, lightBps: LIGHT });
+    at(0, 24, "ready", false);
+    expect(at(4, 24, "ready", false)).toBe("lower");
+    expect(at(5, 20, "running", true)).toBe("none");
+    expect(at(8, 9, "running", true)).toBe("none");
+    expect(at(9, 8, "running", true)).toBe("spare");
+    // Trop peu d'avance pour en refaire une : la version prête est prise.
+    expect(at(13, 14, "ready", true)).toBe("none");
+    expect(at(14, 12, "ready", true)).toBe("switch");
+  });
+
+  it("une mesure haute au milieu d'une chute ne retient pas la bascule", () => {
+    const policy = new FluidPolicy(NEED);
+    let lead = 20;
+    let took: number | null = null;
+    for (let now = 0; now < 20 && took === null; now += 0.5) {
+      lead -= 0.5;
+      // Une mesure sur quatre dépasse le besoin : jamais trois secondes de lenteur de suite.
+      if (policy.original({ now, leadS: lead, linkBps: (now * 2) % 4 === 0 ? 25e6 : 6e6, prepared: "ready", lightBps: LIGHT }) === "switch") took = lead;
+    }
+    expect(took).toBeGreaterThan(11);
+  });
+
+  it("un saut sur un bon lien, une version encore prête : l'original se recharge, rien ne bascule", () => {
+    const policy = new FluidPolicy(NEED);
+    const seen = [0, 0.4, 3, 8, 11, 14].map((leadS, i) => policy.original({ now: i, leadS, linkBps: 60e6, prepared: "ready", lightBps: LIGHT }));
+    expect(new Set(seen)).toEqual(new Set(["none"]));
+  });
+
+  it("à l'arrêt, sans rien recevoir, une version prête recharge la position", () => {
+    const tick = { now: 0, leadS: 0, linkBps: null, prepared: "ready" as const, lightBps: LIGHT };
+    expect(new FluidPolicy(NEED).original(tick)).toBe("reload");
+    expect(new FluidPolicy(NEED).original({ ...tick, leadS: 10 })).toBe("none");
+  });
+
+  it("une coupure : la version allégée se demande avant que l'avance soit vide, jamais sur un saut qui se charge", () => {
+    const silent = (lead: (t: number) => number) => {
+      const policy = new FluidPolicy(NEED);
+      for (let t = 0; t < 40; t += 0.5) if (policy.original({ now: t, leadS: lead(t), linkBps: null, prepared: "none", lightBps: null }) === "prepare") return t;
+      return null;
+    };
+    expect(silent((t) => 30 - t)).toBe(15);
+    expect(silent(() => 0)).toBeNull();
+    expect(silent(() => 30)).toBeNull();
+  });
+
+  it("une avance toujours courte et un lien qui s'effondre : préparée en une seconde ; un creux n'y suffit pas", () => {
+    const policy = new FluidPolicy(64e6);
+    const at = (now: number, leadS: number, linkBps: number, quiet = false) => policy.original({ now, leadS, linkBps, quiet, prepared: "none", lightBps: null });
+    // Le tampon plein monte et descend : rien.
+    for (let t = 0; t < 10; t += 0.5) expect(at(t, t % 2 === 0 ? 8 : 7, 90e6)).toBe("none");
+    expect(at(10, 7, 5e6)).toBe("none");
+    expect(at(10.5, 6.5, 5e6)).toBe("none");
+    expect(at(11, 6, 5e6)).toBe("prepare");
+    // Assez pour tenir : la règle des trois secondes demeure.
+    const mild = new FluidPolicy(64e6);
+    const seen = [0, 1, 2, 3].map((now) => mild.original({ now, leadS: 8 - now * 0.4, linkBps: 40e6, prepared: "none", lightBps: null }));
+    expect(seen).toEqual(["none", "none", "none", "prepare"]);
+  });
+
+  it("l'ouverture : une mesure basse et une avance qui monte ne préparent rien", () => {
+    const policy = new FluidPolicy(NEED);
+    const seen = Array.from({ length: 16 }, (_, i) => policy.original({ now: i / 2, leadS: 1 + i / 2, linkBps: 14e6, prepared: "none", lightBps: null }));
+    expect(new Set(seen)).toEqual(new Set(["none"]));
+  });
+
+  it("plus rien n'arrive alors que la moyenne est encore haute : préparée quand l'avance courte fond", () => {
+    const policy = new FluidPolicy(64e6);
+    const at = (now: number, leadS: number, quiet: boolean) => policy.original({ now, leadS, linkBps: 90e6, lowBps: 90e6, quiet, prepared: "none", lightBps: null });
+    for (let t = 0; t < 8; t += 0.5) expect(at(t, 7, false)).toBe("none");
+    expect([8, 8.5, 9].map((now) => at(now, 14.5 - now, true))).toEqual(["none", "none", "prepare"]);
+    // À l'ouverture ou après un saut, la même chose ne presse rien.
+    const fresh = new FluidPolicy(64e6);
+    const seen = [0, 0.5, 1, 1.5, 2].map((now) => fresh.original({ now, leadS: 4 - now, linkBps: 90e6, lowBps: 5e6, quiet: true, prepared: "none", lightBps: null }));
+    expect(new Set(seen)).toEqual(new Set(["none"]));
+  });
+
+  it("un tampon plein ne demande rien : ni silence du lien, ni bascule", () => {
+    const run = (prepared: Prepared, idle: boolean) => {
+      const policy = new FluidPolicy(NEED);
+      return Array.from({ length: 16 }, (_, i) => policy.original({ now: i / 2, leadS: 14 - i / 2, linkBps: null, idle, prepared, lightBps: LIGHT }));
+    };
+    expect(new Set([...run("none", true), ...run("ready", true)])).toEqual(new Set(["none"]));
+    expect(run("none", false)).toContain("prepare");
+    expect(run("ready", false)).toContain("switch");
+  });
+
+  it("une version prête n'est pas prise sur une avance courte qui respire, si le lien est bon", () => {
+    const policy = new FluidPolicy(64e6);
+    const seen = Array.from({ length: 20 }, (_, i) => policy.original({ now: i / 2, leadS: 8 - (i % 4) / 2, linkBps: 90e6, prepared: "ready", lightBps: LIGHT }));
+    expect(seen).not.toContain("switch");
+  });
+
+  it("le lien se lit au plus bas de sa moyenne et de ses dernières secondes", () => {
+    const m = (mbps: number, receivingMs: number) => ({ bytes: (mbps * 1e6 * receivingMs) / 8000, receivingMs });
+    expect(readLink(m(34, 9000), m(5, 4000)).bps).toBeCloseTo(5e6);
+    expect(readLink(m(5, 9000), m(60, 4000)).bps).toBeCloseTo(5e6);
+    // Reçu en un éclair : un lien rapide, pas un silence.
+    expect(readLink(m(400, 2400), m(400, 100))).toEqual({ bps: 400e6, quiet: false });
+    expect(readLink(m(34, 9000), m(0, 0))).toEqual({ bps: 34e6, quiet: true });
+    expect(readLink(null, null)).toEqual({ bps: null, quiet: false });
+  });
+
+  it("les calculs : l'avance qui fond, et le temps du premier segment", () => {
+    expect(emptyInS(10, 10e6, 20e6)).toBe(20);
+    expect(emptyInS(10, 20e6, 20e6)).toBe(Infinity);
+    expect(switchLeadS(1e6, 4e6)).toBe(18);
+    expect(switchLeadS(20e6, 1e6)).toBe(12);
+    expect(MIN_STAY_S).toBeLessThan(MAX_STAY_S);
+  });
+});
+
+it("l'essai du labo passe et revient à l'heure dite, quel que soit le lien", () => {
+  const policy = new TrialPolicy(NEED);
+  const tick = { leadS: 30, linkBps: 200e6, prepared: "none" as const, lightBps: null };
+  expect(policy.original({ ...tick, now: 0 })).toBe("none");
+  expect(policy.original({ ...tick, now: 12 })).toBe("prepare");
+  expect(policy.original({ ...tick, now: 20, prepared: "ready" })).toBe("switch");
+  policy.switchedToLight(21);
+  expect(policy.light({ ...tick, now: 90 })).toBe("none");
+  expect(policy.light({ ...tick, now: 97 })).toBe("stage");
+  policy.switchedToOriginal(99);
+  expect(policy.original({ ...tick, now: 170 })).toBe("none");
+  expect(policy.original({ ...tick, now: 175 })).toBe("prepare");
+});
+
+it("le lien bridé du labo attend que chaque passage se soit vu, et finit toujours", () => {
+  const seen = (light: (phase: string) => boolean) => {
+    const link = new WeakLink(10.6e6);
+    const steps: [string, number, number][] = [];
+    for (let t = 0; t < 1200; t += 0.5) if (link.tick(0.5, light(link.phase), 20)) steps.push([link.phase, link.mbps, t]);
+    return steps;
+  };
+  const steps = seen((phase) => phase.startsWith("faible"));
+  expect(steps.map(([phase, mbps]) => [phase, mbps])).toEqual([["faible", 4.2], ["retabli", 32], ["coupe", 0], ["faible2", 4.2], ["fini", 32]]);
+  expect(steps.at(-1)![2]).toBeLessThan(140);
+  // Le lecteur ne bascule jamais : chaque étape a son plafond.
+  expect(seen(() => false).at(-1)![0]).toBe("fini");
+});
+
+it("le son demandé garde le codec du tampon, et n'est dit copié que s'il l'est", () => {
+  expect(soundAsked({ mime: 'audio/mp4; codecs="ec-3"', copied: true })).toEqual({ codec: "eac3", copied: true });
+  expect(soundAsked({ mime: 'audio/mp4; codecs="ac-3"', copied: true })).toEqual({ codec: "ac3", copied: true });
+  expect(soundAsked({ mime: 'audio/mp4; codecs="mp4a.40.2"', copied: false })).toEqual({ codec: "aac", copied: false });
+  expect(soundAsked({ mime: null, copied: true })).toBeNull();
+});
+
+/** Segments de 3 s ; l'original a une image clé toutes les 5 s et rend 5 s par morceau. */
+function reader() {
+  const delay = 0.08;
+  let [at, start] = [0, 0];
+  const asked: number[] = [];
+  const original = {
+    seekable: true,
+    seekTo: (s: number) => void (at = Math.floor(s / 5) * 5),
+    nextSegment: async () => {
+      start = at;
+      at += 5;
+      return { video: [new Uint8Array(100)], audio: null, subtitles: [], endSeconds: at };
+    },
+    diagnostics: () => ({ segmentStartSeconds: start, presentationDelaySeconds: delay }),
+    keyframeAfter: (s: number) => (Math.floor(s / 5) + 1) * 5,
+    keyframeAtOrBefore: (s: number) => Math.floor(s / 5) * 5,
+    abandonReads: () => {},
+    stopAhead: false,
+    stoppedShort: false,
+  };
+  const segments = Array.from({ length: 100 }, (_, i) => ({ at: i * 3, duration: 3 }));
+  const session = {
+    segments,
+    video: { mime: "video/mp4", timescale: 1000 },
+    audio: null,
+    init: () => new Uint8Array(1),
+    warm: (i: number) => void asked.push(i),
+    abandon: () => {},
+    chunk: async (i: number) => ({ bytes: new Uint8Array([i]), start: i * 3 + delay, end: i * 3 + 3 + delay }),
+  };
+  const dual = new DualReader(original as unknown as Remuxer, { audioInit: null, videoInit: new Uint8Array() } as unknown as RemuxPlan);
+  return { dual, session: session as unknown as LightSession, asked };
+}
+
+describe("un lecteur, deux sources (DualReader)", () => {
+  it("se raccorde au dernier segment qui commence dans l'avance, et refuse s'il est trop près de la tête", async () => {
+    const { dual, session } = reader();
+    expect(dual.joinIndex(session, { head: 20, image: 31, sound: 31 })).toBe(10);
+    expect(dual.joinIndex(session, { head: 29, image: 31, sound: 31 })).toBeNull();
+    expect(dual.toLight(session, { head: 20, image: 31, sound: 31 })?.at).toBe(30);
+    expect(dual.active).toBe("light");
+    expect((await dual.nextSegment())?.video[0]).toEqual(new Uint8Array([10]));
+    expect((await dual.nextSegment())?.video[0]).toEqual(new Uint8Array([11]));
+  });
+
+  it("un saut pendant une version allégée reste dedans, et le segment d'avant n'avance plus rien", async () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    const late = dual.nextSegment();
+    dual.seekTo(100);
+    await expect(late).rejects.toBeInstanceOf(ReadAbandoned);
+    expect((await dual.nextSegment())?.video[0]).toEqual(new Uint8Array([33]));
+    expect(dual.keyframeAtOrBefore(100)).toBe(99);
+  });
+
+  it("l'élagage épargne l'image clé de la source qui a rempli chaque instant", () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    expect(dual.keyframeAtOrBefore(28)).toBe(25);
+    expect(dual.keyframeAtOrBefore(35)).toBe(33);
+  });
+
+  it("l'original préparé à côté ne se rejoint que lorsqu'il tombe dans l'avance ; un saut l'efface", async () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    expect(await dual.stage(37, (seconds) => seconds >= 8)).toBe(true);
+    expect(dual.stagedAt).toBe(40);
+    expect(dual.originalFits({ head: 33, image: 36, sound: null })).toBe(false);
+    expect(dual.originalFits({ head: 33, image: 48, sound: null })).toBe(true);
+    expect(dual.originalFits({ head: 41, image: 48, sound: null })).toBe(false);
+    dual.seekTo(200);
+    expect(dual.stagedAt).toBeNull();
+    expect(dual.active).toBe("light");
+  });
+});

@@ -131,6 +131,8 @@ import { usePlayerBackClose } from "@/lib/playerHistory";
 import { useAudioLabels, useElapsedSince, useSubtitleLabels } from "@/components/playerNative/nativeHostHooks";
 import { nativeFrameStyle } from "@/components/playerNative/nativeFrameStyle";
 import { useNativeBenchBridge } from "@/components/playerNative/useNativeBenchBridge";
+import { useFluidSwitch } from "@/components/playerNative/useFluidSwitch";
+import type { FluidState } from "@/lib/fluidSwitch";
 import { useNativeSessionRecord } from "@/components/playerNative/useNativeSessionRecord";
 import { useNativeSlowLink } from "@/components/playerNative/useNativeSlowLink";
 import { useNativeSubtitleLanes } from "@/components/playerNative/useNativeSubtitleLanes";
@@ -375,7 +377,9 @@ export function ExperimentalPlayerHost({
    * `stall`, `stop`, et celles du renoncement ou de la bascule, jamais par une ligne de plus.
    */
   const [slowLog] = useState(() => new SlowLog());
-  const slowFields = useCallback((): Record<string, string> => slowLog.fields(), [slowLog]);
+  /** Ce que la bascule fluide a fait (§210) — posé par un effet plus bas. */
+  const fluidFieldsRef = useRef<() => Record<string, string>>(() => ({}));
+  const slowFields = useCallback((): Record<string, string> => ({ ...slowLog.fields(), ...fluidFieldsRef.current() }), [slowLog]);
   /** Les saccades en pleine lecture (§78) : quand basculer sur la version allégée. */
   const [stutter] = useState(() => new StutterWatch());
   /** « Connexion perdue ou instable… » : des tentatives échouent, ou le navigateur est hors ligne. */
@@ -1588,6 +1592,29 @@ export function ExperimentalPlayerHost({
     autoLighterRef.current = autoLighter;
   }, [autoLighter]);
 
+  /** Réserve et sous-titres en images quand la source change (§210) — posé par `startRemux`, qui les tient. */
+  const sourceChangedRef = useRef<(state: FluidState) => void>(() => {});
+  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, fields: fluidFields, step: fluidStep } = useFluidSwitch({
+    itemId,
+    info,
+    audioTracks: tracks.audio,
+    subtitleTracks: tracks.subtitles,
+    shown: [currentSubtitle, secondSubtitle],
+    slowLog,
+    remuxRef,
+    videoElRef,
+    needBpsRef,
+    autoLighterRef,
+    wantedAudioRef,
+    blocked: !!runtimeError || !!networkLost || !!error || !ready,
+    report: (fields) => reportPlayback("source", { ...describeFileRef.current(), path: "remux", ...fields }),
+    onSource: (state) => sourceChangedRef.current(state),
+    notice: showWarning,
+  });
+  useEffect(() => {
+    fluidFieldsRef.current = fluidFields;
+  }, [fluidFields]);
+
   // L'indice « Connexion lente… » (§78) : celui de cette ouverture-ci,
   // tant qu'aucune image n'est là ni aucune erreur. « Connexion perdue ou instable… » passe avant :
   // une coupure n'est pas une lenteur.
@@ -2171,7 +2198,7 @@ export function ExperimentalPlayerHost({
       // La réserve d'avance en mémoire, à côté de ce lecteur-ci — voir `MemoryReserve`. Celle d'un
       // lecteur remplacé a été arrêtée par le nettoyage de l'effet, ses morceaux laissés au relais de
       // la source : celle-ci les a repris. Pendant un banc aussi : c'est la lecture que le banc éprouve.
-      try {
+      const startReserve = () => { try {
         const context = playback.reserveContext?.();
         // Une seule réserve par source, quoi qu'il arrive ; ses morceaux restent à celle qui suit.
         reserveRef.current?.stop("remplacée", true);
@@ -2182,7 +2209,18 @@ export function ExperimentalPlayerHost({
         reserveRef.current = context ? MemoryReserve.start({ ...context, watched: () => watched.seconds(Date.now()) }, report) : null;
       } catch {
         reserveRef.current = null;
-      }
+      } };
+      startReserve();
+      // Pendant une version allégée (§210), la réserve lirait l'original sur un lien qui ne le porte pas ; et les
+      // sous-titres en images se relisent bloc par bloc.
+      sourceChangedRef.current = (state) => {
+        if (remuxRef.current !== playback) return;
+        imageSubtitlesOpened(playback);
+        if (state === "original") return startReserve();
+        reserveRef.current?.stop("version allégée", true);
+        reserveRef.current = null;
+      };
+      fluidOpened(playback);
       // Un changement de piste qui a demandé cette reconstruction : il se termine ici, sur la
       // piste voulue, et c'est ici qu'on sait combien il a coûté.
       const pendingSwitch = pendingSwitchRef.current;
@@ -2331,8 +2369,9 @@ export function ExperimentalPlayerHost({
        * La règle de bascule et son minuteur de 5 s : `StallSignals`, commun aux deux lecteurs (§115).
        */
       const stalls = new StallSignals(() => stutter, {
-        onSwitch: (kind) => offerStutterRef.current(kind),
-        onPrewarm: () => playbackDecisionRef.current(false, true),
+        // La bascule fluide d'abord (§210) ; celle qui change de lecteur quand elle ne peut rien.
+        onSwitch: (kind) => void (fluidUrgent() || offerStutterRef.current(kind)),
+        onPrewarm: () => void (fluidUrgent() || playbackDecisionRef.current(false, true)),
       }, () => playbackLinkStarved(diagLinkMeasure(PLAYBACK_MEASURE_WINDOW_MS), needBpsRef.current));
       /** L'attente en pleine lecture est finie (image, pause, saut, fin) : le mot s'en va avec elle. */
       const endStall = () => {
@@ -2533,6 +2572,8 @@ export function ExperimentalPlayerHost({
       // Reconstruit pour un changement de piste pendant une pause : rien ne doit le relancer, ni
       // ce composant (voir startRemux) ni la garde de démarrage de la source.
       startPaused: lifecycle.keepPaused,
+      // La bascule fluide (§210) : jamais pour un banc ou un extrait, qui mesurent ce fichier-ci.
+      ...(info.fluidSwitch === true && !session.bench && !session.labSample ? { fluid: true } : {}),
       onError: (message, kind, facts) => {
         // Un pipeline déjà remplacé — une reconstruction est acceptée, l'effet ne l'a pas encore
         // démonté — ou déjà démonté : sa panne est celle que la reconstruction répare. Ni budget, ni
@@ -2718,6 +2759,7 @@ export function ExperimentalPlayerHost({
       // Ses morceaux restent à la source, que `destroy` ferme en les laissant au relais : une
       // reconstruction sur le même fichier les retrouve. Une fermeture du lecteur les rend au bout
       // de quelques secondes (`HANDOVER_MS`).
+      fluidClosed();
       reserveRef.current?.stop("fin du pipeline", true);
       reserveRef.current = null;
       remuxRef.current?.destroy();
@@ -2733,10 +2775,11 @@ export function ExperimentalPlayerHost({
   // fixés pour toute la vie de ce lecteur — sa clé est `itemId:openId` (voir PlayerHost). Même
   // chose pour `watched`, créé une fois au montage (`useState`) et jamais remplacé (la réserve lit
   // le temps regardé, 28/09/2026). `stutter` et `runner` aussi (§78) : créés une fois au montage.
-  // `imageFeed` et `imageSubtitlesOpened` (§208) de même : créés une fois au montage.
+  // `imageFeed` et `imageSubtitlesOpened` (§208) de même : créés une fois au montage. Les rappels `fluid*` (§210) aussi :
+  // ils ne dépendent que de `ref`, de `slowLog` et de `itemId`.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved]);
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent]);
 
   useNativeRecovery({
     path,
@@ -2769,7 +2812,7 @@ export function ExperimentalPlayerHost({
   }, [warning]);
 
 
-  const { closeFromScreen } = useNativeSlowLink({
+  const { closeFromScreen, lighterTakeover } = useNativeSlowLink({
     itemId,
     tracks,
     info,
@@ -2818,6 +2861,7 @@ export function ExperimentalPlayerHost({
     stallAtRef,
     mountedAtRef,
     offerStutterRef,
+    fluidUrgent,
     movedRef,
     noteMoved,
   });
@@ -2957,6 +3001,17 @@ export function ExperimentalPlayerHost({
       // Tout changement de piste reconstruit le lecteur à la même position, directement
       // sur la nouvelle piste — le mécanisme qui le relève déjà d'une coupure. Voir
       // `requestAudioTrack` pour pourquoi il n'y a plus d'autre façon de changer.
+      // Pendant une version allégée (§210), le lien ne porte pas l'original : reconstruire dessus attendrait dix secondes
+      // pour finir au même endroit. La nouvelle piste s'ouvre directement en allégé.
+      const step = fluidStep();
+      if (step) {
+        fallToStable("piste changée pendant une version allégée", {
+          ...lighterTakeover(intendedPosition(), step),
+          audioStreamIndex: jellyfinAudioIndex(tracks.audio, info?.audio, id),
+          ...(videoElRef.current?.paused ? { paused: true } : {}),
+        });
+        return;
+      }
       const request = playback.requestAudioTrack(id);
       if (request === "refused") {
         // Fichier sans index, en cours de film : l'avertissement est déjà affiché, la

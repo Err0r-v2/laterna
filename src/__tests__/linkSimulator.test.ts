@@ -85,6 +85,21 @@ describe("un seul lien pour toutes les requêtes", () => {
   });
 });
 
+describe("un silence", () => {
+  it("rien n'échoue et rien n'arrive tant qu'il dure", async () => {
+    vi.useFakeTimers();
+    armLinkSimulator();
+    setSimulatedLink({ mbps: 8, silent: true });
+    let done = false;
+    void simulateTransfer(1_000_000, performance.now()).then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).toBe(false);
+    setSimulatedLink({ silent: false });
+    await vi.advanceTimersByTimeAsync(1_300);
+    expect(done).toBe(true);
+  });
+});
+
 describe("un saut pendant la simulation (24/12/2026)", () => {
   it("les morceaux abandonnés rendent leur place : le suivant ne les attend plus, et ils ne comptent pas comme livrés", async () => {
     vi.useFakeTimers();

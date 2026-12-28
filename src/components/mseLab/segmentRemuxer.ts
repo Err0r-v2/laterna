@@ -1,8 +1,8 @@
-import { segmentIndexAt } from "@/lib/mseLab/segments";
+import { segmentIndexAt } from "@/lib/webcodecs/lightSegments";
 import { MseSource } from "@/lib/webcodecs/mseSource";
 import type { MseCallbacks } from "@/lib/webcodecs/mseTypes";
 import type { Remuxer, RemuxPlan, RemuxSegment } from "@/lib/webcodecs/remuxer";
-import type { LightSession } from "./lightSession";
+import type { LightSession } from "@/lib/webcodecs/lightSession";
 
 /**
  * Degré 1 : la version allégée jouée par le **moteur du lecteur** (`MseSource`, inchangé), dans une MediaSource neuve

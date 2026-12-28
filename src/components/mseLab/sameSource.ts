@@ -1,9 +1,9 @@
-import { readInit, readSamples, stretchFirst, type LaneInit } from "@/lib/mseLab/segments";
+import { readInit, readSamples, stretchFirst, type LaneInit } from "@/lib/webcodecs/lightSegments";
 import { BufferQueue } from "@/lib/webcodecs/bufferQueue";
 import { mediaSegment } from "@/lib/webcodecs/mp4Muxer";
 import { sourceConstructor } from "@/lib/webcodecs/mseSupport";
 import type { ChosenPath } from "@/lib/webcodecs/pathSelector";
-import type { LightSession } from "./lightSession";
+import type { LightSession } from "@/lib/webcodecs/lightSession";
 
 /**
  * Degré 2 : une seule MediaSource du début à la fin. Le tampon image reçoit tour à tour les morceaux de l'original

@@ -205,3 +205,7 @@ Likewise every player line written by a `next dev` server goes to `data/logs/dev
 
 The « same player, other source » lab (`/labo-mse`) writes one line per way of switching: `facts.essai: "mse"`, `mode` (`fresh`,
 `picture`, `sound`) and `steps` — `cutMs` is the longest time without a new picture around the switch, absent when none was seen.
+
+**The fluid switch (§210)** writes one `source` line per change (`to`: `light` or `original`, `reloaded`, `leadS`, `at`, `holeMs`, `gapMs`,
+`joinMs`, `readyMs`, `lighterMbps`, `recvMbps`, `needMbps`; `trial`: `minuterie` or `faible` when it comes from the lab), and `fluid` on `stop`:
+`b` down, `r` back, `e` return attempts, `a` cancelled, `c` reloaded, `s` seconds light, `m` worst join in ms. The reasons are in `slow`.

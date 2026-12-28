@@ -79,7 +79,7 @@ build() {
   rm -rf "$src"; mkdir -p "$src"
   # L'arbre du commit, et lui seul : ni la copie de travail, ni `data/`, ni `.env`.
   git -C "$REPO" archive "$sha" | tar -x -C "$src"
-  docker build -q --build-arg BUILD_REF="$sha" -t "$(image_of "$sha")" "$src" >/dev/null
+  docker build -q ${REGRESS_SKIP_TESTS:+--build-arg SKIP_TESTS=1} --build-arg BUILD_REF="$sha" -t "$(image_of "$sha")" "$src" >/dev/null
   rm -rf "$src"
   echo "image $(image_of "$sha")"
 }
@@ -106,7 +106,7 @@ start() {
     --env-file "$ENV_FILE" \
     -e COOKIE_SECURE=false -e TZ=Europe/Paris \
     -e REPLIQUES_ENABLED=false -e REPLIQUES_NIGHTLY=false -e NEW_ACCOUNT_BLOCKED_TAGS= \
-    -e CINE_BACKGROUND_JOBS=off -e REQUEST_HIDE_ACCOUNT= -e XRAY_ENABLED=off \
+    -e CINE_BACKGROUND_JOBS=off -e REQUEST_HIDE_ACCOUNT= -e XRAY_ENABLED=off -e FLUID_SWITCH="${REGRESS_FLUID:-off}" \
     -v "$MEDIA:$MEDIA:ro" -v "$data:/app/data" \
     --user 1001:1000 --network "$NETWORK" -p "127.0.0.1:$PORT:3000" \
     --memory 2g --security-opt no-new-privileges:true --cap-drop ALL \
