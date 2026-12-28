@@ -252,6 +252,19 @@ reader `MseSource` sees. The older switch (§78, §209) stays for the opening an
 - **Anything that downloads on its own must stop in light mode** (the memory reserve does), or it takes the link back.
 - Every simulated run goes through an HTTP/2 front (`tools/bascule-fluide/`): over HTTP/1.1 the six connections were all held by
   the read-ahead, and a queue left in kernel sockets turned a 25 s cut into 40.
+- **A silent link is not a slow link**: nothing measured means nothing decided, so an outage has its own rule (`SILENT_LEAD_S`).
+
+| Simulated link (Chromium and Firefox, H.264 films of 11 to 20 Mb/s, 2026-12-28) | Before | Now |
+|---|---|---|
+| falls to 5–9 Mb/s, later recovers | stops, then another player | no frozen frame, one switch each way |
+| 25 s outage, then 3–4 Mb/s | 14 to 27 s frozen | 0 to 3 s |
+| 10 s outage | not measured | no frozen frame, nothing switched |
+| 25 s outage, then 60 Mb/s | not measured | no stop, the preparation is handed back |
+| seek far ahead at 4–5 Mb/s | 43 s | 2.5 to 3.7 s |
+| steady fall down to 3 Mb/s | player change | about 6 s frozen in all |
+
+The join itself takes 2 to 350 ms and is not audible at the joins recorded (no gap above 5 ms). A cut longer than about 50 s
+still ends in « connexion perdue » and the older switch takes over.
 - Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 s48 m33"` on `stop` — down, back, return attempts, cancelled,
   reloaded, seconds light, worst join in ms.
 

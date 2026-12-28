@@ -11944,6 +11944,9 @@ Qui fait quoi, et rien d'autre ne décide :
   (`dropReadahead`).
 - **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`) : la préparation est rendue au bout de 30 s.
 - **Le lien tombe encore pendant la préparation** : une plus légère se prépare, la première reste en secours (`spare`).
+- **Une coupure prépare aussi** (`SILENT_LEAD_S`) : sous quinze secondes d'avance et rien de reçu, la version la plus légère se
+  demande sans attendre une mesure. La demande est refaite tant que le lien se tait, sans compter comme un échec (`insist`), et la
+  lecture en avance déjà partie est coupée : au retour, ses morceaux prenaient cinq sixièmes du lien.
 - **Une source adoptée n'est plus jamais fermée sous le lecteur**, même si son premier segment tarde (`joined`).
 - **Une coupure ne jette pas ce qui est prêt.** Au retour du lien, un segment allégé arrive bien avant l'original : la position
   est rechargée dessus, coupure tenue ou non (`canReloadSource`).
@@ -11951,7 +11954,8 @@ Qui fait quoi, et rien d'autre ne décide :
   allégée descende sous 7 s ; ces octets deviennent les premiers rejoués. Un retour suivi d'une rechute double l'attente (40 s,
   10 min au plus). Le lien se juge alors sur le meilleur segment (`bestBps`) : leur moyenne le sous-estime.
 - **Le son garde son codec** (`soundAsked`) : copié par le lecteur, Jellyfin le copie aussi (`keepAudio`, huit canaux permis) ;
-  ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus.
+  ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus. Aux petits débits, Jellyfin plafonne le
+  son à 448 kb/s et ré-encoderait un E-AC3 à 640 : `keepAudioInUrl` monte ce plafond et l'image rend la différence.
 - **Les sous-titres ne changent pas** : une piste de texte est lue entière chez Jellyfin (`adoptText`), une piste d'images relue
   par petites plages dans le fichier (`ThriftySource`).
 - **Changer de piste audio pendant une version allégée** passe au lecteur serveur au même palier : l'original ne passerait pas.
@@ -11961,6 +11965,15 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 
 **Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
 `docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.
+
+**Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
+celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
+
+**L'essai du labo** (`/labo-bascule`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
+lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
+
+**Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
+reprend le reste tel quel. Une correction de la politique ou du raccord va des deux côtés.
 
 **Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
