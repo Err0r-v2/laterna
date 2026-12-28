@@ -22,7 +22,7 @@ import {
 import type { StableTakeover } from "@/lib/useStableFallback";
 import { prewarmFields } from "@/lib/lighterPrewarm";
 import type { SlowLinkHost, SlowLinkRunner } from "@/lib/slowLinkRunner";
-import {
+import { stepMbps,
   PLAYBACK_MEASURE_WINDOW_MS,
   type SlowLog,
   decideOpening,
@@ -194,7 +194,7 @@ export function useNativeSlowLink({
           ...(reading.recvBps !== null && reading.needBps !== null
             ? { recvMbps: Math.round((reading.recvBps / 1e6) * 100) / 100, needMbps: Math.round((reading.needBps / 1e6) * 10) / 10 }
             : {}),
-          lighterMbps: Math.round(step.targetBps / 1e5) / 10,
+          lighterMbps: stepMbps(step.targetBps),
           lighterTier: step.tier,
           switch: { cause, from: Math.round(positionRef.current * 10) / 10, to: Math.round(resumeAt * 10) / 10 },
           ...(held ? { prewarm: prewarmFields(held) } : {}),

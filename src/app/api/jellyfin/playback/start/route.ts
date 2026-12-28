@@ -1,4 +1,5 @@
-import { keepAudioInUrl } from "@/lib/keepAudio";
+import { keepAudioInUrl, lowerAudioInUrl } from "@/lib/keepAudio";
+import { lighterAudioBps } from "@/lib/slowLinkPolicy";
 import { videoTranscodingAllowed } from "@/lib/transcodePolicy";
 import { notePrewarmSession } from "@/lib/prewarmSessions";
 import { replaceServerTranscode } from "@/lib/serverTranscodes";
@@ -334,7 +335,9 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
               ...(lighter || videoH264Only ? { lighter: { targetBps: maxBitrate } } : {}),
             }),
       });
-    let reencode: "stereo" | "surround" | undefined = forceAudioTranscode ? "stereo" : undefined;
+    // Sous 1,5 Mbit/s, le son passe en stéréo AAC à débit réduit. Jamais vers un téléviseur.
+    const lowAudioBps = lighter && !forCast ? lighterAudioBps(maxBitrate ?? Infinity) : null;
+    let reencode: "stereo" | "surround" | undefined = forceAudioTranscode || lowAudioBps !== null ? "stereo" : undefined;
     let info = await negotiate(reencode);
     // L'index demandé ne désigne pas ce sous-titre dans ce fichier (l'épisode suivant d'une
     // diffusion n'apporte que la langue) : le bon, retrouvé par sa langue, et une seconde demande.
@@ -352,7 +355,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
     // `reencodeAudio`). Une seconde demande à Jellyfin pour ces fichiers-là seulement, plutôt que
     // quatre essais perdus et une erreur au bout de vingt secondes (« Elle s'appelle Ruby », Fire TV,
     // 10/10/2026).
-    if (!forceAudioTranscode && audioNeedsReencode(chosenAudioStream(info.MediaSources?.[0], audioStreamIndex))) {
+    if (reencode === undefined && audioNeedsReencode(chosenAudioStream(info.MediaSources?.[0], audioStreamIndex))) {
       reencode = "surround";
       info = await negotiate(reencode);
     }
@@ -420,7 +423,8 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
       // Sans le jeton que Jellyfin y a écrit (`ApiKey=`) : le relais signe lui-même chaque requête,
       // et cette adresse finit dans la page, l'historique et le journal du relais inverse — voir
       // `stripAccessToken`.
-      if (keepAudio) {
+      if (lowAudioBps !== null) lowerAudioInUrl(parsed.searchParams, lowAudioBps);
+      else if (keepAudio) {
         const kept = (source.MediaStreams ?? []).filter((s) => s.Type === "Audio");
         const track = kept.find((s) => s.Index === audioStreamIndex) ?? kept[0];
         const fits = keepAudioInUrl(parsed.searchParams, track?.BitRate, maxBitrate ?? 0);
@@ -428,7 +432,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
         if (soundFixed && !fits && track?.Codec?.toLowerCase() === "eac3") return NextResponse.json({ error: "sound-too-heavy" }, { status: 409 });
       }
       manifestUrl = `/api/jellyfin/stream/${itemId}/${restPath}${stripAccessToken(parsed.search)}`;
-      ({ videoCodecs, reasons: transcodeReasons, streamBitrate, videoBitrate } = parseTranscodingUrlInfo(source.TranscodingUrl));
+      ({ videoCodecs, reasons: transcodeReasons, streamBitrate, videoBitrate } = parseTranscodingUrlInfo(`${parsed.pathname}${parsed.search}`));
       // Un préchauffage (§78) : sa séance est retenue pour ce compte — la route d'arrêt `prewarm` ne
       // coupera qu'elle, sous l'appareil que Jellyfin a écrit dans l'adresse.
       const transcodeDevice = parsed.searchParams.get("DeviceId");

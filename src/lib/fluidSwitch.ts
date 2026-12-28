@@ -16,7 +16,7 @@ import {
   type LinkReading,
   type Prepared,
 } from "@/lib/fluidPolicy";
-import { mbps, nextLighter, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
+import { mbps, nextLighter, stepMbps, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
 import type { LinkMeasure } from "@/lib/slowLink";
 import { NetworkUnavailable } from "@/lib/webcodecs/byteSource";
 import { RELOAD_LEAD_S } from "@/lib/webcodecs/dualReader";
@@ -617,7 +617,7 @@ export class FluidSwitch {
     host.log().note(`source ${to}${step ? ` ${mbps(step.targetBps)} Mb/s` : ""} à ${Math.round(join?.joinAt ?? this.lastHead)} s, ${leadS.toFixed(1)} s d'avance`);
     host.report({
       to: step ? "light" : "original",
-      ...(step ? { lighterMbps: Math.round(step.targetBps / 1e5) / 10, lighterTier: step.tier } : {}),
+      ...(step ? { lighterMbps: stepMbps(step.targetBps), lighterTier: step.tier } : {}),
       ...(host.trial ? { trial: true } : {}),
       reloaded: to === "rechargée",
       leadS: Math.round(leadS * 10) / 10,

@@ -191,8 +191,37 @@ export const SEEK_GIVE_UP_MS = 35_000;
 /** Ce qui fait basculer : l'ouverture, un saut traité comme elle, ou des saccades en pleine lecture. */
 export type SwitchCause = "ouverture" | "saut" | "lecture";
 
-/** Le plus bas débit demandé au serveur : `CRAWL`, 1,5 Mbit/s. */
+/**
+ * Le plus bas palier d'une première bascule, d'une réparation, et de ce qui est repris à la lecture suivante : 1,5 Mbit/s.
+ * En dessous, on n'arrive que par une descente prouvée (`LOW_STEPS_BPS`).
+ */
 export const LIGHTER_FLOOR_BPS = CRAWL;
+
+/**
+ * Les paliers fixes des liens très faibles, image et son compris : 720p, 480p, 360p, 240p (d'après Err0r-v2, 27/12/2026).
+ * Au-dessus du premier, le débit reste libre (la moitié du débit mesuré).
+ */
+export const LOW_STEPS_BPS = [CRAWL, 1_000_000, 600_000, 350_000] as const;
+export const LOWEST_STEP_BPS = LOW_STEPS_BPS[LOW_STEPS_BPS.length - 1];
+/**
+ * La part du débit mesuré qu'un palier fixe peut prendre. La moitié laisserait trop d'image sur un lien déjà faible ; le pire
+ * segment pèse 1,34 fois la moyenne, que l'avance absorbe. À 0,75, un lien de 0,8 tombait en 240p au moindre écart.
+ */
+export const LOW_STEP_SHARE = 0.8;
+
+/**
+ * Le débit du son d'un palier sous 1,5 Mbit/s, en stéréo **AAC** — `null` au-dessus : Jellyfin choisit. Jamais d'AC-3 : ré-encodé
+ * en stéréo par Jellyfin, il sort 6 dB plus fort et sature, là où l'AAC reste à 0,4-1,7 dB de l'original (six films, 28/12/2026).
+ */
+export function lighterAudioBps(targetBps: number): number | null {
+  if (targetBps >= CRAWL) return null;
+  return targetBps >= 1_000_000 ? 128_000 : targetBps >= 600_000 ? 96_000 : 64_000;
+}
+
+/** Le débit d'un palier pour le journal, en Mb/s : 0,35 ne s'y écrit pas 0,4. */
+export function stepMbps(targetBps: number): number {
+  return targetBps < CRAWL ? Math.round(targetBps / 1e4) / 100 : Math.round(targetBps / 1e5) / 10;
+}
 
 /** Un palier de version allégée : le débit demandé à Jellyfin, et son rang (1 = le premier). */
 export interface LighterStep {
@@ -208,8 +237,9 @@ export interface LighterStep {
  * lien mesure moins, c'est voulu (Victor : on demande alors 1,5). Fichier 30 Mbit/s, mesuré 5 → 2,5 ;
  * fichier 16, mesuré 10 → 5 ; mesuré 0,3 → 1,5.
  *
- * Paliers suivants (la version allégée n'a pas suffi) : `max(1,5, min(précédent / 2, mesuré / 2))`.
- * Au plancher, plus de palier : il ne reste que Réessayer et Fermer.
+ * Paliers suivants (la version allégée n'a pas suffi) : `min(précédent / 2, mesuré / 2)` tant que cela fait 1,5 Mbit/s ; en
+ * dessous, le plus haut palier fixe (`LOW_STEPS_BPS`) sous le précédent et sous 80 % du débit mesuré, sinon le plus bas.
+ * Au plus bas, plus de palier : il ne reste que Réessayer et Fermer.
  *
  * Toujours sous le besoin du fichier : un palier qui ne l'est pas ne serait pas plus léger (le cas
  * d'un fichier sous 1,5 Mbit/s) — `null`.
@@ -219,14 +249,15 @@ export function nextLighter(measuredBps: number | null | undefined, needBps: num
     const measured = typeof measuredBps === "number" && Number.isFinite(measuredBps) && measuredBps > 0 ? measuredBps : null;
     let target: number;
     if (previous) {
-      if (previous.targetBps <= LIGHTER_FLOOR_BPS) return null;
-      const half = previous.targetBps / 2;
-      target = Math.max(LIGHTER_FLOOR_BPS, measured !== null ? Math.min(half, measured / 2) : half);
+      if (previous.targetBps <= LOWEST_STEP_BPS) return null;
+      const half = Math.min(previous.targetBps, measured ?? Infinity) / 2;
+      target =
+        half >= CRAWL ? half : (LOW_STEPS_BPS.find((step) => step < previous.targetBps && (measured === null || step <= measured * LOW_STEP_SHARE)) ?? LOWEST_STEP_BPS);
     } else {
       target = Math.max(LIGHTER_FLOOR_BPS, measured !== null ? measured / 2 : LIGHTER_FLOOR_BPS);
     }
     // Arrondi aux 100 kbit/s : un chiffre lisible au journal, sans effet sur ce que Jellyfin produit.
-    target = Math.max(LIGHTER_FLOOR_BPS, Math.round(target / 100_000) * 100_000);
+    if (target >= CRAWL) target = Math.round(target / 100_000) * 100_000;
     if (typeof needBps === "number" && Number.isFinite(needBps) && needBps > 0 && target >= needBps) return null;
     return { targetBps: target, tier: (previous?.tier ?? 0) + 1 };
   } catch {
@@ -249,10 +280,12 @@ export function nextLighter(measuredBps: number | null | undefined, needBps: num
  *   1080p à 2 Mbit/s de vidéo est plus flou à l'œil qu'un 720p net ;
  * - H.264 : 720p sous 6 Mbit/s, 1080p au-dessus — Jellyfin ne sort de toute façon pas de 1080p en H.264
  *   sous 6 Mbit/s, même autorisé (mesuré le 12/10/2026 : 720p à 4 et 5 Mbit/s avec `Width` ≤ 1920).
+ * - sous 1,5 Mbit/s, pour les deux : 480p à 1 Mbit/s, 360p à 600 kbit/s, 240p en dessous.
  * Une source 4K descend donc en 1080p au plus ; une source déjà plus petite garde sa taille (c'est un
  * plafond, pas une consigne).
  */
 export function lighterMaxWidth(targetBps: number, hevc: boolean): number {
+  if (targetBps < CRAWL) return targetBps >= 1_000_000 ? 854 : targetBps >= 600_000 ? 640 : 426;
   if (hevc) return targetBps <= 2_500_000 ? 1280 : 1920;
   return targetBps < 6_000_000 ? 1280 : 1920;
 }

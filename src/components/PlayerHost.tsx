@@ -46,6 +46,7 @@ import {
   mbps,
   measuredBps,
   LIGHTER_FLOOR_BPS,
+  stepMbps,
   decidePlayback,
   type LighterStep,
 } from "@/lib/slowLinkPolicy";
@@ -1405,7 +1406,7 @@ function ActivePlayer({
         // préchauffage repris (son délai, son codec, sa résolution).
         ...(cap.step
           ? {
-              lighterMbps: Math.round(cap.step.targetBps / 1e5) / 10,
+              lighterMbps: stepMbps(cap.step.targetBps),
               lighterTier: cap.step.tier,
               ...(lighterCarried ? { lighterCarried: true } : {}),
               ...(lighterReloaded ? { lighterReloaded: true } : {}),

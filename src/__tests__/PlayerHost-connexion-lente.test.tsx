@@ -412,7 +412,7 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
       await trickle(40_000, 12);
       await settleAll();
       const switched = starts().find((s) => s.fields.why === "lighter")?.fields;
-      expect(switched).toMatchObject({ lighterTier: 2, lighterMbps: 1.5 });
+      expect(switched).toMatchObject({ lighterTier: 2, lighterMbps: 0.35 });
     } finally {
       reponse.playbackInfo.video.bitRate = 3_500_000;
     }
@@ -420,7 +420,7 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
     fake.config = null;
     reported.length = 0;
     startBodies.length = 0;
-    switchedTo({ targetBps: 1_500_000, tier: 3 });
+    switchedTo({ targetBps: 350_000, tier: 5 });
     await mounted();
     await trickle(40_000, 21);
     expect(prewarmBodies()).toHaveLength(0);
@@ -891,7 +891,7 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     await trickle(250_000, 3);
     await stallFor(2);
     expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
-    expect(startBodies.find((b) => b.prewarm === true)).toMatchObject({ maxBitrate: 1_500_000 });
+    expect(startBodies.find((b) => b.prewarm === true)).toMatchObject({ maxBitrate: 1_000_000 });
     await act(async () => void fireEvent.click(document.querySelector("[data-testid=piste-2]")!));
     for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(prewarmStops()).toHaveLength(1);

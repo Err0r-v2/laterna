@@ -726,6 +726,31 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(await method(18_000_000, 19_360_000)).toBe("DirectStream");
   });
 
+  it("sous 1,5 Mbit/s, le son passe en stéréo AAC à débit réduit et l'image prend la différence — rien au-dessus", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    // Les chiffres relevés sur Jellyfin 12.4 (27/12/2026).
+    const start = async (maxBitrate: number, video: number, audio: number, more = {}) => {
+      mockJellyfin.getPlaybackInfo.mockResolvedValue({
+        PlaySessionId: "s",
+        MediaSources: [{
+          Id: "src-1", Bitrate: 21_000_000,
+          TranscodingUrl: `/videos/x/master.m3u8?DeviceId=d&VideoCodec=h264&AudioCodec=aac&VideoBitrate=${video}&AudioBitrate=${audio}&TranscodeReasons=ContainerBitrateExceedsLimit`,
+          MediaStreams: [{ Type: "Video", Index: 0, Codec: "hevc" }, { Type: "Audio", Index: 1, Codec: "eac3", BitRate: 640_000 }],
+        }],
+      });
+      const body = await (await POST(fakeReq({ itemId: validId, nativeHls: false, lighter: true, maxBitrate, ...more }))).json();
+      const query = new URL(body.manifestUrl, "http://x").searchParams;
+      return [query.get("VideoBitrate"), query.get("AudioBitrate"), query.get("AllowAudioStreamCopy"), body.playbackInfo.streamBitrate];
+    };
+    expect(await start(1_000_000, 616_000, 384_000)).toEqual(["872000", "128000", "false", 1_000_000]);
+    expect(JSON.stringify(mockJellyfin.getPlaybackInfo.mock.calls.at(-1))).toContain('"MaxAudioChannels":"2"');
+    expect(await start(350_000, 222_000, 128_000)).toEqual(["286000", "64000", "false", 350_000]);
+    expect(await start(1_500_000, 1_116_000, 384_000)).toEqual(["1116000", "384000", null, 1_500_000]);
+    // Sans palier, un plafond bas ne change rien au son.
+    expect((await start(1_000_000, 616_000, 384_000, { lighter: false })).slice(0, 3)).toEqual(["616000", "384000", null]);
+  });
+
   it("skips the pre-warm for an hls.js client, so the response isn't held behind ffmpeg", async () => {
     transcodingSource();
     const { POST } = await import("@/app/api/jellyfin/playback/start/route");

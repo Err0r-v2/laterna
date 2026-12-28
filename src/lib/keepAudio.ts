@@ -22,3 +22,18 @@ export function keepAudioInUrl(params: URLSearchParams, sourceAudioBps: number |
   params.set("VideoBitrate", String(Math.max(MIN_VIDEO_BPS, video - (wanted - cap))));
   return true;
 }
+
+/**
+ * L'inverse, aux paliers très bas (`lighterAudioBps`) : Jellyfin réserve 384 kb/s au son sur 1 Mb/s et 128 sur 0,35, sans réglage du
+ * profil pour en décider (relevé par Err0r-v2, 27/12/2026). Ce qu'on lui retire va à l'image, le total ne bouge pas. Copie
+ * interdite : la piste d'origine passerait telle quelle.
+ */
+export function lowerAudioInUrl(params: URLSearchParams, audioBps: number): void {
+  const [video, audio] = [Number(params.get("VideoBitrate")), Number(params.get("AudioBitrate"))];
+  if (!(video > 0) || !(audio > 0)) return;
+  if (audio > audioBps) {
+    params.set("AudioBitrate", String(audioBps));
+    params.set("VideoBitrate", String(video + audio - audioBps));
+  }
+  params.set("AllowAudioStreamCopy", "false");
+}

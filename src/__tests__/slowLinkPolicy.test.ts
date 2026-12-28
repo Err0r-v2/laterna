@@ -10,7 +10,9 @@ import {
   decideOpening,
   decidePlayback,
   lighterMaxWidth,
+  lighterAudioBps,
   nextLighter,
+  stepMbps,
   openingAdvice,
   playbackLinkSlow,
   playbackLinkStarved,
@@ -83,7 +85,7 @@ describe("la décision (une seule machine pour les deux lecteurs)", () => {
     expect(decideOpening({ ...base, measure: at(40_000, 35), elapsedMs: 35_000 }).action.kind).toBe("switch");
     expect(decideOpening({ ...base, auto: false, measure: at(40_000, 35), elapsedMs: 35_000 }).action.kind).toBe("screen");
     // Au plancher, plus de palier : l'écran.
-    expect(decideOpening({ ...base, currentStep: { targetBps: 1_500_000, tier: 2 }, measure: at(40_000, 35), elapsedMs: 35_000 }).action.kind).toBe("screen");
+    expect(decideOpening({ ...base, currentStep: { targetBps: 350_000, tier: 5 }, measure: at(40_000, 35), elapsedMs: 35_000 }).action.kind).toBe("screen");
     // Une coupure en cours : on attend son issue.
     expect(decideOpening({ ...base, unstable: true, measure: at(40_000, 35), elapsedMs: 35_000 }).action).toEqual({ kind: "none" });
   });
@@ -101,7 +103,7 @@ describe("la décision (une seule machine pour les deux lecteurs)", () => {
     expect(decidePlayback({ triggered: true, auto: true, prewarm: "ready", currentStep: null, ...reading }).kind).toBe("switch");
     expect(decidePlayback({ triggered: true, auto: true, prewarm: "failed", currentStep: null, ...reading }).kind).toBe("switch");
     expect(decidePlayback({ triggered: true, auto: false, prewarm: "none", currentStep: null, ...reading })).toEqual({ kind: "none" });
-    expect(decidePlayback({ triggered: true, auto: true, prewarm: "none", currentStep: { targetBps: 1_500_000, tier: 3 }, ...reading })).toEqual({ kind: "none" });
+    expect(decidePlayback({ triggered: true, auto: true, prewarm: "none", currentStep: { targetBps: 350_000, tier: 5 }, ...reading })).toEqual({ kind: "none" });
   });
 
   it("le 1er blocage (`early`) préchauffe sans jamais basculer : un préchauffage prêt attend la règle de bascule", () => {
@@ -125,16 +127,25 @@ describe("D — la version allégée : débit adapté et dégressif", () => {
     expect(nextLighter(300_000, 3_900_000, null)).toEqual({ targetBps: LIGHTER_FLOOR_BPS, tier: 1 });
   });
 
-  it("dégressif : max(1,5, min(précédent / 2, mesuré / 2)) ; au plancher, plus de palier", () => {
+  it("dégressif : la moitié jusqu'à 1,5, puis les paliers fixes sous 80 % du débit ; au plus bas, plus de palier", () => {
     const first = nextLighter(10_000_000, 16_000_000, null)!;
     expect(nextLighter(8_000_000, 5_000_000, first)).toEqual({ targetBps: 2_500_000, tier: 2 });
     expect(nextLighter(3_000_000, 5_000_000, first)).toEqual({ targetBps: 1_500_000, tier: 2 });
-    expect(nextLighter(1_000_000, 2_500_000, { targetBps: 2_500_000, tier: 2 })).toEqual({ targetBps: 1_500_000, tier: 3 });
-    expect(nextLighter(1_000_000, 1_500_000, { targetBps: 1_500_000, tier: 3 })).toBeNull();
+    const after = (measured: number | null, from: number) => nextLighter(measured, from, { targetBps: from, tier: 2 })?.targetBps ?? null;
+    expect([after(2_000_000, 2_500_000), after(1_300_000, 2_500_000), after(800_000, 1_500_000), after(500_000, 1_500_000)]).toEqual([1_500_000, 1_000_000, 600_000, 350_000]);
+    expect([after(100_000, 1_500_000), after(null, 1_500_000), after(null, 600_000), after(300_000, 350_000)]).toEqual([350_000, 1_000_000, 350_000, null]);
+    // Une première bascule ne descend jamais sous 1,5 : un creux ne mène pas au 240p.
+    expect(nextLighter(200_000, 20_000_000, null)?.targetBps).toBe(1_500_000);
   });
 
   it("toujours sous le besoin : un fichier de moins de 1,5 Mbit/s n'a pas de version allégée", () => {
     expect(nextLighter(300_000, 1_200_000, null)).toBeNull();
+  });
+
+  it("sous 1,5 : le son en AAC stéréo réduit, la largeur du palier, et le journal qui ne l'arrondit pas", () => {
+    expect([1_500_000, 1_000_000, 600_000, 350_000].map(lighterAudioBps)).toEqual([null, 128_000, 96_000, 64_000]);
+    expect([1_000_000, 600_000, 350_000].map((bps) => lighterMaxWidth(bps, true))).toEqual([854, 640, 426]);
+    expect([350_000, 1_000_000, 2_460_000].map(stepMbps)).toEqual([0.35, 1, 2.5]);
   });
 
   it("le barème de largeur : HEVC 720p jusqu'à 2,5 Mbit/s puis 1080p ; H.264 720p sous 6 puis 1080p ; jamais au-delà", () => {
