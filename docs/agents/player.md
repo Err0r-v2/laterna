@@ -240,6 +240,21 @@ about someone else's channel order has now failed twice here; measuring took ten
   FLAC / AC-3 / DTS / TrueHD at 1, 6 and 8 channels, 24-bit FLAC, mono defaults, Dolby Vision 4K.
   Test player changes against `The Exorcist (1973)` before believing them.
 
+## The fluid switch (DECISIONS §210)
+
+One player, two sources: when the link stops carrying the original, a lighter version is prepared early and taken late, in the
+same buffers; the original comes back the same way. `FluidPolicy` decides (pure), `FluidSwitch` acts, `DualReader` is the only
+reader `MseSource` sees. The older switch (§78, §209) stays for the opening and whenever this one is not `usable`.
+
+- **Read `DualReader` before touching seeks, trimming or keyframes in `MseSource`**: `keyframeAtOrBefore` answers for whatever
+  filled that instant, original or lighter.
+- **Never close a source the player has adopted**, however late its segment is.
+- **Anything that downloads on its own must stop in light mode** (the memory reserve does), or it takes the link back.
+- Every simulated run goes through an HTTP/2 front (`tools/bascule-fluide/`): over HTTP/1.1 the six connections were all held by
+  the read-ahead, and a queue left in kernel sockets turned a 25 s cut into 40.
+- Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 s48 m33"` on `stop` — down, back, return attempts, cancelled,
+  reloaded, seconds light, worst join in ms.
+
 ## The switch lab (`/labo-bascule`, DECISIONS §207)
 
 Admin page that replays the iPhone handover to the lighter version four ways (today, `EXT-X-START`, no 3 s grace, both) with the

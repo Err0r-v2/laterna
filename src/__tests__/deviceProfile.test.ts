@@ -117,6 +117,12 @@ describe("buildDeviceProfile", () => {
   });
 });
 
+it("un son que le lecteur copie : huit canaux permis, pour que Jellyfin le copie aussi (§210)", () => {
+  const support: CodecSupport = { video: { "mp4/h264": true }, audio: { eac3: true } };
+  expect(buildDeviceProfile(support, 4_000_000).TranscodingProfiles[0].MaxAudioChannels).toBe("6");
+  expect(buildDeviceProfile(support, 4_000_000, { keepAudio: true }).TranscodingProfiles[0].MaxAudioChannels).toBe("8");
+});
+
 describe("le son ré-encodé — l'AAC à PCE de « Elle s'appelle Ruby »", () => {
   const support: CodecSupport = { video: { "mp4/h264": true }, audio: { aac: true, ac3: true, eac3: true } };
 

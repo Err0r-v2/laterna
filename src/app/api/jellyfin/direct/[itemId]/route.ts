@@ -4,7 +4,7 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { playerMarkers } from "@/lib/episodeMarkers";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
-import { audienceAllows, parseAudience } from "@/lib/featureAudience";
+import { audienceAllows } from "@/lib/featureAudience";
 import { shareRefusal, shareStreamRefusal } from "@/lib/share/guard";
 import { config } from "@/lib/config";
 import { cachedMovies } from "@/lib/server-cache";
@@ -383,7 +383,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ itemId: s
       .filter((s) => s.Type === "Subtitle" && !s.IsExternal && s.IsTextSubtitleStream !== false)
       .map((s) => s.Index),
     lighterAllowed: config.player.serverFallback && transcodingAllowed,
-    ...(audienceAllows(parseAudience(process.env.FLUID_SWITCH ?? "admins"), session) ? { fluidSwitch: true as const } : {}),
+    ...(audienceAllows(config.player.fluidSwitch, session) ? { fluidSwitch: true as const } : {}),
     originalLanguage,
     refusedReason,
     externalSubtitles,

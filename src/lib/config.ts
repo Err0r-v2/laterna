@@ -122,6 +122,11 @@ export const config = {
     get serverFallback() {
       return optional("PLAYER_SERVER_FALLBACK", "true") === "true";
     },
+    // La bascule fluide (DECISIONS.md §210) : qui change de source sans arrêt quand le lien faiblit. Coupée, la bascule
+    // d'avant (§78) fait tout, comme elle le fait pour les autres comptes.
+    get fluidSwitch() {
+      return parseAudience(optional("FLUID_SWITCH", "admins"));
+    },
     // Le téléchargement hors ligne (bêta) : chaque compte peut demander une version légère d'un film,
     // préparée par Jellyfin (`src/lib/offline/`). Coupé, ni bouton ni préparation — la route refuse.
     get offlineDownloads() {

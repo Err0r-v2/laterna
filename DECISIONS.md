@@ -11920,3 +11920,49 @@ hls.js, le changement de piste et l'ouverture directe au lecteur serveur gardent
 
 **Tests.** `lighterReadiness`, `lighterRepair`, « §209 » dans `rechargement-direct-webkit`, `slowLinkRunner`,
 `jellyfin-stream-proxy-route`, `jellyfin-playback-start-route`.
+
+## 210. La bascule fluide : deux sources, un seul lecteur (28/12/2026)
+
+**Règle.** Quand le lien ne porte plus l'original, le lecteur natif change de source sans s'arrêter : une version allégée est
+préparée tôt, prise tard, dans les mêmes tampons ; et l'original revient de la même façon quand le lien le porte de nouveau.
+La bascule qui change de lecteur (§78, §209) reste, pour l'ouverture et dès que celle-ci ne peut rien.
+
+Qui fait quoi, et rien d'autre ne décide :
+
+| | |
+|---|---|
+| `FluidPolicy` (`fluidPolicy.ts`) | quand préparer, passer, annuler, revenir. Pure, sans horloge |
+| `FluidSwitch` (`fluidSwitch.ts`) | mesure, négocie avec Jellyfin, exécute, écrit au journal |
+| `useFluidSwitch` | ce que l'hôte prête : sous-titres, réserve, piste, écran d'erreur |
+| `DualReader` | un lecteur de morceaux à deux sources (`SegmentReader`), le seul que `MseSource` connaisse |
+| `MseSource.changeSource`, `joinSource` | le raccord dans les tampons |
+| `LightSession` | la version allégée, segment par segment |
+
+- **Le raccord est au bout de l'avance.** Rien n'est jeté : l'original se joue jusqu'à la dernière image reçue. D'où douze
+  secondes d'avance au moins pour partir (`SWITCH_LEAD_S`) : partir plus tôt ne se voit pas, trop tard arrête le film.
+- **La négociation passe avant la lecture en avance** (`yieldLink`), et le segment du raccord coupe celle qui est partie
+  (`dropReadahead`).
+- **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`) : la préparation est rendue au bout de 30 s.
+- **Le lien tombe encore pendant la préparation** : une plus légère se prépare, la première reste en secours (`spare`).
+- **Une source adoptée n'est plus jamais fermée sous le lecteur**, même si son premier segment tarde (`joined`).
+- **Une coupure ne jette pas ce qui est prêt.** Au retour du lien, un segment allégé arrive bien avant l'original : la position
+  est rechargée dessus, coupure tenue ou non (`canReloadSource`).
+- **Le retour se prouve.** L'original est lu à côté, huit secondes, 1,3 fois plus vite qu'il ne se joue, sans que l'avance
+  allégée descende sous 7 s ; ces octets deviennent les premiers rejoués. Un retour suivi d'une rechute double l'attente (40 s,
+  10 min au plus). Le lien se juge alors sur le meilleur segment (`bestBps`) : leur moyenne le sous-estime.
+- **Le son garde son codec** (`soundAsked`) : copié par le lecteur, Jellyfin le copie aussi (`keepAudio`, huit canaux permis) ;
+  ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus.
+- **Les sous-titres ne changent pas** : une piste de texte est lue entière chez Jellyfin (`adoptText`), une piste d'images relue
+  par petites plages dans le fichier (`ThriftySource`).
+- **Changer de piste audio pendant une version allégée** passe au lecteur serveur au même palier : l'original ne passerait pas.
+
+**À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
+description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.
+
+**Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
+`docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.
+
+**Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
+fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
+
+**Tests.** `bascule-fluide-210`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
