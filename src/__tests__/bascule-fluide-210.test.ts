@@ -1,7 +1,7 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
 import type { LinkMeasure } from "@/lib/slowLink";
-import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, RAISE_AFTER_S, emptyInS, lighterThanPrepared, overtaken, readLink, recentBps, runningLate, sustainedBps, switchLeadS, type FluidAction, type FluidTick, type Prepared, type SegmentFlow } from "@/lib/fluidPolicy";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, RAISE_AFTER_S, REST_WHEN_STOPPED_S, emptyInS, firstLighter, overtaken, readLink, recentBps, runningLate, starving, sustainedBps, switchLeadS, unseenBps, unseenLimitS, type FluidAction, type FluidTick, type Prepared, type SegmentFlow } from "@/lib/fluidPolicy";
 import { WeakLink } from "@/lib/fluidTrial";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
@@ -162,7 +162,8 @@ describe("quand passer en allégée (FluidPolicy)", () => {
       return null;
     };
     expect(silent((t) => 30 - t)).toBe(15);
-    expect(silent(() => 0)).toBeNull();
+    // Un saut se charge en quelques secondes ; huit sans rien, ce n'en est plus un.
+    expect(silent((t) => (t < 7 ? 0 : 20))).toBeNull();
     expect(silent(() => 30)).toBeNull();
   });
 
@@ -191,10 +192,13 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     const at = (now: number, leadS: number, quiet: boolean) => policy.original({ now, leadS, linkBps: 90e6, lowBps: 90e6, quiet, prepared: "none", lightBps: null });
     for (let t = 0; t < 8; t += 0.5) expect(at(t, 7, false)).toBe("none");
     expect([8, 8.5, 9].map((now) => at(now, 14.5 - now, true))).toEqual(["none", "none", "prepare"]);
-    // À l'ouverture ou après un saut, la même chose ne presse rien.
-    const fresh = new FluidPolicy(64e6);
-    const seen = [0, 0.5, 1, 1.5, 2].map((now) => fresh.original({ now, leadS: 4 - now, linkBps: 90e6, lowBps: 5e6, quiet: true, prepared: "none", lightBps: null }));
-    expect(new Set(seen)).toEqual(new Set(["none"]));
+    // À l'ouverture ou après un saut, une mesure basse ne presse rien ; un silence qui dure, si (chute à 15 s du début, 28/12/2026).
+    const fresh = (quiet: boolean) => {
+      const policy = new FluidPolicy(64e6);
+      return [0, 0.5, 1, 1.5, 2].map((now) => policy.original({ now, leadS: 4 - now, linkBps: 90e6, lowBps: 5e6, quiet, prepared: "none", lightBps: null }));
+    };
+    expect(new Set(fresh(false))).toEqual(new Set(["none"]));
+    expect(fresh(true).slice(0, 3)).toEqual(["none", "none", "prepare"]);
   });
 
   it("un tampon plein ne demande rien : ni silence du lien, ni bascule", () => {
@@ -277,6 +281,8 @@ describe("d'une version allégée à l'autre", () => {
     // Après un saut, l'encodeur repart : le premier segment l'attend, lui.
     expect(runningLate({ ...flow([], 1, 8), restarting: true })).toBe(false);
     expect(runningLate({ ...flow([], 1, 12.5), restarting: true })).toBe(true);
+    // Le film presque arrêté : quatre secondes suffisent.
+    expect([runningLate(flow([2], 1, 4.5), 4), runningLate(flow([2], 1, 4.5), 5), runningLate(flow([2], 1, 4), 0)]).toEqual([true, false, false]);
   });
 
   it("descend sur la lecture honnête, même quand la meilleure mesure dit que tout va bien", () => {
@@ -300,6 +306,28 @@ describe("d'une version allégée à l'autre", () => {
     expect(recentBps(flow([]), 12e6)).toBeNull();
     expect(sustainedBps(flow([1, 1]))).toBeNull();
     expect(sustainedBps({ waitS: 0, arrivals: [2, 90, 3].map((m) => ({ durationS: 3, tookS: 1, bps: 1, receivingBps: m * 1e6 })) })).toBe(3e6);
+    // Le segment en route tarde déjà : les trois d'avant ne disent plus rien.
+    expect([sustainedBps(flow([1, 1, 1], 1, 2.5)), sustainedBps(flow([1, 1, 1], 1, 3.5))]).toEqual([2e6, null]);
+  });
+
+  it("ni montée ni essai de l'original pendant que le segment en route tarde, quoi que disent les précédents", () => {
+    const at = (waitS: number, over: Partial<FluidTick> = {}) => started().light(playing({ now: MIN_STAY_S, linkBps: 60e6, lightBps: 0.35e6, flow: flow([1, 1, 1], 1, waitS), ...over }));
+    expect([at(1), at(4)]).toEqual(["stage", "none"]);
+    expect([at(1, { linkBps: 1e6 }), at(4, { linkBps: 1e6 })]).toEqual(["raise", "none"]);
+  });
+
+  it("un silence plus long que six morceaux au débit du film prépare avant quinze secondes d'avance ; un film léger attend davantage", () => {
+    const asked = (needBps: number) => {
+      const policy = new FluidPolicy(needBps);
+      for (let now = 0; now < 40; now += 0.5) {
+        const [linkBps, leadS] = [60e6, Math.max(0, 28 - now)];
+        if (policy.original({ now, leadS, linkBps, lowBps: linkBps, quiet: true, prepared: "none", lightBps: null }) === "prepare") return leadS;
+      }
+      return null;
+    };
+    expect(asked(20e6)).toBeGreaterThanOrEqual(24);
+    // 5 Mb/s : six morceaux font dix secondes de film, et autant d'attente.
+    expect(asked(5e6)).toBeLessThanOrEqual(15);
   });
 
   it("monte vingt secondes après le dernier changement, avec de l'avance, et seulement si le lien porte nettement mieux", () => {
@@ -347,13 +375,49 @@ describe("d'une version allégée à l'autre", () => {
     expect([at(14, [1, 1]), at(6, [1, 1]), at(14, [1, 1], "running"), at(14, [4, 4]), at(14, [4, 4], "running")]).toEqual(["switch", "none", "none", "cancel", "cancel"]);
   });
 
-  it("avant d'avoir rien joué, 1,5 reste le plancher ; seul un segment à 1,5 qui ne passe pas autorise moins", () => {
-    const from = (targetBps: number, played: boolean, proven: boolean) => lighterThanPrepared(0.5e6, NEED, { targetBps, tier: 1 }, played, proven)?.targetBps ?? null;
-    expect(from(4.5e6, false, false)).toBe(1.5e6);
-    expect(from(4.5e6, false, true)).toBe(1.5e6);
-    expect(from(1.5e6, false, false)).toBeNull();
-    expect(from(1.5e6, false, true)).toBe(0.35e6);
-    expect(from(4.5e6, true, false)).toBe(0.35e6);
+  it("avant d'avoir rien joué, 1,5 reste le plancher : moins si le segment à 1,5 ne passe pas, ou si le film s'arrête sur un lien trop lent", () => {
+    const from = (targetBps: number | null, how: { proven?: boolean; starved?: boolean } = {}) =>
+      firstLighter(0.5e6, NEED, targetBps === null ? null : { targetBps, tier: 1 }, how)?.targetBps ?? null;
+    expect([from(null), from(4.5e6), from(4.5e6, { proven: true }), from(1.5e6)]).toEqual([1.5e6, 1.5e6, 1.5e6, null]);
+    expect(from(1.5e6, { proven: true })).toBe(0.35e6);
+    expect([from(null, { starved: true }), from(4.5e6, { starved: true }), from(1.5e6, { starved: true })]).toEqual([0.35e6, 0.35e6, 0.35e6]);
+    expect(firstLighter(0.5e6, NEED, null, { starved: true })?.tier).toBe(1);
+    expect([starving(4, 1e6), starving(5, 1e6), starving(1, 1.3e6), starving(0, null)]).toEqual([true, false, false, false]);
+  });
+
+  it("une réouverture qui n'a encore rien joué : préparée après huit secondes sur un lien faible ou muet, jamais sur un bon", () => {
+    const asked = (linkBps: number | null, over: Partial<FluidTick> = {}) => {
+      const policy = new FluidPolicy(NEED);
+      for (let now = 0; now < 30; now += 0.5) if (policy.original({ now, leadS: 0, linkBps, lowBps: linkBps, prepared: "none", lightBps: null, ...over }) === "prepare") return now;
+      return null;
+    };
+    expect([asked(0.3e6), asked(null)]).toEqual([8, 8]);
+    expect([asked(60e6), asked(null, { idle: true })]).toEqual([null, null]);
+  });
+
+  it("un segment dont rien n'arrive borne le lien : entre quatre et six secondes selon son poids", () => {
+    expect([0.35e6, 1.5e6, 2e6, 12e6].map((bps) => unseenLimitS(bps * 3))).toEqual([4, 4, 5, 6]);
+    expect([unseenBps(6e6, 5), unseenBps(36e6, 6)]).toEqual([1.2e6, 3e6]);
+  });
+
+  it("rien ne se reçoit depuis trois secondes, avant même que l'avance soit installée : la version prête se prend", () => {
+    const run = (quiet: boolean) => {
+      const policy = new FluidPolicy(NEED);
+      return Array.from({ length: 12 }, (_, i) => policy.original({ now: i / 2, leadS: 6 - i / 2, linkBps: 60e6, lowBps: 60e6, quiet, prepared: "ready", lightBps: LIGHT }));
+    };
+    expect(run(true)).toContain("switch");
+    expect(new Set(run(false))).toEqual(new Set(["none"]));
+  });
+
+  it("une préparation perdue sur une panne, le film arrêté, se redemande tout de suite", () => {
+    const again = (restS?: number) => {
+      const policy = new FluidPolicy(NEED);
+      policy.prepareFailed(0, restS);
+      return Array.from({ length: 40 }, (_, now) => policy.original({ now, leadS: 0, linkBps: 0.5e6, prepared: "none", lightBps: null })).indexOf("prepare");
+    };
+    expect(again(REST_WHEN_STOPPED_S)).toBe(3);
+    // Un film arrêté dont rien n'a été perdu : l'hôte décide (`urgent`), pas cette règle.
+    expect(again()).toBe(-1);
   });
 });
 

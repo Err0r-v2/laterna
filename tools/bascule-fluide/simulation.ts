@@ -6,9 +6,13 @@ import * as S from "@/lib/slowLinkPolicy";
 const { nextLighter } = S;
 type LighterStep = S.LighterStep;
 
-/** Absent de la règle d'avant, qui partait du palier préparé sans plancher. */
-const lighterPrepared: typeof P.lighterThanPrepared = (bps, needBps, step, played, proven) =>
-  "lighterThanPrepared" in P ? P.lighterThanPrepared(bps, needBps, step, played, proven) : nextLighter(bps, needBps, step);
+/** Chaque version de la règle choisit son palier à sa façon : sans plancher (10.79.0), avec, puis avec ses exceptions. */
+const lighterOf = (bps: number | null, needBps: number, prepared: LighterStep | null, playing: LighterStep | null, leadS: number, proven = false) => {
+  const floored = (P as unknown as Record<string, unknown>).lighterThanPrepared as ((...a: unknown[]) => LighterStep | null) | undefined;
+  if (!playing && "firstLighter" in P) return P.firstLighter(bps, needBps, prepared, { proven, starved: P.starving(leadS, bps) });
+  if (!playing && prepared && floored) return floored(bps, needBps, prepared, false, proven);
+  return nextLighter(bps, needBps, prepared ?? playing);
+};
 
 const DT = 0.1;
 const RTT_S = 0.1;
@@ -18,6 +22,9 @@ const LIST_BITS = 0.8e6;
 /** Le poids des segments autour de leur moyenne : le pire mesuré pèse 1,34 fois son palier. */
 const WEIGHTS = [1.0, 0.85, 1.3, 0.9, 1.1, 0.8, 1.05];
 const SEGMENT_S = 3;
+/** Le fichier se lit par morceaux de 1 Mio, six à la fois, mesurés une fois arrivés : un lien tombé à 0,5 n'en finit aucun en 90 s. */
+const CHUNK_BITS = 8.4e6;
+const CHUNKS = 6;
 /** Démarrage lent de TCP : un petit segment finit avant que la connexion ait pris sa vitesse. */
 const rampS = (bps: number) => Math.max(0, RTT_S * Math.log2((bps * RTT_S) / 8 / 14600));
 
@@ -34,6 +41,7 @@ interface Prepared {
   ready: boolean;
   raising: boolean;
   overtaken?: boolean;
+  alone?: boolean;
 }
 const transfer = (bits: number, link: number): Transfer => ({ total: bits, left: bits, ramp: link > 0 ? rampS(link) : 0, took: 0 });
 /** Ce qui passe en `DT` ; vrai une fois tout arrivé. */
@@ -45,25 +53,38 @@ function pass(t: Transfer, bps: number): boolean {
   return t.left <= 0;
 }
 
-export function run(needBps: number, link: (t: number) => number, maxLead: number, seconds = 300) {
+export function run(needBps: number, link: (t: number) => number, maxLead: number, seconds = 300, opening: number | null = null) {
   const policy = new P.FluidPolicy(needBps);
   // La règle d'avant (10.79.0) n'a ni segments ni montée : la même boucle la joue, avec le débit qu'elle prenait.
   const flows = "recentBps" in P;
-  let [lead, frozen, idle, segments] = [maxLead, 0, true, 0];
+  const hurried = "starving" in P;
+  let [lead, frozen, idle, segments] = [opening ?? maxLead, 0, opening === null, 0];
+  /** À l'ouverture, l'original morceau par morceau ; ailleurs, un flux continu suffit. */
+  let chunks: Transfer[] = [];
+  let [chunkAt, preparedAt, restarted] = [0, 0, false];
   let mode = null as LighterStep | null;
   let segment = null as Transfer | null;
   let prep = null as Prepared | null;
   let spare = null as Prepared | null;
   let join = null as { step: LighterStep; load: Transfer; raising: boolean } | null;
   let stage = null as { got: number; tookS: number } | null;
-  let received: { t: number; bits: number }[] = [];
+  let received: { from: number; to: number; bits: number }[] = [];
   let arrivals: P.SegmentArrival[] = [];
   const events: { t: number; text: string }[] = [];
   const spent = new Map<string, number>();
   const name = (step: LighterStep | null) => (step ? String(step.targetBps / 1e6) : "original");
   const measure = (t: number, windowS: number) => {
-    const last = received.filter((r) => t - r.t <= windowS);
-    return { bytes: last.reduce((n, r) => n + r.bits / 8, 0), receivingMs: last.length * DT * 1000 };
+    let [bytes, receivingS, end] = [0, 0, t - windowS];
+    for (const r of received) {
+      if (r.to <= t - windowS) continue;
+      bytes += ((r.bits / 8) * (r.to - Math.max(r.from, t - windowS))) / (r.to - r.from);
+      receivingS += Math.max(0, r.to - Math.max(r.from, end));
+      end = Math.max(end, r.to);
+    }
+    return { bytes, receivingMs: receivingS * 1000 };
+  };
+  const whole = (load: Transfer, t: number) => {
+    if (opening !== null) received.push({ from: t - load.took, to: t, bits: load.total });
   };
   const moved = (t: number, to: LighterStep | null, how = "") => {
     events.push({ t, text: `${Math.round(t)} s ${name(mode)}→${name(to)}${how}` });
@@ -78,19 +99,37 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     if (mode && !segment && lead < 27) segment = transfer(mode.targetBps * SEGMENT_S * WEIGHTS[segments++ % WEIGHTS.length], bps);
     const original = !mode && !idle;
     const listing = prep !== null && !prep.ready && prep.list.left > 0;
-    const sharing = Number(original || segment !== null) + Number(join !== null) + Number(listing) + Number(stage !== null);
+    if (opening !== null) {
+      // Une préparation demande à l'original de se taire : ce qui est déjà parti continue, sauf coupé.
+      const running = prep !== null && !prep.ready;
+      if (mode) chunks = [];
+      else if (join || (hurried && running && lead <= P.SILENT_LEAD_S && t - preparedAt >= 3)) chunks = chunks.slice(0, 1);
+      if (original && chunks.length === 0) chunkAt = t;
+      while (original && chunks.length < (running || join ? 1 : CHUNKS)) chunks.push(transfer(CHUNK_BITS, 0));
+    }
+    const sharing = (opening === null ? Number(original) : chunks.length) + Number(segment !== null) + Number(join !== null) + Number(listing) + Number(stage !== null);
     const each = bps / Math.max(1, sharing);
-    if (sharing > 0 && bps > 0) received.push({ t, bits: bps * DT });
-    received = received.filter((r) => t - r.t <= 15);
-    if (original) lead += (each * DT) / needBps;
+    if (opening === null && sharing > 0 && bps > 0) received.push({ from: t - DT, to: t, bits: bps * DT });
+    received = received.filter((r) => t - r.to <= 15).sort((x, y) => x.from - y.from);
+    if (original && opening === null) lead += (each * DT) / needBps;
+    for (const chunk of chunks)
+      if (pass(chunk, each)) {
+        whole(chunk, t);
+        chunkAt = t;
+        lead += CHUNK_BITS / needBps;
+      }
+    chunks = chunks.filter((c) => c.left > 0);
     if (segment && pass(segment, each)) {
       const { total, took } = segment;
+      whole(segment, t);
       arrivals = [...arrivals, { durationS: SEGMENT_S, tookS: took, bps: total / took, receivingBps: total / took }].slice(-6);
       segment = null;
       lead += SEGMENT_S;
     }
     if (prep && !prep.ready) {
-      if (listing) pass(prep.list, each);
+      if (listing) {
+        if (pass(prep.list, each)) whole(prep.list, t);
+      }
       else if ((prep.encodeS -= DT) <= 0) prep.ready = true;
       if (prep.ready) spare = null;
     }
@@ -108,30 +147,46 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     }
     if (join && pass(join.load, each)) {
       const { step, raising, load } = join;
+      whole(load, t);
       moved(t, step);
       lead += SEGMENT_S;
       if (flows) arrivals = [{ durationS: SEGMENT_S, tookS: load.took, bps: load.total / load.took, receivingBps: load.total / load.took }];
       join = null;
       policy.switchedToLight(t, raising);
     }
-    if (lead > 0) lead = Math.max(0, lead - DT);
-    else frozen += DT;
+    // Ce qui manque à ce pas : un filet d'octets rendait l'avance positive un instant, et un film arrêté comptait comme joué.
+    frozen += Math.max(0, DT - lead);
+    lead = Math.max(0, lead - DT);
     spent.set(name(mode), (spent.get(name(mode)) ?? 0) + DT);
     if (i % 5) continue;
 
     const link15 = P.readLink(measure(t, 15), null).bps;
     const recent = P.readLink(measure(t, 15), measure(t, 4));
-    const quiet = recent.quiet && !(idle && !mode);
+    const quiet = recent.quiet && !(idle && !mode) && (opening === null || mode !== null || t - chunkAt >= 2);
+    // Un morceau encore en route a partagé le lien sans être mesuré (`FluidSwitch.wholeLink`).
+    if (hurried && opening !== null && !mode && chunks.length > 0 && t - chunkAt >= 4 && recent.bps !== null) recent.bps *= 2;
     const start = (step: LighterStep | null, raising = false) => {
       if (!step) return;
       if (prep?.ready) spare = prep;
-      prep = { step, encodeS: ENCODE_S, list: transfer(LIST_BITS, 0), ready: false, raising };
+      preparedAt = hurried && quiet ? t - 3 : t;
+      prep = { step, encodeS: ENCODE_S, list: transfer(LIST_BITS, 0), ready: false, raising, alone: quiet || P.starving?.(lead, recent.bps) };
     };
+    if (hurried && prep && !prep.ready && !mode && prep.alone && !quiet && !restarted && P.starving(lead, recent.bps)) {
+      const lower = lighterOf(recent.bps, needBps, prep.step, null, lead);
+      if (lower) {
+        restarted = true;
+        prep = null;
+        start(lower);
+        continue;
+      }
+    }
     if (join) {
       // Le segment du raccord ne passera pas : `FluidSwitch.overtakenBy`.
       const playing = mode;
-      const lower = join.raising ? playing : lighterPrepared(recent.bps, needBps, join.step, mode !== null, true);
-      const late = P.overtaken(recent.bps, SEGMENT_S, join.step.targetBps, lower?.targetBps ?? null, join.load.took);
+      const unseen = hurried && quiet && join.load.took >= P.unseenLimitS(join.load.total);
+      const seen = unseen ? P.unseenBps(join.load.total, join.load.took) : recent.bps;
+      const lower = join.raising ? playing : lighterOf(seen, needBps, join.step, playing, lead, true);
+      const late = (unseen && lower !== null) || P.overtaken(recent.bps, SEGMENT_S, join.step.targetBps, lower?.targetBps ?? null, join.load.took);
       if (join.raising && flows && (late || lead < P.STAGE_ABORT_LEAD_S)) {
         policy.raiseFailed(t);
         join = null;
@@ -162,15 +217,14 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     const action = playing ? policy.light(tick) : policy.original(tick);
     const going = action === "spare" ? spare : prep;
     if (action === "prepare" || (action === "lower" && !playing)) {
-      const bpsNow = quiet && policy.settled ? null : recent.bps;
-      start(prep ? lighterPrepared(bpsNow, needBps, prep.step, false, false) : nextLighter(bpsNow, needBps, null));
-    }
-    else if (action === "lower") start(nextLighter(flows ? P.recentBps(flow, playing!.targetBps) : lightLink, needBps, playing));
+      const bpsNow = quiet && (hurried || policy.settled) ? null : recent.bps;
+      start(lighterOf(bpsNow, needBps, prep?.step ?? null, null, lead));
+    } else if (action === "lower") start(nextLighter(flows ? P.recentBps(flow, playing!.targetBps) : lightLink, needBps, playing));
     else if (action === "raise") start(S.nextHeavier(P.sustainedBps(flow), needBps, playing), true);
     else if (action === "cancel") prep = null;
     else if (action === "stage") stage = { got: 0, tookS: 0 };
     else if ((action === "switch" || action === "reload" || action === "spare") && going) {
-      const lower = lighterPrepared(recent.bps, needBps, going.step, mode !== null, false);
+      const lower = lighterOf(recent.bps, needBps, going.step, mode, lead);
       if (action === "reload" && flows && !quiet && !going.overtaken && P.overtaken(recent.bps, SEGMENT_S, going.step.targetBps, lower?.targetBps ?? null, 0)) {
         going.overtaken = true;
         start(lower);
@@ -190,7 +244,13 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
   return { frozen, events, worst, spent };
 }
 
-const CASES: [string, number, number, (t: number) => number][] = [
+/** Le dernier nombre : l'avance au départ, quand le film vient de s'ouvrir. */
+const CASES: [string, number, number, (t: number) => number, number?][] = [
+  ["ouverture, 0,8 dès 6 s (film 20)", 20e6, 30, (t) => (t < 6 ? 25e6 : 0.8e6), 5],
+  ["ouverture, 0,5 dès 6 s (film 20)", 20e6, 30, (t) => (t < 6 ? 25e6 : 0.5e6), 5],
+  ["ouverture, 0,3 dès 6 s (film 20)", 20e6, 30, (t) => (t < 6 ? 25e6 : 0.3e6), 5],
+  ["ouverture, 3 dès 6 s (film 20)", 20e6, 30, (t) => (t < 6 ? 25e6 : 3e6), 5],
+  ["ouverture sur un bon lien (film 20)", 20e6, 30, () => 45e6, 0],
   ["tombe à 0,8 (film 20)", 20e6, 30, (t) => (t < 30 ? 60e6 : 0.8e6)],
   ["tombe à 0,5 (film 20)", 20e6, 30, (t) => (t < 30 ? 60e6 : 0.5e6)],
   ["tombe à 0,3 (film 20)", 20e6, 30, (t) => (t < 30 ? 60e6 : 0.3e6)],
@@ -203,8 +263,8 @@ const CASES: [string, number, number, (t: number) => number][] = [
   ["coupure de 25 s, puis 60 (film 20)", 20e6, 30, (t) => (t >= 60 && t < 85 ? 0 : 60e6)],
   ["bon lien (film 20)", 20e6, 30, () => 60e6],
 ];
-for (const [label, need, lead, link] of CASES) {
-  const { frozen, events, worst, spent } = run(need, link, lead, Number(process.env.SECONDES ?? 300));
+for (const [label, need, lead, link, opening] of CASES) {
+  const { frozen, events, worst, spent } = run(need, link, lead, Number(process.env.SECONDES ?? 300), opening ?? null);
   const played = [...spent].sort((a, b) => b[1] - a[1]).map(([step, s]) => `${step} ${Math.round(s)} s`);
   console.log(`${label.padEnd(38)} figé ${String(Math.round(frozen)).padStart(3)} s | ${events.length} passages, ${worst} au plus en une minute | ${played.join(", ")}`);
   if (process.env.DETAIL) console.log(`    ${events.map((e) => e.text).join(", ") || "rien"}`);
