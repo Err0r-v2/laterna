@@ -226,8 +226,9 @@ export class FluidSwitch {
     // et la demande n'est jamais partie (mesuré le 28/12/2026). L'original continue, un morceau à la fois.
     // Pendant une coupure, elle est même coupée : au retour, ses six morceaux prenaient le lien à chaque étape de la demande.
     // Avance courte sur un lien tombé : de même, elle serait vide avant que ces morceaux servent.
-    const fell = this.policy?.settled === true && (linkBps ?? 0) < needBps;
-    if (!this.playing) fluid?.yieldLink(true, this.silent() || (fell && fluid.leadS <= URGENT_EMPTY_IN_S));
+    const short = (fluid?.leadS ?? Infinity) <= URGENT_EMPTY_IN_S;
+    const fell = this.policy?.settled === true && (linkBps === null || (short && linkBps < needBps));
+    if (!this.playing) fluid?.yieldLink(true, fell || this.silent());
     void this.insist(preparation)
       .then((opened) => {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
