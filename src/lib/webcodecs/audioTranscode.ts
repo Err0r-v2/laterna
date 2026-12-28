@@ -51,6 +51,11 @@ const ENCODER_LOOKAHEAD_SECONDS = 0.3;
 
 /** How long the encoder is given to describe itself before this is called a refusal. */
 const PRIMING_TIMEOUT_MS = 8000;
+/**
+ * Et avec l'attente du fichier, qui n'est pas celle de l'encodeur : le premier morceau d'un film prend dix-sept secondes à 0,5 Mb/s, et
+ * un film en DTS y était refusé au bout de huit (28/12/2026). Bornée quand même : un décodeur peut ne jamais rien rendre.
+ */
+const PRIMING_LIMIT_MS = 30_000;
 
 /**
  * The bitrates asked for, best first — per channel, because that is what hearing depends on.
@@ -306,6 +311,9 @@ async function primeEncoder(
   // change, and reading the opening back two hours in is network traffic spent on nothing.
   const primer = decoder.samples(Math.max(0, fromSeconds));
   let firstSeconds: number | null = null;
+  /** Ce que l'amorçage a passé à attendre des blocs : depuis quand pour celui en cours, et le total des précédents. */
+  let readingFrom: number | null = null;
+  let readMs = 0;
   const prime = async () => {
     // Fed, then waited on — never flushed. A flush asks a frame-based encoder to produce a
     // frame from whatever it happens to hold, and doing that after a single 512-sample block,
@@ -313,7 +321,10 @@ async function primeEncoder(
     // fill several frames come first, and the description arrives with the first of them.
     while (!description && !encoderError) {
       for (let i = 0; i < 8; i++) {
+        const askedAt = (readingFrom = Date.now());
         const next = await primer.next();
+        readingFrom = null;
+        readMs += Date.now() - askedAt;
         if (next.done) return;
         const block = primingBlock(next.value);
         if (block === next.value) firstSeconds ??= block.timestampSeconds;
@@ -341,10 +352,21 @@ async function primeEncoder(
     await Promise.race([
       prime(),
       new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
+        const startedAt = Date.now();
+        const check = () => {
+          const now = Date.now();
+          const elapsed = now - startedAt;
+          const own = elapsed - readMs - (readingFrom === null ? 0 : now - readingFrom);
+          const left = Math.min(PRIMING_TIMEOUT_MS - own, PRIMING_LIMIT_MS - elapsed);
+          if (left > 0) {
+            // Jamais à la milliseconde : pendant une lecture, ce qui reste à l'encodeur ne bouge pas.
+            timer = setTimeout(check, Math.max(100, left));
+            return;
+          }
           timedOut = true;
           resolve();
-        }, PRIMING_TIMEOUT_MS);
+        };
+        timer = setTimeout(check, PRIMING_TIMEOUT_MS);
       }),
     ]);
   } catch (error) {
@@ -366,7 +388,9 @@ async function primeEncoder(
     close();
     return {
       error: timedOut
-        ? `L'encodeur audio n'a pas répondu en ${PRIMING_TIMEOUT_MS / 1000} s.`
+        ? readingFrom === null
+          ? `L'encodeur audio n'a pas répondu en ${PRIMING_TIMEOUT_MS / 1000} s.`
+          : `Le son n'est pas arrivé en ${PRIMING_LIMIT_MS / 1000} s.`
         : "L'encodeur audio n'a pas décrit le flux qu'il produit.",
       timedOut,
     };

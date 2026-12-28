@@ -37,9 +37,9 @@ async function open() {
 }
 const porte = () => screen.queryByRole("button", { name: "auth.local.heading" });
 
-async function signIn(container: HTMLElement) {
+async function signIn(container: HTMLElement, password = "x") {
   fireEvent.change(container.querySelector("#login-user")!, { target: { value: "alice" } });
-  fireEvent.change(container.querySelector("#login-pass")!, { target: { value: "x" } });
+  fireEvent.change(container.querySelector("#login-pass")!, { target: { value: password } });
   await act(async () => {
     fireEvent.submit(container.querySelector("#login-user")!.closest("form")!);
     await new Promise((r) => setTimeout(r, 0));
@@ -99,7 +99,48 @@ describe("connexion — les recours", () => {
     await signIn(container);
     expect(porte()).toBeNull();
     loginStatus = 502;
-    await signIn(container);
+    await signIn(container, "y");
     expect(porte()).not.toBeNull();
+  });
+});
+
+describe("connexion — un mot de passe refusé n'est pas renvoyé tel quel (28/12/2026)", () => {
+  let sent: string[];
+  beforeEach(() => {
+    sent = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubGlobal("fetch", (url: string, init?: { body: string }) => {
+      if (url === "/api/config/public") return configAnswer();
+      sent.push(JSON.parse(init!.body).password);
+      return Promise.resolve(Response.json({ error: "refus" }, { status: loginStatus }));
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("une télécommande qui répète OK ne compte que pour un échec, et le refus reste affiché", async () => {
+    const { container } = await open();
+    for (let i = 0; i < 6; i++) await signIn(container);
+    expect(sent).toEqual(["x"]);
+    expect(screen.getByText("refus")).toBeTruthy();
+  });
+
+  it("un mot de passe corrigé part tout de suite, le même repart au bout de dix secondes", async () => {
+    const { container } = await open();
+    await signIn(container);
+    await signIn(container, "y");
+    vi.setSystemTime(Date.now() + 9_000);
+    await signIn(container, "y");
+    expect(sent).toEqual(["x", "y"]);
+    vi.setSystemTime(Date.now() + 2_000);
+    await signIn(container, "y");
+    expect(sent).toEqual(["x", "y", "y"]);
+  });
+
+  it("une panne n'est pas un refus : le même mot de passe repart", async () => {
+    loginStatus = 502;
+    const { container } = await open();
+    await signIn(container);
+    await signIn(container);
+    expect(sent).toEqual(["x", "x"]);
   });
 });
