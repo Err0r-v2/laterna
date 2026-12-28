@@ -11971,6 +11971,10 @@ celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la
 
 **L'essai du labo** (`/labo-mse`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
 lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
+Second mode, `faible` (`WeakLink`) : la connexion est bridée dans la page (`linkSimulator.ts`) et la vraie `FluidPolicy` décide.
+Le lien baisse, revient, se tait, baisse encore, revient ; chaque étape attend que le passage se soit vu, avec un plafond. Le
+bridage tient le fichier, la réserve, la négociation et les segments allégés ; il est rendu à la fin, ou à la fermeture du film.
+Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile. Au journal, `trial` vaut `minuterie` ou `faible`.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
 reprend le reste tel quel. Une correction de la politique ou du raccord va des deux côtés.
