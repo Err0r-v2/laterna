@@ -282,7 +282,8 @@ has the real runs of a link that falls right after the opening, and the simulate
   and WebKit on Linux does not prove it (neither `changeType` nor the audio encoder there).
 - Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 p2 k0 s48 m33"` on `stop` — steps down, back to the original, return
   attempts, cancelled, reloaded, steps up (`p`), rebuilds (`k`), seconds light, worst join in ms. Letters: `fields()` in `fluidSwitch.ts`.
-- Who gets it: `FLUID_SWITCH` (`off`, `admins` by default, `tous`), sent as `fluidSwitch` by the `direct` route. Everyone else keeps §78 and §209.
+- Who gets it: every account whose `lighterAllowed` (`direct` route) is true, no setting. §78 and §209 remain the way out when it cannot act:
+  the list, path by path, is in DECISIONS §210.
 
 ## The way back from the server player (DECISIONS §78)
 

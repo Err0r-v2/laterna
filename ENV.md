@@ -158,8 +158,7 @@ Set in the app: **Management → Configuration → Playback**. Applied without a
 | Variable | Default | Role |
 |---|---|---|
 | `PLAYER_ENABLED` | `true` | Films play inside Laterna. The browser reads the file and plays it natively: the server only serves bytes. `false` removes in-app playback; the *Open in Jellyfin* links remain. |
-| `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and casting and the lighter version for slow connections are not offered. |
-| `FLUID_SWITCH` | `admins` | Who gets the change of quality without stopping the film on a slow connection (beta): `off`, `admins` or `tous` (everyone). The other accounts keep the lighter version too, with an interruption at each change. |
+| `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and neither casting nor the adaptation of the quality to the connection is offered. That adaptation also needs Jellyfin to allow the account to transcode video. |
 
 ## Casting and offline
 

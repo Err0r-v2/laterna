@@ -212,8 +212,8 @@ In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now w
   supported; 720p up to 2.5 Mbit/s, 1080p above, SDR) is prepared on the server in the background
   and the player switches to it at the same position. If that is still too much, it goes down to 1, 0.6 then
   0.35 Mbit/s (480p, 360p, 240p, stereo sound), except in the server-side player on Safari, which keeps its
-  step. When the connection recovers, the original comes back during the film. The change is not announced; the "Playback info" panel says which version is playing. For the accounts chosen by
-  `FLUID_SWITCH` (administrators by default, beta), the change happens inside the native player, without stopping
+  step. When the connection recovers, the original comes back during the film. The change is not announced; the "Playback info" panel says which version is playing. While
+  a film plays in the native player, the change happens inside it, without stopping
   the film; on Apple devices a short cut remains when the sound has to change format, a case not yet tried on a real
   device. Elsewhere the change is a visible interruption, and Safari reloads the page to go to the lighter version.
   A dropped connection is never treated as a slow one, and *Quality: Original*

@@ -3538,7 +3538,6 @@
       "COOKIE_SECURE": "Served over HTTPS (secure cookies)",
       "PLAYER_ENABLED": "Built-in player",
       "PLAYER_SERVER_FALLBACK": "Hand files the browser can't play over to Jellyfin",
-      "FLUID_SWITCH": "Slow connection: move to a lighter version, and back, without stopping the film (beta)",
       "OFFLINE_DOWNLOADS": "Offline downloads in the app",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Offline downloads open to every account (otherwise administrators only)",
       "BOOKS_ENABLED": "Books: Jellyfin's EPUB files and an in-app reader (beta)",
@@ -3797,7 +3796,8 @@
       "title": "Back to the start of the scene",
       "why": "When resuming a title after a few hours, would offer for a few seconds to go back to the start of the current scene. Experimental: scene starts are not reliable enough yet, keep it off."
     },
-    "labBeta": "Lab beta"
+    "labBeta": "Lab beta",
+    "adaptiveQuality": "Adapting the quality to the connection depends on it. Jellyfin must also allow the account to convert video."
   },
   "xrayScan": {
     "nav": "On-screen cast",

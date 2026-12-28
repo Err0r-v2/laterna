@@ -2600,8 +2600,9 @@ export function ExperimentalPlayerHost({
       // Reconstruit pour un changement de piste pendant une pause : rien ne doit le relancer, ni
       // ce composant (voir startRemux) ni la garde de démarrage de la source.
       startPaused: lifecycle.keepPaused,
-      // La bascule fluide (§210) : jamais pour un banc ou un extrait, qui mesurent ce fichier-ci.
-      ...(info.fluidSwitch === true && !session.bench && !session.labSample ? { fluid: true } : {}),
+      // La bascule fluide (§210), partout où une version allégée est possible : jamais pour un banc ou un extrait, qui
+      // mesurent ce fichier-ci.
+      ...(info.lighterAllowed === true && !session.bench && !session.labSample ? { fluid: true } : {}),
       onError: (message, kind, facts) => {
         // Un pipeline déjà remplacé — une reconstruction est acceptée, l'effet ne l'a pas encore
         // démonté — ou déjà démonté : sa panne est celle que la reconstruction répare. Ni budget, ni

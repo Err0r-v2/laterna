@@ -12178,8 +12178,18 @@ Qui fait quoi, et rien d'autre ne décide :
   - Jamais une autre piste que celle du menu : `negotiateLight` refuse ce que Jellyfin sert d'autre, et un fichier dont il ne compte pas
     les mêmes pistes audio (un son à côté du film) garde le lecteur serveur, qui montre ce qu'il a reçu.
 
-**À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
-description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.
+**À qui.** Tout compte pour qui une version allégée est possible : `lighterAllowed` de la description, soit `PLAYER_SERVER_FALLBACK`
+et le transcodage vidéo permis par Jellyfin. Aucun réglage propre : `FLUID_SWITCH`, qui l'ouvrait par public, n'est plus lu, et une
+valeur restée en base ou dans `.env` ne fait rien. `lighterAllowed` faux, le lecteur est celui d'avant, octet pour octet. Ni banc,
+ni extrait de test. Ce que le relais vers Jellyfin commande est écrit sous son réglage (`notes`, `configLayout.ts`).
+
+**Ce que la bascule d'avant (§78, §209) fait encore**, dans le lecteur natif :
+- *L'ouverture* : avant la première image, il n'y a pas encore de lecteur à deux sources. Préparation, bascule et renoncement.
+- *Les blocages et les sauts*, quand `FluidSwitch.urgent()` rend faux : deux échecs, une version que le navigateur ne prend pas
+  (`LightUnfit`), un fichier sans index (`FluidPort` absent), ou un débit nécessaire inconnu.
+- *Un changement de piste audio* pendant une version allégée.
+- *Les écrans* « connexion trop lente » et l'indice, à l'ouverture et après un saut.
+Le lecteur serveur garde les siennes : il n'a pas de seconde source. Rien n'en est donc devenu inatteignable.
 
 **Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
 `docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.

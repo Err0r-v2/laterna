@@ -51,6 +51,8 @@ export interface ConfigCard {
    * 10/11/2026 : la passe à l'aveugle a trouvé des renvois trop tôt et ~1,5 % de reprises couvertes).
    */
   lab?: boolean;
+  /** Une phrase sous un réglage (clé de traduction) : ce qui en dépend sans que son nom le dise. */
+  notes?: Readonly<Record<string, string>>;
   /** La fonction dont la carte montre l'état (`/api/subtitle-gen/admin` → `features`). */
   feature?: AiFeatureId;
   /** Une carte au contenu propre : le fournisseur d'IA (modèle prérempli, dépense, tableau). */
@@ -101,7 +103,7 @@ export const CONFIG_LAYOUT = {
   ],
   /** Lecture : le lecteur intégré et son relais vers Jellyfin, rien d'autre. */
   playback: [
-    { group: "playback", keys: ["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK", "FLUID_SWITCH"] },
+    { group: "playback", keys: ["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK"], notes: { PLAYER_SERVER_FALLBACK: "config.adaptiveQuality" } },
   ],
   /** Diffusion et hors-ligne : le Chromecast, puis les téléchargements. */
   diffusion: [

@@ -237,7 +237,7 @@ sequenceDiagram
   ou 64 kb/s. Le lecteur serveur sur Safari fait exception : il garde sa qualité jusqu'au retour à l'original.
 - **Retour en cours de film** : quand la connexion porte de nouveau l'original, le film y revient de lui-même, au même
   endroit et sur les mêmes pistes. Le lecteur mesure deux fois avant de le faire, et prépare le début de l'original d'avance.
-- **Sans interruption** (bêta, réservé aux administrateurs par défaut, réglage `FLUID_SWITCH`) : le lecteur de l'appareil change de source
+- **Sans interruption** (pour tous les comptes, sans réglage) : le lecteur de l'appareil change de source
   sans s'arrêter, descend et remonte palier par palier. Sur iPhone, iPad et Safari, il doit être refait quand le son change
   de format : une coupure courte, sans recharger la page. Ce cas n'a pas encore été essayé sur un vrai appareil.
 - **Préparée d'avance** : quand la bascule arrive, le premier segment est déjà là.

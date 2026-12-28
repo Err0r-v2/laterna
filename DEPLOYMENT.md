@@ -395,9 +395,8 @@ handover with its reason. Technical details: [DOC-TECH.md](DOC-TECH.md).
 
 **Slow connections.** The lighter version is a video transcode by Jellyfin, down to 0.35 Mbit/s if the connection requires it,
 and each change of quality starts another one. The account must be allowed to transcode video in Jellyfin.
-*Slow connection: move to a lighter version, and back, without stopping the film (beta)* (`FLUID_SWITCH`) is on for administrators
-by default; it can be opened to everyone or turned off. The other accounts get the lighter version as well, with an
-interruption at each change.
+The quality follows the connection for every account as soon as *Hand files the browser can't play over to Jellyfin* is on: there
+is no setting of its own. The change is made without stopping the film where the built-in player can, with an interruption elsewhere.
 
 **Chromecast and AirPlay.** AirPlay is offered on Apple devices; Chromecast on Chrome and Edge
 (computer or Android), marked *beta*. The television fetches the stream itself, so the app's

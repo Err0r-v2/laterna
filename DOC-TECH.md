@@ -2202,7 +2202,7 @@ Jellyfin transcode stopped (`DELETE /Videos/ActiveEncodings`, through the stop r
 only stops a session the start route registered as a pre-warm for that account, `prewarmSessions.ts`). Measures taken while the page
 is hidden are never judged: an opening restarts its measurement on return.
 
-**The fluid switch** (DECISIONS §210; admins only by default, `FLUID_SWITCH`) comes before all of the above while a film plays in the
+**The fluid switch** (DECISIONS §210; every account whose `lighterAllowed` is true) comes before all of the above while a film plays in the
 native player: the same player, the same `MediaSource`, another source of bytes. `FluidPolicy` prepares a lighter version when the
 lead is melting, `DualReader` hands its segments to `MseSource`, which joins them at the end of what is already buffered, and the
 original returns the same way once it has been read 1.3 times faster than it plays. The rules above remain for the opening, for
@@ -2669,7 +2669,7 @@ or computer to be tested, and it plays real films through the real player while 
 
 | Limitation | Detail |
 |---|---|
-| **Quality follows the link by steps** | The file is read as it is; a link too slow for it gets a lighter version, a Jellyfin transcode made on demand (see [User-facing messages](#user-facing-messages)), and the original returns when the link allows. Without interruption only in the native player and for the accounts of `FLUID_SWITCH` (administrators by default); elsewhere each change is a visible cut. On the server player, Safari's native HLS measures nothing by itself: stalls there move it to no lower step, and it climbs to no better one, only back to the original. Below about 0.35 Mbit/s nothing fits |
+| **Quality follows the link by steps** | The file is read as it is; a link too slow for it gets a lighter version, a Jellyfin transcode made on demand (see [User-facing messages](#user-facing-messages)), and the original returns when the link allows. Without interruption only in the native player; elsewhere each change is a visible cut. On the server player, Safari's native HLS measures nothing by itself: stalls there move it to no lower step, and it climbs to no better one, only back to the original. Below about 0.35 Mbit/s nothing fits |
 | **TrueHD is decoded here** | Since 2026-09-21: FFmpeg's decoder compiled to WebAssembly (`tools/truehd-wasm`; FFmpeg 7.1.6 since 2026-12-18, see "Audio delivery"), run in a worker since 2026-11-06 (`truehdWorker.mjs`, started from an inline module; on the main thread in quarter-second batches with a yield between them when no worker can be created — see "Audio delivery"), fed one Matroska block per call (FFmpeg's parser loses sync mid-stream), re-encoded like DTS. 52 tracks in the library then — 50 TrueHD Atmos 7.1, 2 TrueHD 5.1 (65 on 2026-10-14: 62 and 3) — 35 films whose VO or VF exists only in TrueHD. Validated against `ffmpeg astats` to 0.01 dB on every channel (`truehd-bench.spec.ts`); at most 88 ms of silence after a seek. Atmos objects are not rendered: the 7.1 presentation is, as on the server player |
 | **False keyframes cost one seek in eighty** | On the affected file only; a few seconds of frames nobody sees are re-read |
 | **ASS/SSA without styling** | Dialogue only — see [Subtitles](#subtitles) |
