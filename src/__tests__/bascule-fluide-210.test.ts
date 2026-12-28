@@ -133,6 +133,17 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(new FluidPolicy(NEED).original({ ...tick, leadS: 10 })).toBe("none");
   });
 
+  it("une coupure : la version allégée se demande avant que l'avance soit vide, jamais sur un saut qui se charge", () => {
+    const silent = (lead: (t: number) => number) => {
+      const policy = new FluidPolicy(NEED);
+      for (let t = 0; t < 40; t += 0.5) if (policy.original({ now: t, leadS: lead(t), linkBps: null, prepared: "none", lightBps: null }) === "prepare") return t;
+      return null;
+    };
+    expect(silent((t) => 30 - t)).toBe(15);
+    expect(silent(() => 0)).toBeNull();
+    expect(silent(() => 30)).toBeNull();
+  });
+
   it("les calculs : l'avance qui fond, et le temps du premier segment", () => {
     expect(emptyInS(10, 10e6, 20e6)).toBe(20);
     expect(emptyInS(10, 20e6, 20e6)).toBe(Infinity);

@@ -22,6 +22,11 @@ export const FULL_LEAD_S = 26;
 export const SPARE_LEAD_S = 8;
 /** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
 export const STALLED_LEAD_S = 0.6;
+/**
+ * Plus rien n'arrive et l'avance fond : la version allégée se demande sans attendre de mesurer. Au retour du lien, elle est la
+ * première à passer ; sans elle, 25 s de coupure puis 3 Mb/s laissaient le film figé 26 s, le temps de mesurer (28/12/2026).
+ */
+export const SILENT_LEAD_S = 15;
 /** Le lien s'est remis : la préparation ne sert plus. */
 export const CANCEL_AFTER_S = 30;
 /** Préparation ratée : l'original continue, et on ne redemande pas tout de suite. */
@@ -77,6 +82,7 @@ export function switchLeadS(linkBps: number | null, lightBps: number | null): nu
 
 export class FluidPolicy {
   private slowSince: number | null = null;
+  private silentSince: number | null = null;
   private goodSince: number | null = null;
   private fullSince: number | null = null;
   private preparedAt = 0;
@@ -113,7 +119,12 @@ export class FluidPolicy {
       }
     }
     if (prepared === "running" && spare && falling && leadS <= SPARE_LEAD_S) return "spare";
-    if (linkBps === null) return "none";
+    if (linkBps === null) {
+      this.silentSince ??= now;
+      const silent = falling && leadS <= SILENT_LEAD_S && leadS > STALLED_LEAD_S && now - this.silentSince >= SLOW_FOR_S;
+      return silent && prepared === "none" && now >= this.restUntil ? "prepare" : "none";
+    }
+    this.silentSince = null;
     if (linkBps >= this.needBps) {
       this.goodSince ??= now;
       if (now - this.goodSince >= SLOW_FOR_S) this.slowSince = null;

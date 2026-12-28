@@ -13,6 +13,7 @@ import {
 } from "@/lib/fluidPolicy";
 import { mbps, nextLighter, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
 import { MIN_RECEIVED_BYTES, type LinkMeasure } from "@/lib/slowLink";
+import { NetworkUnavailable } from "@/lib/webcodecs/byteSource";
 import { LightSession } from "@/lib/webcodecs/lightSession";
 import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 import { isWebKit } from "@/lib/webkitEngine";
@@ -29,6 +30,9 @@ const TICK_MS = 500;
 const MEASURE_MS = 15_000;
 /** La négociation et le premier segment : au-delà, la préparation est perdue. */
 const PREPARE_LIMIT_MS = 45_000;
+/** Un lien muet ne dit rien de la demande : elle est refaite, sans compter ce temps ni l'échec. */
+const ASK_AGAIN_MS = 1_000;
+const ASK_LIMIT_MS = 20_000;
 /** Deux échecs, et la bascule d'avant reprend la main jusqu'à la fin du film. */
 const MAX_FAILURES = 2;
 /** Un raccord demandé et jamais posé : le segment n'est pas venu. */
@@ -143,8 +147,9 @@ export class FluidSwitch {
       this.lastHead = video.currentTime;
       if (video.paused || this.failures >= MAX_FAILURES) return;
       const { preparation } = this;
-      if (host.unstable()) {
-        if (preparation?.state === "ready" && fluid.leadS <= STALLED_LEAD_S) void this.goLight(true);
+      const unstable = host.unstable();
+      if (unstable && preparation?.state === "ready") {
+        if (fluid.leadS <= STALLED_LEAD_S) void this.goLight(true);
         return;
       }
       if (preparation?.state === "failed") {
@@ -160,6 +165,8 @@ export class FluidSwitch {
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
       };
       const action: FluidAction = this.playing ? this.policy.light({ ...tick, lightBps: this.playing.step.targetBps }) : this.policy.original(tick);
+      // Pendant une coupure, une seule chose a un sens : demander tout de suite ce qui repartira le premier.
+      if (unstable && (action !== "prepare" || this.playing)) return;
       if (video.seeking && action !== "prepare" && action !== "reload") return;
       switch (action) {
         case "prepare":
@@ -194,12 +201,16 @@ export class FluidSwitch {
     const preparation: Preparation = { step, state: "running", opened: null, startedAt: performance.now(), readyMs: null, cancelled: false };
     this.preparation = preparation;
     this.host.log().note(`allégée préparée d'avance à ${Math.round(this.lastHead)} s : ${mbps(step.targetBps)} Mb/s (${mbps(linkBps)}/${mbps(needBps)})`);
-    const limit = setTimeout(() => this.failed(preparation, "trop long"), PREPARE_LIMIT_MS);
+    let waitedMs = 0;
+    const limit = setInterval(() => {
+      if (!this.silent()) waitedMs += ASK_AGAIN_MS;
+      if (waitedMs >= PREPARE_LIMIT_MS) this.failed(preparation, "trop long");
+    }, ASK_AGAIN_MS);
     const fluid = this.host.playback()?.fluid;
     // La lecture en avance se tait le temps de la négociation : elle tenait les six connexions d'un serveur en HTTP/1.1,
     // et la demande n'est jamais partie (mesuré le 28/12/2026). L'original continue, un morceau à la fois.
     if (!this.playing) fluid?.yieldLink(true);
-    void this.open(step)
+    void this.insist(preparation)
       .then((opened) => {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
         preparation.opened = opened;
@@ -210,7 +221,7 @@ export class FluidSwitch {
       })
       .catch((error: unknown) => this.failed(preparation, error instanceof Error ? error.message : String(error)))
       .finally(() => {
-        clearTimeout(limit);
+        clearInterval(limit);
         if (!this.playing) fluid?.yieldLink(false);
       });
   }
@@ -237,6 +248,23 @@ export class FluidSwitch {
     this.host.log().note(`préparation allégée en échec (${why.slice(0, 80)})`);
   }
 
+  /** Rien n'arrive : tentatives en échec, ou trop peu reçu pour mesurer quoi que ce soit. */
+  private silent(): boolean {
+    return this.host.unstable() || this.linkBps() === null;
+  }
+
+  private async insist(preparation: Preparation): Promise<Opened> {
+    for (;;) {
+      try {
+        return await this.open(preparation.step);
+      } catch (error) {
+        const network = error instanceof NetworkUnavailable || error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError");
+        if (!network || !this.silent() || preparation.cancelled || preparation.state !== "running" || this.closed) throw error;
+        await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+      }
+    }
+  }
+
   private async open(step: LighterStep): Promise<Opened> {
     const { host } = this;
     const fluid = host.playback()?.fluid;
@@ -244,7 +272,7 @@ export class FluidSwitch {
     // Là où la version allégée commencera : au bout de ce qui est déjà là. L'encodeur part de cet endroit.
     const at = fluid.joinTargetS;
     const sound = soundAsked(fluid.sound);
-    const { manifestUrl, stop } = await host.negotiate(step, at, sound, AbortSignal.timeout(PREPARE_LIMIT_MS));
+    const { manifestUrl, stop } = await host.negotiate(step, at, sound, AbortSignal.timeout(this.silent() ? ASK_LIMIT_MS : PREPARE_LIMIT_MS));
     let session: LightSession;
     try {
       session = await LightSession.open(manifestUrl, at, { peek: true });
