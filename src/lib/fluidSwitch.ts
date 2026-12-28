@@ -4,6 +4,7 @@ import { detectCodecSupport } from "@/lib/codecSupport";
 import { touchHintHeaders } from "@/lib/deviceLabel";
 import {
   FluidPolicy,
+  TrialPolicy,
   STAGE_ABORT_LEAD_S,
   STALLED_LEAD_S,
   STAGE_LIMIT_S,
@@ -41,6 +42,8 @@ export interface FluidHost {
   video(): HTMLVideoElement | null;
   needBps(): number | null;
   measure(windowMs: number): LinkMeasure | null;
+  /** L'essai du labo : les passages se font à l'heure dite, pas au débit (`fluidTrial.ts`). */
+  trial?: boolean;
   /** « Automatique », et la version allégée permise à ce compte. */
   allowed(): boolean;
   /** Une coupure, une erreur à l'écran, une page cachée : rien à décider. */
@@ -126,7 +129,7 @@ export class FluidSwitch {
       const video = host.video();
       const needBps = host.needBps();
       if (this.closed || this.busy || !fluid || !video || !needBps || host.blocked()) return;
-      this.policy ??= new FluidPolicy(needBps);
+      this.policy ??= host.trial ? new TrialPolicy(needBps) : new FluidPolicy(needBps);
       if (!host.allowed()) {
         this.cancel("qualité Originale");
         if (this.playing && video.currentTime > 0) void this.goBack("qualité Originale");
@@ -157,7 +160,7 @@ export class FluidSwitch {
       switch (action) {
         case "prepare":
         case "lower":
-          return this.prepare(tick.linkBps, needBps);
+          return this.prepare(host.trial ? needBps / 2 : tick.linkBps, needBps);
         case "spare":
           this.backToSpare();
           return void this.goLight(false);
@@ -380,7 +383,7 @@ export class FluidSwitch {
     const video = this.host.video();
     if (this.busy || !fluid || !video || !this.playing) return;
     this.busy = true;
-    const forced = !this.host.allowed();
+    const forced = !this.host.allowed() || this.host.trial === true;
     this.counts.tries += 1;
     const began = performance.now();
     const tookS = () => (performance.now() - began) / 1000;
@@ -457,6 +460,7 @@ export class FluidSwitch {
     host.report({
       to: step ? "light" : "original",
       ...(step ? { lighterMbps: Math.round(step.targetBps / 1e5) / 10, lighterTier: step.tier } : {}),
+      ...(host.trial ? { trial: true } : {}),
       reloaded: to === "rechargée",
       leadS: Math.round(leadS * 10) / 10,
       readyMs,

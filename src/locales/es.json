@@ -4712,6 +4712,15 @@
     }
   },
   "mseLab": {
+    "live_title": "En el reproductor real",
+    "live_how": "Una vez activado, cada película que abra cambia de versión sola, cada 75 segundos más o menos, incluso con buena conexión. Un aviso aparece tres segundos antes de cada cambio, para saber cuándo mirar y escuchar.",
+    "live_on": "Activado durante dos horas, en esta pestaña. Toque Volver, inicie una película y déjela al menos 5 minutos.",
+    "live_start": "Activar",
+    "live_stop": "Desactivar",
+    "live_light": "vídeo ligero",
+    "live_original": "calidad original",
+    "live_soon": "En 3 segundos: {to}",
+    "live_now": "Ahora: {to}",
     "title": "Laboratorio: cambiar de calidad sin recargar",
     "intro": "La película pasa a un vídeo más ligero, luego a otro aún más ligero y después vuelve al original, sin que la página se recargue. Se prueban tres formas seguidas. No se guarda nada en su cuenta.",
     "how": "Menos de 3 minutos, con sonido. Mantenga la pantalla encendida y la página delante; las medidas se guardan solas.",

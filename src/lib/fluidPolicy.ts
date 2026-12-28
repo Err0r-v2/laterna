@@ -179,3 +179,38 @@ export class FluidPolicy {
     this.goodSince = null;
   }
 }
+
+/**
+ * L'essai (`fluidTrial.ts`) : même mécanique, sans regarder le lien. Le raccord se fait au bout de l'avance, trente secondes au
+ * plus : à soixante-quinze d'un passage à l'autre, chaque version se voit au moins quarante secondes.
+ */
+export class TrialPolicy extends FluidPolicy {
+  private at: number | null = null;
+  private wait = 12;
+  private readonly every = 75;
+
+  override original({ now, prepared }: FluidTick): FluidAction {
+    this.at ??= now;
+    if (prepared === "ready") return "switch";
+    return prepared === "none" && now - this.at >= this.wait ? "prepare" : "none";
+  }
+  override light({ now, leadS }: FluidTick): FluidAction {
+    return now - (this.at ?? now) >= this.wait && leadS >= STAGE_LEAD_S ? "stage" : "none";
+  }
+  private again(now: number, wait: number): void {
+    this.at = now;
+    this.wait = wait;
+  }
+  override prepareFailed(now: number): void {
+    this.again(now, 30);
+  }
+  override stageFailed(now: number): void {
+    this.again(now, 20);
+  }
+  override switchedToLight(now: number): void {
+    this.again(now, this.every);
+  }
+  override switchedToOriginal(now: number): void {
+    this.again(now, this.every);
+  }
+}

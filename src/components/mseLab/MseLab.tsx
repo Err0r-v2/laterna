@@ -8,6 +8,7 @@ import { useT } from "@/components/TranslationProvider";
 import { MseLabRun, type LabStep, type Mode, type ModeResult } from "@/components/mseLab/labRun";
 import { catalogueTitles, cinemaFetcher } from "@/lib/cinemaPayload";
 import { MOVIES_CATALOGUE_KEY } from "@/lib/catalogueKeys";
+import { fluidTrialActive, setFluidTrial } from "@/lib/fluidTrial";
 import { formatTime } from "@/lib/playerClock";
 
 /** L'écran du labo « même lecteur, autre source » : un film, un endroit, un bouton. Le déroulé est dans `labRun.ts`. */
@@ -71,6 +72,8 @@ export function MseLab({ playMs }: { playMs?: number }) {
         <p className="text-sm text-muted">{t("mseLab.intro")}</p>
       </header>
 
+      <LiveTrial />
+
       <div className="relative">
         <video ref={video} playsInline className="aspect-video w-full rounded-lg bg-black" />
         <canvas ref={still} hidden className="pointer-events-none absolute inset-0 h-full w-full rounded-lg bg-black object-contain" />
@@ -113,6 +116,29 @@ export function MseLab({ playMs }: { playMs?: number }) {
         </ul>
       )}
     </main>
+  );
+}
+
+/** L'essai dans le vrai lecteur (§210) : ce que ce labo ne montre pas — les sous-titres, les sauts, plusieurs allers-retours. */
+function LiveTrial() {
+  const t = useT();
+  const [on, setOn] = useState(() => fluidTrialActive());
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-white/10 p-3">
+      <h2 className="font-medium">{t("mseLab.live_title")}</h2>
+      <p className="text-sm text-muted">{t(on ? "mseLab.live_on" : "mseLab.live_how")}</p>
+      <button
+        type="button"
+        className={`btn self-start ${on ? "btn-ghost" : "btn-primary"}`}
+        aria-pressed={on}
+        onClick={() => {
+          setFluidTrial(!on);
+          setOn(!on);
+        }}
+      >
+        {t(on ? "mseLab.live_stop" : "mseLab.live_start")}
+      </button>
+    </section>
   );
 }
 

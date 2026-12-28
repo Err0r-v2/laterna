@@ -1,9 +1,11 @@
 // La bascule fluide dans le lecteur natif (DECISIONS.md §210) : ce que l'hôte lui prête, et ce qu'il fait quand la source
 // change — les sous-titres, que le fichier n'apporte plus pendant une version allégée, et la réserve d'avance.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useT } from "@/components/TranslationProvider";
 import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
 import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
 import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
+import { fluidTrialActive } from "@/lib/fluidTrial";
 import { networkUnstable } from "@/lib/networkTrouble";
 import type { SlowLog } from "@/lib/slowLinkPolicy";
 import { ExternalSubtitleTrack, isExternalTrack } from "@/lib/webcodecs/externalSubtitles";
@@ -27,6 +29,7 @@ export function useFluidSwitch({
   blocked,
   report,
   onSource,
+  notice,
 }: {
   itemId: string;
   info: DirectPlayInfo | undefined;
@@ -45,13 +48,39 @@ export function useFluidSwitch({
   report: (fields: Record<string, unknown>) => void;
   /** La source vient de changer : ce que l'hôte tenait sur l'autre est à reprendre. */
   onSource: (state: FluidState) => void;
+  /** Un mot sur l'image : seulement pendant l'essai du labo. */
+  notice: (text: string) => void;
 }) {
+  const t = useT();
   const [source, setSource] = useState<FluidState>("original");
   const fluidRef = useRef<FluidSwitch | null>(null);
-  const latest = useRef({ info, audioTracks, blocked, report, onSource });
+  /** Pendant l'essai du labo : dire le passage trois secondes avant qu'il se voie, et quand il se voit. */
+  const announceRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const announce = useCallback(
+    (to: unknown, at: number) => {
+      if (announceRef.current) clearInterval(announceRef.current);
+      const name = t(to === "light" ? "mseLab.live_light" : "mseLab.live_original");
+      let warned = false;
+      announceRef.current = setInterval(() => {
+        const left = at - (videoElRef.current?.currentTime ?? 0);
+        if (left > 3.2 && left < 90) return;
+        if (left > 0 && !warned) {
+          warned = true;
+          notice(t("mseLab.live_soon", { to: name }));
+        }
+        if (left > 0 && left < 90) return;
+        if (announceRef.current) clearInterval(announceRef.current);
+        announceRef.current = null;
+        if (left <= 0) notice(t("mseLab.live_now", { to: name }));
+      }, 100);
+    },
+    [t, videoElRef, notice]
+  );
+  useEffect(() => () => void (announceRef.current && clearInterval(announceRef.current)), []);
+  const latest = useRef({ info, audioTracks, blocked, report, onSource, announce });
   useEffect(() => {
-    latest.current = { info, audioTracks, blocked, report, onSource };
-  }, [info, audioTracks, blocked, report, onSource]);
+    latest.current = { info, audioTracks, blocked, report, onSource, announce };
+  }, [info, audioTracks, blocked, report, onSource, announce]);
 
   /** Un lecteur vient de s'ouvrir : la bascule fluide repart de l'original avec lui. */
   const opened = useCallback(
@@ -61,7 +90,9 @@ export function useFluidSwitch({
       fluidRef.current = null;
       setSource("original");
       if (!playback.fluid) return;
+      const trial = fluidTrialActive();
       const fluid = new FluidSwitch({
+        trial,
         itemId,
         playback: () => (remuxRef.current === playback ? playback : null),
         video: () => videoElRef.current,
@@ -74,7 +105,10 @@ export function useFluidSwitch({
           jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1),
         log: () => slowLog,
         trace,
-        report: (fields) => latest.current.report(fields),
+        report: (fields) => {
+          latest.current.report(fields);
+          if (trial && typeof fields.at === "number") latest.current.announce(fields.to, fields.at);
+        },
         changed: (state) => {
           setSource(state);
           latest.current.onSource(state);

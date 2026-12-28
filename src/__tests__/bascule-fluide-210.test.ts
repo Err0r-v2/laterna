@@ -1,6 +1,6 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
-import { FluidPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
 import { DualReader } from "@/lib/webcodecs/dualReader";
@@ -140,6 +140,20 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(switchLeadS(20e6, 1e6)).toBe(12);
     expect(MIN_STAY_S).toBeLessThan(MAX_STAY_S);
   });
+});
+
+it("l'essai du labo passe et revient à l'heure dite, quel que soit le lien", () => {
+  const policy = new TrialPolicy(NEED);
+  const tick = { leadS: 30, linkBps: 200e6, prepared: "none" as const, lightBps: null };
+  expect(policy.original({ ...tick, now: 0 })).toBe("none");
+  expect(policy.original({ ...tick, now: 12 })).toBe("prepare");
+  expect(policy.original({ ...tick, now: 20, prepared: "ready" })).toBe("switch");
+  policy.switchedToLight(21);
+  expect(policy.light({ ...tick, now: 90 })).toBe("none");
+  expect(policy.light({ ...tick, now: 97 })).toBe("stage");
+  policy.switchedToOriginal(99);
+  expect(policy.original({ ...tick, now: 170 })).toBe("none");
+  expect(policy.original({ ...tick, now: 175 })).toBe("prepare");
 });
 
 it("le son demandé garde le codec du tampon, et n'est dit copié que s'il l'est", () => {

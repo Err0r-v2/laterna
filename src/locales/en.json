@@ -4712,6 +4712,15 @@
     }
   },
   "mseLab": {
+    "live_title": "In the real player",
+    "live_how": "Once on, every film you open changes version by itself, about every 75 seconds, even on a good connection. A note appears three seconds before each change, so you know when to look and listen.",
+    "live_on": "On for two hours, in this tab. Tap Back, then start a film and let it play for at least 5 minutes.",
+    "live_start": "Turn on",
+    "live_stop": "Turn off",
+    "live_light": "lighter video",
+    "live_original": "original quality",
+    "live_soon": "In 3 seconds: {to}",
+    "live_now": "Now: {to}",
     "title": "Lab: change quality without reloading",
     "intro": "The film switches to a lighter video, then an even lighter one, then back to the original, without the page reloading. Three ways are tried in a row. Nothing is recorded on your account.",
     "how": "Under 3 minutes, with sound. Keep the screen on and the page in front of you; the measurements save themselves.",

@@ -4712,6 +4712,15 @@
     }
   },
   "mseLab": {
+    "live_title": "Dans le vrai lecteur",
+    "live_how": "Une fois allumé, chaque film que vous ouvrez change de version tout seul, environ toutes les 75 secondes, même avec une bonne connexion. Un mot s'affiche trois secondes avant chaque passage, pour savoir quand regarder et écouter.",
+    "live_on": "Allumé pour deux heures, dans cet onglet. Touchez Retour, puis lancez un film et laissez-le jouer au moins 5 minutes.",
+    "live_start": "Allumer",
+    "live_stop": "Éteindre",
+    "live_light": "vidéo allégée",
+    "live_original": "qualité d'origine",
+    "live_soon": "Dans 3 secondes : {to}",
+    "live_now": "Maintenant : {to}",
     "title": "Labo : changer de qualité sans recharger",
     "intro": "Le film passe en vidéo allégée, puis encore plus légère, puis revient à l'original, sans que la page se recharge. Trois façons sont essayées à la suite. Rien n'est noté sur votre compte.",
     "how": "Moins de 3 minutes, avec le son. Gardez l'écran allumé et la page devant vous ; les mesures s'enregistrent seules.",

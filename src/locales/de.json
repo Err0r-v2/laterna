@@ -4712,6 +4712,15 @@
     }
   },
   "mseLab": {
+    "live_title": "Im echten Player",
+    "live_how": "Eingeschaltet wechselt jeder geöffnete Film etwa alle 75 Sekunden von selbst die Version, auch bei guter Verbindung. Drei Sekunden vor jedem Wechsel erscheint ein Hinweis, damit Sie wissen, wann Sie hinsehen und hinhören sollen.",
+    "live_on": "Zwei Stunden lang in diesem Tab eingeschaltet. Tippen Sie auf Zurück, starten Sie einen Film und lassen Sie ihn mindestens 5 Minuten laufen.",
+    "live_start": "Einschalten",
+    "live_stop": "Ausschalten",
+    "live_light": "leichteres Video",
+    "live_original": "Originalqualität",
+    "live_soon": "In 3 Sekunden: {to}",
+    "live_now": "Jetzt: {to}",
     "title": "Labor: Qualität wechseln ohne Neuladen",
     "intro": "Der Film wechselt zu einem leichteren Video, dann zu einem noch leichteren und zurück zum Original, ohne dass die Seite neu lädt. Drei Arten werden nacheinander ausprobiert. In Ihrem Konto wird nichts vermerkt.",
     "how": "Unter 3 Minuten, mit Ton. Lassen Sie den Bildschirm an und die Seite im Vordergrund; die Messwerte werden automatisch gespeichert.",

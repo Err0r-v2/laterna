@@ -1609,6 +1609,7 @@ export function ExperimentalPlayerHost({
     blocked: !!runtimeError || !!networkLost || !!error || !ready,
     report: (fields) => reportPlayback("source", { ...describeFileRef.current(), path: "remux", ...fields }),
     onSource: (state) => sourceChangedRef.current(state),
+    notice: showWarning,
   });
   useEffect(() => {
     fluidFieldsRef.current = fluidFields;
