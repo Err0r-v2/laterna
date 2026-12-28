@@ -435,6 +435,62 @@ describe("AudioTranscoder", () => {
     expect(new Set(times).size).toBe(times.length);
   });
 
+  describe("le délai de l'amorçage surveille l'encodeur, pas le téléchargement (28/12/2026)", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    /** Des blocs dont le premier met `ms` à arriver du fichier. */
+    const late = (ms: number) =>
+      (async function* () {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        yield* decoded(40);
+      })();
+
+    /** Le message du refus, ou `null` si l'ouverture a réussi, et l'instant où elle s'est décidée. */
+    async function outcome() {
+      const { AudioTranscoder } = await load();
+      const startedAt = Date.now();
+      let done: { error: string | null; ms: number } | null = null;
+      void AudioTranscoder.open(source as never, track as never).then(
+        () => (done = { error: null, ms: Date.now() - startedAt }),
+        (e: Error) => (done = { error: e.message, ms: Date.now() - startedAt })
+      );
+      await vi.advanceTimersByTimeAsync(120_000);
+      return done as { error: string | null; ms: number } | null;
+    }
+
+    it("un son qui met dix-sept secondes à arriver ouvre quand même", async () => {
+      vi.stubGlobal("AudioEncoder", fakeEncoderClass());
+      samples.mockImplementation(() => late(17_000));
+      expect((await outcome())?.error).toBeNull();
+    });
+
+    it("un encodeur muet est toujours refusé en huit secondes, attente du fichier non comprise", async () => {
+      // Il garde sa file pleine et ne rend rien : l'amorçage attend l'encodeur, pas le fichier.
+      const Base = fakeEncoderClass();
+      vi.stubGlobal(
+        "AudioEncoder",
+        class extends Base {
+          encodeQueueSize = 99;
+          encode() {}
+        }
+      );
+      // Un bloc toutes les 5 ms ferait compter la lecture ; ici le décodeur rend tout de suite, puis s'arrête à l'encodeur.
+      samples.mockImplementation(() => decoded(1e9));
+      const result = await outcome();
+      expect(result?.error).toMatch(/n'a pas répondu en 8 s/);
+      expect(result?.ms).toBeLessThan(9_000);
+    });
+
+    it("un décodeur qui ne rend jamais rien finit par être refusé, sous son propre nom", async () => {
+      vi.stubGlobal("AudioEncoder", fakeEncoderClass());
+      samples.mockImplementation(() => late(1e9));
+      const result = await outcome();
+      expect(result?.error).toMatch(/Le son n'est pas arrivé en 30 s/);
+      expect(result?.ms).toBeLessThan(31_000);
+    });
+  });
+
   it("ferme l'encodeur et le décodeur quand le décodeur lâche pendant l'amorçage", async () => {
     // L'erreur de l'amorçage remontait telle quelle : l'encodeur de la tentative, que rien
     // d'autre ne connaissait, restait ouvert — le navigateur n'en accorde qu'un nombre fixe —, et
