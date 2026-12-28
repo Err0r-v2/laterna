@@ -414,8 +414,11 @@ export interface FluidPort {
   toOriginal(): Promise<boolean>;
 }
 
-/** L'original se prépare un peu devant la tête : le temps de le lire, et la version allégée joue jusque-là. */
-const STAGE_AHEAD_S = 7;
+/**
+ * L'original se prépare loin devant la tête, dans l'avance allégée : la tête ne doit pas le dépasser pendant qu'il se lit.
+ * À sept secondes, un lien juste suffisant le lisait en six, et le retour était manqué (28/12/2026).
+ */
+const stageAheadS = (leadS: number) => Math.max(9, Math.min(18, leadS - 4));
 
 export class RemuxPlayback {
   private mse: MseSource | null = null;
@@ -637,7 +640,7 @@ export class RemuxPlayback {
         const { dual } = self;
         if (!dual || !self.mse) return false;
         self.source.holdReadahead?.(false);
-        const done = await dual.stage(ends().head - delay() + STAGE_AHEAD_S, enough);
+        const done = await dual.stage(ends().head - delay() + stageAheadS(self.mse.bufferedLead), enough);
         return done;
       },
       cancelStage: () => {

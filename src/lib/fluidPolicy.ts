@@ -80,6 +80,7 @@ export class FluidPolicy {
   private goodSince: number | null = null;
   private fullSince: number | null = null;
   private preparedAt = 0;
+  private leads: { now: number; leadS: number }[] = [];
   private lightAt: number | null = null;
   private returnedAt = -Infinity;
   private nextTryAt = 0;
@@ -88,35 +89,48 @@ export class FluidPolicy {
 
   constructor(private readonly needBps: number) {}
 
+  /** L'avance baisse-t-elle, sur les trois dernières secondes ? Elle ne ment pas ; le débit mesuré, si. */
+  private falling(now: number, leadS: number): boolean {
+    this.leads = [...this.leads.filter((l) => now - l.now <= SLOW_FOR_S), { now, leadS }];
+    return leadS < this.leads[0].leadS - 0.5;
+  }
+
   /** L'original joue. */
   original({ now, leadS, linkBps, prepared, spare, lightBps }: FluidTick): FluidAction {
-    // Plus rien n'arrive et plus rien ne reste : la version prête est la seule issue.
-    if (linkBps === null) return prepared === "ready" && leadS <= STALLED_LEAD_S ? "reload" : "none";
+    const falling = this.falling(now, leadS);
     if (prepared === "none") this.preparedAt = now;
     this.fullSince = leadS >= FULL_LEAD_S ? (this.fullSince ?? now) : null;
-    // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
-    if (prepared === "ready" && this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
-      this.restUntil = now + CANCEL_AFTER_S;
-      return "cancel";
-    }
-    if (linkBps < this.needBps) {
-      this.goodSince = null;
-      this.slowSince ??= now;
-      if (now - this.slowSince < SLOW_FOR_S) return "none";
-      if (prepared === "ready") {
-        if (leadS <= STALLED_LEAD_S) return "reload";
-        // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
-        if (!spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps)) return "lower";
-        if (leadS <= switchLeadS(linkBps, lightBps)) return "switch";
-        return "none";
+    if (prepared === "ready") {
+      // Plus rien ne reste : la version prête est la seule issue, que le lien réponde ou non.
+      if (leadS <= STALLED_LEAD_S && this.slowOrSilent(now, linkBps)) return "reload";
+      // Prête, et l'avance touche au seuil en baissant : une mesure haute au milieu d'une chute retenait la bascule jusqu'à
+      // deux secondes d'avance (28/12/2026).
+      if (falling && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+      // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
+      if (this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
+        this.restUntil = now + CANCEL_AFTER_S;
+        return "cancel";
       }
-      if (prepared === "running" && spare && leadS <= SPARE_LEAD_S) return "spare";
-      if (prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, this.needBps) < PREPARE_WHEN_EMPTY_IN_S) return "prepare";
-      return "none";
     }
-    this.slowSince = null;
-    this.goodSince ??= now;
-    return prepared !== "none" && now - this.goodSince >= CANCEL_AFTER_S ? "cancel" : "none";
+    if (prepared === "running" && spare && falling && leadS <= SPARE_LEAD_S) return "spare";
+    if (linkBps === null) return "none";
+    if (linkBps >= this.needBps) {
+      this.goodSince ??= now;
+      if (now - this.goodSince >= SLOW_FOR_S) this.slowSince = null;
+      return prepared !== "none" && now - this.goodSince >= CANCEL_AFTER_S ? "cancel" : "none";
+    }
+    this.goodSince = null;
+    this.slowSince ??= now;
+    if (now - this.slowSince < SLOW_FOR_S) return "none";
+    // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
+    if (prepared === "ready") return !spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps) ? "lower" : "none";
+    return prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, this.needBps) < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
+  }
+
+  /** À l'arrêt : le lien est lent, ou se tait. Un saut sur un bon lien passe aussi par zéro d'avance. */
+  private slowOrSilent(now: number, linkBps: number | null): boolean {
+    if (linkBps === null) return true;
+    return linkBps < this.needBps && this.slowSince !== null && now - this.slowSince >= SLOW_FOR_S;
   }
 
   /** La version allégée joue. */

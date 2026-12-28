@@ -102,9 +102,29 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     at(0, 24, "ready", false);
     expect(at(4, 24, "ready", false)).toBe("lower");
     expect(at(5, 20, "running", true)).toBe("none");
+    expect(at(8, 9, "running", true)).toBe("none");
     expect(at(9, 8, "running", true)).toBe("spare");
     // Trop peu d'avance pour en refaire une : la version prête est prise.
-    expect(at(10, 12, "ready", false)).toBe("switch");
+    expect(at(13, 14, "ready", true)).toBe("none");
+    expect(at(14, 12, "ready", true)).toBe("switch");
+  });
+
+  it("une mesure haute au milieu d'une chute ne retient pas la bascule", () => {
+    const policy = new FluidPolicy(NEED);
+    let lead = 20;
+    let took: number | null = null;
+    for (let now = 0; now < 20 && took === null; now += 0.5) {
+      lead -= 0.5;
+      // Une mesure sur quatre dépasse le besoin : jamais trois secondes de lenteur de suite.
+      if (policy.original({ now, leadS: lead, linkBps: (now * 2) % 4 === 0 ? 25e6 : 6e6, prepared: "ready", lightBps: LIGHT }) === "switch") took = lead;
+    }
+    expect(took).toBeGreaterThan(11);
+  });
+
+  it("un saut sur un bon lien, une version encore prête : l'original se recharge, rien ne bascule", () => {
+    const policy = new FluidPolicy(NEED);
+    const seen = [0, 0.4, 3, 8, 11, 14].map((leadS, i) => policy.original({ now: i, leadS, linkBps: 60e6, prepared: "ready", lightBps: LIGHT }));
+    expect(new Set(seen)).toEqual(new Set(["none"]));
   });
 
   it("à l'arrêt, sans rien recevoir, une version prête recharge la position", () => {
