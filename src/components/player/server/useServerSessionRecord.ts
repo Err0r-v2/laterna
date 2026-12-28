@@ -45,6 +45,7 @@ export function useServerSessionRecord({
   negotiatedStepRef,
   carriedOnlyRef,
   handedOverRef,
+  linkClimb,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   logContext: RefObject<ServerPlayerContext>;
@@ -69,6 +70,8 @@ export function useServerSessionRecord({
   carriedOnlyRef: RefObject<boolean>;
   /** Posé ici par `markHandedOver` ; lu aussi par l'hôte. */
   handedOverRef: RefObject<boolean>;
+  /** Les sondes de la montée (§78) : `diag.climbProbes`. */
+  linkClimb: { summary(): string | null };
 }) {
   /**
    * Le bilan de la séance à cet instant — la ligne `stop`, et la copie gardée sur l'appareil au cas
@@ -95,7 +98,9 @@ export function useServerSessionRecord({
           : {};
       // La reprise (LECTEUR-2) : ce que l'image à la position demandée a coûté, sous `diag` avec le lien.
       const resumeDiag = startupRef.current?.resumeFields() ?? {};
-      const diagFields = Object.keys(resumeDiag).length ? { diag: { ...("diag" in linkDiag ? linkDiag.diag : {}), ...resumeDiag } } : linkDiag;
+      const probes = linkClimb.summary();
+      const extraDiag = { ...resumeDiag, ...(probes !== null ? { climbProbes: probes } : {}) };
+      const diagFields = Object.keys(extraDiag).length ? { diag: { ...("diag" in linkDiag ? linkDiag.diag : {}), ...extraDiag } } : linkDiag;
       return { ...diagFields, ...(startupRef.current?.fields(true) ?? {}), ...serverStopFields(logContext.current, why, positionNow(), consume ? watched.take(now) : watched.seconds(now), {
         ...sleepTimerLogFields(sleepTimerStore.get()),
         duration: video?.duration,
@@ -119,7 +124,7 @@ export function useServerSessionRecord({
       ...xrayLogFields(logContext.current.itemId),
       ...replayLogFields(logContext.current.itemId) };
     },
-    [watched, videoRef, linkMeterRef, streamNeedRef, startupRef, logContext, positionNow, tallyRef, subtitleSwitchesRef, restartsRef, errorRef, sessionPlayedRef, sessionStartedAtRef, slowLogRef, switchGapRef, reloadGapRef, reloadResumeRef, lighterClearedRef]
+    [watched, videoRef, linkMeterRef, streamNeedRef, startupRef, logContext, positionNow, tallyRef, subtitleSwitchesRef, restartsRef, errorRef, sessionPlayedRef, sessionStartedAtRef, slowLogRef, switchGapRef, reloadGapRef, reloadResumeRef, lighterClearedRef, linkClimb]
   );
   /** La main est rendue au lecteur natif (fin de diffusion) : la copie gardée n'a plus lieu d'être. */
   const markHandedOver = useCallback(() => {
