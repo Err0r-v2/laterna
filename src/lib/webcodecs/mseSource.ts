@@ -132,6 +132,7 @@ export class MseSource {
    * ouverture au début, qui n'a personne à attendre.
    */
   private pendingStart: number | null = null;
+  private readonly bornAt = Date.now();
   /**
    * Le départ d'une ouverture depuis le début, retenu jusqu'à la première image — voir
    * `OpeningStartHold` (26/10/2026). `null` pour une reprise, une ouverture laissée à l'arrêt, et
@@ -2183,7 +2184,10 @@ export class MseSource {
    * nouvel essai de l'hôte au retour du réseau. Un lien lent livre ses morceaux : jamais ici.
    */
   private watchForOutage(): void {
-    if (this.networkGaveUp || this.stuck || this.destroyed || this.ended || this.clock.lastPlayingAt === 0) return;
+    if (this.networkGaveUp || this.stuck || this.destroyed || this.ended) return;
+    // Jamais joué : l'hôte borne l'ouverture d'un film, pas la réouverture après une coupure, qui restait figée jusqu'au retour du
+    // lien (123 s à 0,3 Mb/s, 28/12/2026). La même borne vaut alors, comptée depuis la naissance de ce pipeline.
+    if (this.clock.lastPlayingAt === 0 && Date.now() - this.bornAt < NETWORK_OUTAGE_GIVE_UP_MS) return;
     if (this.video.paused) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     const starved = this.lead < OUTAGE_STARVED_LEAD_SECONDS || (typeof this.video.readyState === "number" && this.video.readyState < 3);

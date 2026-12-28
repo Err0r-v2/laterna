@@ -77,6 +77,11 @@ export const STAGE_LIMIT_S = 25;
 const TRY_SHARE = 0.7;
 /** Un retour suivi d'une bascule en moins de ce temps était une erreur : l'attente suivante double. */
 const FAILED_RETURN_S = 180;
+/**
+ * Une ouverture qui n'a rien donné en ce temps : l'avance ne peut pas fondre, et rien ne demandait la version allégée. Une réouverture
+ * restait figée jusqu'au retour du lien (28/12/2026). Un bon lien, même mal mesuré, a de l'avance bien avant.
+ */
+export const OPENING_STALLED_S = 8;
 
 /**
  * D'une version allégée à l'autre, ce sont les segments qui jugent : deux de suite plus lents que leur durée, ou un seul qui n'en
@@ -272,6 +277,8 @@ export class FluidPolicy {
   private restUntil = -Infinity;
   /** Une préparation perdue le film arrêté : l'avance ne fond plus, et rien d'autre ne la redemanderait. */
   private askAgain = false;
+  /** Depuis quand rien n'est venu, l'avance ne s'étant jamais installée. */
+  private emptySince: number | null = null;
   private stayS = MIN_STAY_S;
   private movedAt = -Infinity;
   private raisedAt = -Infinity;
@@ -328,6 +335,9 @@ export class FluidPolicy {
     if (prepared === "running" && spare && (falling || leadS <= STALLED_LEAD_S) && leadS <= SPARE_LEAD_S) return "spare";
     if (prepared !== "none" || leadS > NEARLY_STOPPED_S) this.askAgain = false;
     if (this.askAgain && now >= this.restUntil && this.slowOrSilent(now, linkBps)) return "prepare";
+    this.emptySince = !this.settledLead && leadS <= STALLED_LEAD_S && !tick.idle ? (this.emptySince ?? now) : null;
+    const stuckOpening = this.emptySince !== null && now - this.emptySince >= OPENING_STALLED_S;
+    if (stuckOpening && prepared === "none" && now >= this.restUntil && this.slowOrSilent(now, linkBps)) return "prepare";
     this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;
     if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
       const waitS = dry || mute ? 0 : short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;

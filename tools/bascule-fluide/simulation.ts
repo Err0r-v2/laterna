@@ -154,8 +154,9 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
       join = null;
       policy.switchedToLight(t, raising);
     }
-    if (lead > 0) lead = Math.max(0, lead - DT);
-    else frozen += DT;
+    // Ce qui manque à ce pas : un filet d'octets rendait l'avance positive un instant, et un film arrêté comptait comme joué.
+    frozen += Math.max(0, DT - lead);
+    lead = Math.max(0, lead - DT);
     spent.set(name(mode), (spent.get(name(mode)) ?? 0) + DT);
     if (i % 5) continue;
 
@@ -172,10 +173,12 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     };
     if (hurried && prep && !prep.ready && !mode && prep.alone && !quiet && !restarted && P.starving(lead, recent.bps)) {
       const lower = lighterOf(recent.bps, needBps, prep.step, null, lead);
-      restarted = true;
-      prep = null;
-      start(lower);
-      continue;
+      if (lower) {
+        restarted = true;
+        prep = null;
+        start(lower);
+        continue;
+      }
     }
     if (join) {
       // Le segment du raccord ne passera pas : `FluidSwitch.overtakenBy`.

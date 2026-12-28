@@ -700,7 +700,9 @@ export class FluidSwitch {
         if (this.closed) opened.stop();
       });
       if (!joined) {
-        // Refusée au moment de passer (un saut, une coupure) : la préparation reste, elle resservira.
+        // Refusée au moment de passer (un saut, une coupure) : la préparation reste, elle resservira. L'original se tait jusque-là :
+        // rendu puis repris à chaque tour, il redemandait six morceaux toutes les demi-secondes.
+        this.holding = this.playing === null;
         return;
       }
       this.known.set(opened.session, { step: opened.step, at: fluid.lastJoin?.joinAt ?? null });

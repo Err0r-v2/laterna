@@ -3777,6 +3777,24 @@ describe("une coupure en pleine lecture, bornée (§97)", () => {
     expect(traceText()).not.toMatch(/aucun octet reçu/);
     mse.destroy();
   });
+
+  it("un pipeline rouvert qui n'a jamais joué rend la main lui aussi, 48 s après sa naissance", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const video = fakeVideo();
+    const onError = vi.fn();
+    const born = Date.now();
+    const remuxer = Object.assign(fakeRemuxer(500), {
+      networkSilentMs: () => Date.now() - born + 30_000,
+      nextSegment: () => new Promise<never>(() => {}),
+    });
+    const mse = await MseSource.attach(video, remuxer, PLAN, { onError });
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(onError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][1]).toBe("network");
+    mse.destroy();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

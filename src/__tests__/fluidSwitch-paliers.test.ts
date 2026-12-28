@@ -218,7 +218,8 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
       staged.seconds += each / NEED;
       if (staged.enough(staged.seconds, 0)) staged.done(true);
     }
-    if (lead <= 0) frozen += DT;
+    // Ce qui manque à ce pas : un filet d'octets ne fait pas jouer le film.
+    frozen += Math.max(0, DT - lead);
     lead = Math.max(0, lead - DT);
     video.currentTime += lead > 0 ? DT : 0;
     await vi.advanceTimersByTimeAsync(DT * 1000);
