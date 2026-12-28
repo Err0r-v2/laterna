@@ -22,10 +22,15 @@ export function setLibraryVersion(version: string | null): void {
   state.version = version;
 }
 
-/** Ce qu'un écran reçoit — `undefined` tant que rien n'a été relevé, et le champ ne part pas. */
-export function libraryVersionForScreen(now = Date.now()): string | undefined {
+/**
+ * Ce que reçoit un écran avec l'état d'exploitation : `/api/maintenance`, et le battement de lecture qui le remplace
+ * pendant un film. Rien pour un lien de partage — il n'a qu'un titre, le reste ne le regarde pas — ni tant que rien n'a
+ * été relevé.
+ */
+export function libraryForScreen(role: string, now = Date.now()): { library?: string } {
+  if (role === "share") return {};
   state.askedAt = now;
-  return state.version ?? undefined;
+  return state.version ? { library: state.version } : {};
 }
 
 /** Un écran a-t-il demandé la version depuis `withinMs` ? */

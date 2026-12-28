@@ -51,14 +51,14 @@ const logged = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/lib/logger", () => ({ logError: (...a: unknown[]) => void logged.push(a) }));
 
 import { ANNOUNCE_GAP_MS, createLibraryWatchState, LISTENING_MS, pollLibrary, SETTLE_MAX_MS, WATCH_EVERY_MS } from "@/lib/libraryWatch";
-import { currentLibraryVersion, libraryVersionForScreen, resetLibraryVersionForTests } from "@/lib/libraryVersion";
+import { currentLibraryVersion, libraryForScreen, resetLibraryVersionForTests } from "@/lib/libraryVersion";
 import { invalidateByPrefix, invalidateJellyfinLibrary, stopKeptCacheRefresh } from "@/lib/server-cache";
 
 let state = createLibraryWatchState();
 /** Un passage de plus, un écran ouvert ; rend la version. */
 async function tick({ watching = true, after = WATCH_EVERY_MS } = {}) {
   await vi.advanceTimersByTimeAsync(after);
-  if (watching) libraryVersionForScreen();
+  if (watching) libraryForScreen("user");
   calls.length = 0;
   await pollLibrary(state);
   return currentLibraryVersion();

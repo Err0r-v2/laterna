@@ -17,7 +17,8 @@ let playbackSession: { itemId: string; title: string } | null = null;
 vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => ({ session: playbackSession }) }));
 
 import { PresencePinger } from "@/components/PresencePinger";
-import { useMaintenance, maintenanceFedByPlayback } from "@/lib/useMaintenance";
+import { useMaintenance, maintenanceFedByPlayback, noteMaintenanceState } from "@/lib/useMaintenance";
+import { onLibraryChange, resetLibraryArrivalForTests } from "@/lib/libraryArrival";
 import { forgetProgressBeat, noteProgressBeat, PROGRESS_BEAT_FRESH_MS } from "@/lib/progressBeat";
 import { setWatchingFullScreen } from "@/lib/playbackBusy";
 
@@ -108,6 +109,28 @@ describe("l'état de maintenance pendant un film", () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(PROGRESS_BEAT_FRESH_MS + 2 * 60_000)));
     expect(maintenanceFedByPlayback()).toBe(false);
     expect(count("/api/maintenance")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("la version de la bibliothèque en vient aussi : un titre arrivé pendant le film est su avant sa fermeture (§211)", async () => {
+    resetLibraryArrivalForTests();
+    const told = vi.fn();
+    const stop = onLibraryChange(told);
+    setWatchingFullScreen(true);
+    noteProgressBeat();
+    // Le cache partagé de SWR, celui où écrit `noteMaintenanceState`.
+    renderHook(() => useMaintenance());
+    const beat = (library?: string) =>
+      act(async () => {
+        noteMaintenanceState({ active: false, noticeAt: null, expiresAt: null, ...(library ? { library } : {}) });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    await beat("a");
+    await beat();
+    await beat("a");
+    expect(told).not.toHaveBeenCalled();
+    await beat("b");
+    expect(told).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("hors film, toutes les quinze secondes comme avant", async () => {

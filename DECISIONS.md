@@ -12006,7 +12006,7 @@ minute sans mouvement dans le dossier avant de le lire (`LibraryMonitorDelay`, 6
 déjà là —, annonce à 09:40:46. Un webhook relisait donc un catalogue qui n'avait pas encore le titre ; il aurait fallu surveiller
 Jellyfin ensuite, et la surveillance suffit seule. Elle vaut aussi pour ce que Jellyfin a seul (§89).
 
-**Le serveur** (`libraryWatch.ts`), toutes les 15 s, **et seulement si un écran a demandé la version depuis une minute** :
+**Le serveur** (`libraryWatch.ts`), toutes les 15 s, **et seulement si un écran a demandé la version depuis 90 s** :
 - **deux comptes** (`getPlayableCounts` : films, épisodes ; 50 à 110 ms chacun). Changé, puis identique au passage suivant — ou au
   bout d'une minute si une saison n'en finit pas d'arriver —, les listes concernées sont relues, celles des films ou des séries ;
 - **une empreinte** de ce que le catalogue montre (éléments, tags, rapprochements de `matchMovies` et `matchSeries`), recalculée
@@ -12014,7 +12014,9 @@ Jellyfin ensuite, et la surveillance suffit seule. Elle vaut aussi pour ce que J
   ordinaire des listes. Une minute au moins entre deux annonces. Ce qui pose des tags sur les titres passe avant l'annonce.
 
 **Le transport** : le champ `library` de `/api/maintenance`, que chaque écran demande déjà toutes les 15 s page visible. Ni route, ni
-connexion, ni requête de plus. Une empreinte opaque : ni titre, ni nombre ; chacun relit par ses routes, qui retirent ce que son
+connexion, ni requête de plus. Pendant un film, le battement de lecture remplace cette demande (§84) et porte le même champ
+(`libraryForScreen`) : sans lui, l'écran n'apprenait l'arrivée que 90 s après la fermeture du lecteur, faute d'avoir été compté
+comme ouvert (essai dans un navigateur, 28/12/2026). Une empreinte opaque : ni titre, ni nombre ; chacun relit par ses routes, qui retirent ce que son
 compte ne voit pas (§54). Un compte aux titres masqués peut apprendre que *quelque chose* a changé, jamais quoi. Un lien de
 partage ne la reçoit pas, et ne compte pas comme un écran ouvert.
 
@@ -12034,8 +12036,9 @@ grille, l'annonce attend leur fermeture ; page cachée, la version est comparée
 n'y paraître qu'à la relecture suivante. Avec `CINE_BACKGROUND_JOBS=off`, rien n'est annoncé.
 
 **Porteurs.** `libraryWatch.ts` (`pollLibrary`, `startLibraryWatch`), `libraryVersion.ts` (sur `globalThis`), `libraryArrival.ts`,
-`catalogueRefresh.ts` (`markCataloguesDue`), `useCatalogueRefresh.ts`, `useMaintenance.ts`, `/api/maintenance`.
+`catalogueRefresh.ts` (`markCataloguesDue`), `useCatalogueRefresh.ts`, `useMaintenance.ts`, `/api/maintenance`,
+`/api/jellyfin/playback/progress`.
 
-**Tests.** `libraryWatch`, `libraryArrival`, `useCatalogueRefresh`, `maintenance-route`, `jellyfin-client-listes`, `background-jobs`.
+**Tests.** `playback-progress-route`, `libraryWatch`, `libraryArrival`, `useCatalogueRefresh`, `maintenance-route`, `jellyfin-client-listes`, `background-jobs`.
 
 **Origine.** D'après une proposition d'Err0r-v2 : l'idée, la version opaque et l'annonce reprise par `catalogueRefresh` viennent de là.

@@ -41,7 +41,7 @@ export function maintenanceFedByPlayback(): boolean {
 export function noteMaintenanceState(state: unknown): void {
   const s = state as Partial<MaintenanceState> | null;
   if (!s || typeof s.active !== "boolean") return;
-  void mutate(MAINTENANCE_KEY, { active: s.active, noticeAt: s.noticeAt ?? null, expiresAt: s.expiresAt ?? null }, { revalidate: false });
+  void mutate(MAINTENANCE_KEY, { active: s.active, noticeAt: s.noticeAt ?? null, expiresAt: s.expiresAt ?? null, ...(typeof s.library === "string" ? { library: s.library } : {}) }, { revalidate: false });
 }
 
 export interface MaintenanceState {

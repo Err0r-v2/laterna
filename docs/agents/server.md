@@ -181,7 +181,7 @@ checks every file the manifest, `layout.tsx`, `sw.js` and the push code name exi
   (`titleNames.ts`, `title-art.ts`) is an `LruMap` / `LruSet` (`src/lib/lruMap.ts`) — routes accept any TMDB id.
 - `src/lib/libraryWatch.ts` — tells open screens that a title arrived (DECISIONS §211). Every 15 s, only while a screen
   is asking, it compares two Jellyfin counts, re-reads the lists they touch once the counts have settled, and publishes a
-  fingerprint through `/api/maintenance`. **The signal is Jellyfin's, never the end of an import**: Jellyfin waits 60 s
+  fingerprint through `/api/maintenance` and, during a film, the playback beat that replaces it (`libraryForScreen`). **The signal is Jellyfin's, never the end of an import**: Jellyfin waits 60 s
   before scanning a folder, so a Radarr/Sonarr webhook fires before the title can be played.
 - `src/lib/db.ts` — SQLite through better-sqlite3, `migrate()` creating tables idempotently.
   **Every query is synchronous and holds the event loop.** Deletes over large tables are batched

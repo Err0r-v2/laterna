@@ -35,8 +35,11 @@ import { taskLog } from "@/lib/taskLog";
  *     rythme ordinaire des listes (`withKeptCache`).
  */
 export const WATCH_EVERY_MS = 15_000;
-/** Les écrans demandent la version toutes les 15 s : au-delà d'une minute de silence, il n'y a plus personne. */
-export const LISTENING_MS = 60_000;
+/**
+ * Au-delà, il n'y a plus personne. Les écrans demandent la version toutes les 15 s, 30 s pendant un film, et 60 s quand
+ * il est en pause : une minute aurait cessé de surveiller entre deux battements.
+ */
+export const LISTENING_MS = 90_000;
 /** Une saison qui arrive épisode par épisode : on attend que le compte se pose, mais pas plus longtemps que ceci. */
 export const SETTLE_MAX_MS = 60_000;
 /** Et jamais deux annonces plus rapprochées : chacune fait relire le catalogue à tous les écrans. */
