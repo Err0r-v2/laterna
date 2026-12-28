@@ -523,6 +523,13 @@ export class FluidPolicy {
     this.goodSince = null;
   }
 
+  /** La même version sur une autre piste : l'avance repart de rien, et une montée attend qu'elle se refasse. */
+  trackChanged(now: number): void {
+    this.movedAt = now;
+    this.slowSince = null;
+    this.goodSince = null;
+  }
+
   /** L'essai du retour n'a pas suffi. `near` : de peu, ou coupé par une panne du lien — l'attente ne s'allonge pas. */
   stageFailed(now: number, near = false): void {
     if (!near) this.stayS = Math.min(MAX_STAY_S, this.stayS * 1.5);

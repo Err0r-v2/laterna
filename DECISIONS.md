@@ -12145,7 +12145,16 @@ Qui fait quoi, et rien d'autre ne décide :
   son à 448 kb/s et ré-encoderait un E-AC3 à 640 : `keepAudioInUrl` monte ce plafond et l'image rend la différence.
 - **Les sous-titres ne changent pas** : une piste de texte est lue entière chez Jellyfin (`adoptText`), une piste d'images relue
   par petites plages dans le fichier (`ThriftySource`).
-- **Changer de piste audio pendant une version allégée** passe au lecteur serveur au même palier : l'original ne passerait pas.
+- **Changer de piste audio pendant une version allégée refait la source sur place** (`FluidSwitch.changeTrack`, 29/12/2026) : la même
+  version est demandée à Jellyfin avec l'autre son, à partir de la tête, puis `rebuild(session, piste)`. L'image reste jusque-là sur
+  ce qui est déjà chargé ; la version qui jouait ne télécharge plus (`suspendLight`), la nouvelle a tout le lien. Avant, le film
+  passait au lecteur serveur : sur iPhone, la page se rechargeait, vingt secondes sans image.
+  - **L'original ne suit qu'à l'essai du retour** (`followTrack`, `DualReader.replaceOriginal`) : l'ouvrir sur la nouvelle piste lit un
+    mégaoctet ou plus, sur un lien qui ne le porte pas. Il garde le décalage de présentation déjà dans le tampon (`sameDelayAs`).
+  - Une seule demande à la fois : la suivante interrompt la précédente, un passage ou un essai en cours aussi. Revenir à la piste
+    qu'on entend rend la lecture à la version qui joue.
+  - Trente secondes (`TRACK_LIMIT_MS`, page cachée non comptée), un refus de Jellyfin ou une source qui ne se refait pas : le lecteur
+    serveur porte la piste, comme avant, avec la même raison (`linkClimb.ts` la lit).
 
 **À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
 description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.
@@ -12226,7 +12235,7 @@ demander à `ManagedSourceBuffer` d'abord : sur iPhone, `SourceBuffer` répond n
 WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
-**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-byteSource` (l'ouverture prudente), `webcodecs-mp4Remux` (`settleDelay`), `webcodecs-reconstruction-210` (dont la suspension de l'original) ; simulateur : `tools/bascule-fluide/`.
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-byteSource` (l'ouverture prudente), `webcodecs-mp4Remux` (`settleDelay`), `fluidSwitch-piste`, `webcodecs-reconstruction-210` (dont la suspension de l'original et le changement de piste) ; simulateur : `tools/bascule-fluide/`.
 
 ## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
 

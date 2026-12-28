@@ -11,7 +11,7 @@ import { takeLumenFacts } from "./lumenFacts";
 import { displayIsHdr, hdrLightCap } from "./hdrDisplay";
 import { NO_INDEX_REACH_SECONDS, reachable } from "./seekArrival";
 import { playerWarning, type PlayerWarning } from "./playerWarning";
-import { HttpByteSource, isReadAbandoned, type ByteSource, type DiskChunks, type HeldBytes } from "./byteSource";
+import { HttpByteSource, isNetworkFailure, isReadAbandoned, type ByteSource, type DiskChunks, type HeldBytes } from "./byteSource";
 import { fromMatroskaTrack, type PlayerTrack } from "./playerTrack";
 import { keptRangeAt, type MatroskaFile, type MatroskaTrack, type MediaSample } from "./matroska";
 import { forgetMediaHeader, mediaHeaderKey, openMediaFile } from "./mediaFile";
@@ -21,8 +21,9 @@ import { isWebKit } from "@/lib/webkitEngine";
 import { choosePlaybackPath, NATIVE_PATH, type ChosenPath } from "./pathSelector";
 import type { AudioLeadGap } from "./audioLeadGap";
 import type { SeekServed } from "./mseTypes";
-import { Remuxer, playableAudio, deliveredAudio, primeAudioDelivery, audioDelivery, dialogueCanShape, type RemuxPlan, type TrackedCue } from "./remuxer";
+import { Remuxer, playableAudio, plannedMimeTypes, deliveredAudio, primeAudioDelivery, audioDelivery, dialogueCanShape, type RemuxPlan, type TrackedCue } from "./remuxer";
 import { chooseAudioTrack, isAudioDescription, isCommentary, type TrackPreferences } from "@/lib/trackPreferences";
+
 import { trace, traceReset } from "./trace";
 import { diagMedia } from "./playbackDiagnosis";
 import { DualReader } from "./dualReader";
@@ -301,6 +302,33 @@ export async function probePlaybackPath(options: RemuxPlaybackOptions): Promise<
   }
 }
 
+/** Ce qui ouvre un remultiplexeur sur cette piste : à l'ouverture, et pour l'original qui suit un changement de piste (§210). */
+function pathInput(
+  source: ByteSource,
+  file: MatroskaFile,
+  videoTrack: MatroskaTrack,
+  audioTrack: MatroskaTrack | null,
+  options: RemuxPlaybackOptions,
+  lightCap: number | null,
+  startSeconds: number
+): Parameters<typeof choosePlaybackPath>[0] {
+  return {
+    source,
+    file,
+    videoTrack,
+    audioTrack,
+    dimensions: { width: videoTrack.video?.width ?? 1920, height: videoTrack.video?.height ?? 1080 },
+    videoRangeType: options.videoRangeType,
+    startSeconds,
+    remux: {
+      lightCapNits: lightCap,
+      ...dialogueOption(options),
+      ...(options.imageBlocks ? { imageBlocks: options.imageBlocks } : {}),
+    },
+  };
+}
+const dialogueOption = ({ dialogue }: RemuxPlaybackOptions) => (dialogue && dialogue !== "off" ? { dialogue } : {});
+
 async function probeOpened(source: ByteSource, options: RemuxPlaybackOptions, lightCap: number | null): Promise<PathProbe> {
   // Named by its URL, so opening the same file again — or rebuilding after the platform closed
   // the source — does not pay for its header and index a second time. Matroska or MP4, told
@@ -357,20 +385,7 @@ async function probeOpened(source: ByteSource, options: RemuxPlaybackOptions, li
   // ligne `start`) ne doit pas se lire comme celui de cette ouverture : la ligne de *JoJo* annonçait le
   // DTS de l'épisode d'avant (19/11/2026). Oublié ici, juste avant d'ouvrir.
   takeLumenFacts();
-  const chosen = await choosePlaybackPath({
-    source,
-    file,
-    videoTrack,
-    audioTrack,
-    dimensions: { width: videoTrack.video?.width ?? 1920, height: videoTrack.video?.height ?? 1080 },
-    videoRangeType: options.videoRangeType,
-    startSeconds: options.startSeconds,
-    remux: {
-      lightCapNits: lightCap,
-      ...(options.dialogue && options.dialogue !== "off" ? { dialogue: options.dialogue } : {}),
-      ...(options.imageBlocks ? { imageBlocks: options.imageBlocks } : {}),
-    },
-  });
+  const chosen = await choosePlaybackPath(pathInput(source, file, videoTrack, audioTrack, options, lightCap, options.startSeconds));
 
   trace(`chemin choisi : ${NATIVE_PATH}`);
 
@@ -440,8 +455,18 @@ export interface FluidPort {
    * Le film continue pendant que le premier segment se charge ; `rebuild(null)` attend même que la tête arrive à l'original préparé
    * par `stage`. `false` ou une erreur : l'ancienne source joue toujours. Une fois accepté, un échec passe par `onError`, sans
    * `lost` : l'hôte prend le lecteur serveur.
+   *
+   * `track` : la version porte cette autre piste du fichier. L'original la suivra à son prochain essai (`stage`), qui l'ouvre alors.
    */
-  rebuild(session: LightSession | null): Promise<boolean>;
+  rebuild(session: LightSession | null, track?: number): Promise<boolean>;
+  /** Où le film en est, ou va être après un saut (horloge du fichier). */
+  readonly headS: number;
+  /** Le son que l'original donnerait de cette piste ; `null` : pas une piste de ce fichier. */
+  soundOf(track: number): SoundNow | null;
+  /** La piste du fichier dont le son est dans le tampon. */
+  readonly track: number | null;
+  /** Suspend la version allégée qui joue, ou la reprend : celle qui la remplace prend tout le lien. Le film continue sur son avance. */
+  suspendLight(suspended: boolean): void;
 }
 
 /**
@@ -471,6 +496,7 @@ export class RemuxPlayback {
     private readonly options: RemuxPlaybackOptions
   ) {
     // Sans index, aucun instant de l'original ne se rejoint : rien ne s'y prépare à côté. Sans `changeType`, rien ne se raccorde.
+    this.originalTrack = audioTrack?.number ?? null;
     this.fluid = options.fluid && file.cues.length > 0 && source instanceof HttpByteSource && buffersChangeType() ? this.fluidPort() : null;
   }
 
@@ -636,8 +662,53 @@ export class RemuxPlayback {
    */
   private heldAt: number | null = null;
 
+  /**
+   * La piste que lit l'original. Une autre que `audioTrack` : elle a été choisie pendant une version allégée. L'ouvrir tout de suite
+   * prendrait à celle-ci un mégaoctet ou plus sur un lien qui ne porte pas l'original ; elle attend l'essai du retour.
+   */
+  private originalTrack: number | null;
+  private get trackBehind(): boolean {
+    return this.audioTrack !== null && this.audioTrack.number !== this.originalTrack;
+  }
+
+  private soundOf(track: MatroskaTrack): SoundNow {
+    const options = dialogueOption(this.options);
+    return { mime: plannedMimeTypes(this.videoTrack, track, this.file, options).audio, copied: audioDelivery(track, this.file, options) === "copy" };
+  }
+  /** Le son que l'original apportera. */
+  private get ownSound(): SoundNow {
+    if (this.trackBehind && this.audioTrack) return this.soundOf(this.audioTrack);
+    return { mime: this.plan?.audioMimeType ?? null, copied: !this.remuxer.diagnostics().transcodedAudio };
+  }
+
+  /** L'original passe à la piste choisie pendant la version allégée. Faux : interrompu, ou une autre piste est demandée. */
+  private async followTrack(seconds: number): Promise<boolean> {
+    const { dual, audioTrack } = this;
+    if (!dual || !audioTrack) return false;
+    let chosen: ChosenPath;
+    try {
+      chosen = await choosePlaybackPath(pathInput(this.source, this.file, this.videoTrack, audioTrack, this.options, hdrLightCap(), seconds));
+    } catch (error) {
+      if (this.destroyed || isReadAbandoned(error) || isNetworkFailure(error)) return false;
+      // Personne ici n'ouvrira cette piste : sans le dire, le film restait en version allégée jusqu'au bout.
+      this.options.onError(`piste ${audioTrack.number} : ${error instanceof Error ? error.message : String(error)}`, "playback");
+      return false;
+    }
+    const before = this.destroyed || this.audioTrack !== audioTrack ? null : dual.replaceOriginal(chosen.remuxer, chosen.plan);
+    if (!before) {
+      chosen.remuxer.close();
+      return false;
+    }
+    before.close();
+    this.remuxer = chosen.remuxer;
+    this.plan = chosen.plan;
+    this.originalTrack = audioTrack.number;
+    trace(`original : piste ${audioTrack.number} (${audioTrack.codecId}) à la place de l'ancienne`);
+    return true;
+  }
+
   /** Voir `FluidPort.rebuild`. */
-  private async rebuildOn(session: LightSession | null): Promise<boolean> {
+  private async rebuildOn(session: LightSession | null, track?: number): Promise<boolean> {
     const { mse, dual } = this;
     if (!mse || !dual || this.rebuilding || this.reopening) return false;
     this.rebuilding = true;
@@ -648,6 +719,7 @@ export class RemuxPlayback {
     let done = false;
     try {
       // Tant que ce n'est pas chargé, l'élément garde sa source et le film continue.
+      if (!session && this.trackBehind && !(await this.followTrack(Math.max(0, head() - mse.presentationDelay)))) return false;
       const loaded = await (session ? dual.loadLight(session, head, stopped) : dual.loadOriginal(head, stopped));
       if (!loaded || stopped()) return false;
       done = await mse.reopen(
@@ -658,6 +730,8 @@ export class RemuxPlayback {
         },
         (next, opened) => {
           this.mse = next;
+          const chosen = track === undefined ? undefined : this.file.tracks.find((t) => t.number === track && t.type === "audio");
+          if (chosen) this.audioTrack = chosen;
           this.reopening = opened
             .catch((error: unknown) => {
               // L'élément n'a plus de source, et plus rien ici ne lui en rendra une : la main passe au lecteur serveur.
@@ -702,8 +776,8 @@ export class RemuxPlayback {
       get sound() {
         const mime = self.buffered?.audioMimeType ?? null;
         // D'une autre famille que celui de l'original, il vient d'une version allégée : Jellyfin l'a ré-encodé.
-        const own = codecFamily(mime) === codecFamily(self.plan?.audioMimeType);
-        return { mime, copied: own && !self.remuxer.diagnostics().transcodedAudio };
+        const own = self.ownSound;
+        return { mime, copied: codecFamily(mime) === codecFamily(own.mime) && own.copied };
       },
       get joins() {
         return self.mse?.joins ?? 0;
@@ -743,6 +817,8 @@ export class RemuxPlayback {
         const { dual } = self;
         if (!dual || !self.mse) return false;
         self.source.holdReadahead?.(false);
+        if (self.trackBehind && !(await self.followTrack(ends().head - delay() + stageAheadS(self.mse.bufferedLead)))) return false;
+        if (!self.mse) return false;
         const done = await dual.stage(ends().head - delay() + stageAheadS(self.mse.bufferedLead), enough);
         return done;
       },
@@ -752,11 +828,24 @@ export class RemuxPlayback {
       },
       needsRebuild: (session) => {
         const now = codecFamily(self.buffered?.audioMimeType);
-        const next = codecFamily(session ? session.audio?.mime : self.plan?.audioMimeType);
+        const next = codecFamily(session ? session.audio?.mime : self.ownSound.mime);
         // Un son absent d'un côté n'est pas un codec qui change : c'est à qui choisit la version de la refuser.
         return isWebKit() && now !== "" && next !== "" && now !== next;
       },
-      rebuild: (session) => self.rebuildOn(session),
+      rebuild: (session, track) => self.rebuildOn(session, track),
+      get headS() {
+        return Math.max(0, (self.mse?.wantedHead ?? 0) - delay());
+      },
+      get track() {
+        return self.audioTrack?.number ?? null;
+      },
+      soundOf: (number) => {
+        const track = self.file.tracks.find((t) => t.number === number && t.type === "audio");
+        return track ? self.soundOf(track) : null;
+      },
+      suspendLight: (suspended) => {
+        if (!suspended || self.dual?.active === "light") self.mse?.holdReading(suspended);
+      },
       toOriginal: async () => {
         const { mse, dual } = self;
         // Tant que la version allégée n'est pas arrivée à l'image clé préparée, sa lecture n'est pas interrompue.

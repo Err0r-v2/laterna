@@ -5,7 +5,7 @@ import { useT } from "@/components/TranslationProvider";
 import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
 import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
 import { negotiateLight } from "@/lib/fluidNegotiation";
-import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
+import { FluidSwitch, type FluidState, type TrackChange } from "@/lib/fluidSwitch";
 import { fluidTrialMode, runWeakLink } from "@/lib/fluidTrial";
 import { timedTrialMode } from "@/lib/labTimedTrial"; // Labo (§207)
 import { networkUnstable } from "@/lib/networkTrouble";
@@ -184,9 +184,11 @@ export function useFluidSwitch({
   /** Sait-elle agir sur le film ouvert ? Faux sans elle, ou après deux échecs : celle d'avant reprend la main. */
   const usable = useCallback(() => fluidRef.current?.usable ?? false, []);
   const fields = useCallback(() => fluidRef.current?.fields() ?? {}, []);
+  /** Le spectateur change de piste — voir `FluidSwitch.changeTrack`. */
+  const changeTrack = useCallback((track: number) => fluidRef.current?.changeTrack(track) ?? Promise.resolve<TrackChange>("original"), []);
   /** Le palier allégé qui joue, ou `null` : l'original. */
   const step = useCallback(() => fluidRef.current?.step ?? null, []);
   /** Ce que le panneau technique en montre, à l'instant où on le lit. */
   const live = useCallback(() => fluidRef.current?.live() ?? null, []);
-  return { source, opened, closed, urgent, usable, fields, step, live };
+  return { source, opened, closed, urgent, usable, fields, step, live, changeTrack };
 }
