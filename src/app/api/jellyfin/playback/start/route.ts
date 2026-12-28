@@ -1,3 +1,4 @@
+import { keepAudioInUrl } from "@/lib/keepAudio";
 import { videoTranscodingAllowed } from "@/lib/transcodePolicy";
 import { notePrewarmSession } from "@/lib/prewarmSessions";
 import { replaceServerTranscode } from "@/lib/serverTranscodes";
@@ -402,6 +403,10 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
       // Sans le jeton que Jellyfin y a écrit (`ApiKey=`) : le relais signe lui-même chaque requête,
       // et cette adresse finit dans la page, l'historique et le journal du relais inverse — voir
       // `stripAccessToken`.
+      if (keepAudio) {
+        const kept = (source.MediaStreams ?? []).filter((s) => s.Type === "Audio");
+        keepAudioInUrl(parsed.searchParams, (kept.find((s) => s.Index === audioStreamIndex) ?? kept[0])?.BitRate, maxBitrate ?? 0);
+      }
       manifestUrl = `/api/jellyfin/stream/${itemId}/${restPath}${stripAccessToken(parsed.search)}`;
       ({ videoCodecs, reasons: transcodeReasons, streamBitrate } = parseTranscodingUrlInfo(source.TranscodingUrl));
       // Un préchauffage (§78) : sa séance est retenue pour ce compte — la route d'arrêt `prewarm` ne

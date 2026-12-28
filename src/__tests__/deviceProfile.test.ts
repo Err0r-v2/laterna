@@ -1,3 +1,4 @@
+import { keepAudioInUrl } from "@/lib/keepAudio";
 import { describe, it, expect } from "vitest";
 import { audioNeedsReencode, buildChromecastProfile, buildDeviceProfile, chosenAudioStream } from "@/lib/deviceProfile";
 import type { CodecSupport } from "@/lib/codecSupport";
@@ -121,6 +122,19 @@ it("un son que le lecteur copie : huit canaux permis, pour que Jellyfin le copie
   const support: CodecSupport = { video: { "mp4/h264": true }, audio: { eac3: true } };
   expect(buildDeviceProfile(support, 4_000_000).TranscodingProfiles[0].MaxAudioChannels).toBe("6");
   expect(buildDeviceProfile(support, 4_000_000, { keepAudio: true }).TranscodingProfiles[0].MaxAudioChannels).toBe("8");
+});
+
+it("le plafond du son monte à celui de la piste copiée, l'image rend la différence (§210)", () => {
+  const url = (audio: number | null, target: number) => {
+    const params = new URLSearchParams("AudioBitrate=448000&VideoBitrate=2552000");
+    keepAudioInUrl(params, audio, target);
+    return [Number(params.get("AudioBitrate")), Number(params.get("VideoBitrate"))];
+  };
+  expect(url(640_000, 3e6)).toEqual([672_000, 2_328_000]);
+  // Déjà permis, inconnu, ou si gros qu'il ne laisserait rien à l'image : rien ne change.
+  expect(url(384_000, 3e6)).toEqual([448_000, 2_552_000]);
+  expect(url(null, 3e6)).toEqual([448_000, 2_552_000]);
+  expect(url(1_536_000, 1.5e6)).toEqual([448_000, 2_552_000]);
 });
 
 describe("le son ré-encodé — l'AAC à PCE de « Elle s'appelle Ruby »", () => {
