@@ -336,12 +336,16 @@ export class FluidSwitch {
           reload = true;
         } else {
           const askedAt = performance.now();
-          await withLimit(opened.session.bytes(index), JOIN_LIMIT_MS);
+          // Sans limite : le segment a ses propres essais. Une coupure de vingt-cinq secondes faisait jeter ici une version
+          // prête, au moment où elle seule pouvait repartir (28/12/2026).
+          await opened.session.bytes(index);
           loadMs = Math.round(performance.now() - askedAt);
           this.host.log().note(`segment allégé de ${Math.round(opened.session.segments[index].at)} s en ${(loadMs / 1000).toFixed(1)} s (encodé depuis ${Math.round(opened.from)} s)`);
         }
       }
       if (this.closed || preparation.cancelled || this.host.playback()?.fluid !== fluid) return;
+      // L'avance s'est vidée pendant l'attente : plus rien à raccorder, la position est rechargée.
+      reload ||= fluid.leadS <= STALLED_LEAD_S;
       const joined = await this.joined(fluid, () => fluid.toLight(opened.session, reload), () => {
         this.playing = opened;
         this.preparation = null;
@@ -513,10 +517,6 @@ function refusalOf(session: LightSession, sound: SoundNow): string | null {
   if (session.audio && !Source.isTypeSupported(session.audio.mime)) return `son refusé ici (${session.audio.mime})`;
   if (session.audio && isWebKit() && family(session.audio.mime) !== family(sound.mime)) return `le son changerait de codec (${session.audio.mime})`;
   return null;
-}
-
-function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("segment jamais arrivé")), ms))]);
 }
 
 /** L'encodage de cette séance est arrêté chez Jellyfin. Part même pendant une fermeture de page. */
