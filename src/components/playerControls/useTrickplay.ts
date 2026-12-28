@@ -94,15 +94,19 @@ export function useTrickplay(
     if (!(tileCount > 0)) return;
     const video = videoRef.current;
     let cancelled = false;
+    let detach = () => {};
     const loadFrom = (order: number[]) => {
       const next = order.shift();
       if (cancelled || next === undefined) return;
       const img = new Image();
       // Échouée ou chargée, la suivante : l'aperçu demandera lui-même une planche manquante.
-      img.onload = img.onerror = () => loadFrom(order);
+      // Et jamais devant le film : figé sur un lien à 0,3 Mb/s, une planche lui prenait encore six secondes (28/12/2026).
+      img.onload = img.onerror = () => {
+        if (!cancelled) detach = afterFirstPicture(video, () => loadFrom(order));
+      };
       img.src = `/api/jellyfin/trickplay/tile?itemId=${encodeURIComponent(itemId)}&width=${trickplay.width}&index=${next}`;
     };
-    const detach = afterFirstPicture(video, () => {
+    detach = afterFirstPicture(video, () => {
       if (cancelled) return;
       const position = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
       const first = trickplayTileIndex(trickplay, position, tileCount);
