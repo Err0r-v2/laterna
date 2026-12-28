@@ -507,6 +507,8 @@
       "sourceLight": "versión ligera {mbps} Mb/s",
       "sourceOriginal": "vuelta al original",
       "sourceLead": "{n} s de margen",
+      "sourceFrom": "desde {mbps} Mb/s",
+      "sourceRebuilt": "reproductor rehecho",
       "sceneRestart": "Inicio de escena: {outcome}",
       "frames": "{n} fotogramas, {long} largos",
       "worst": "peor {worst} · p95 {p95}",

@@ -387,6 +387,8 @@ export class FluidPolicy {
 
   switchedToOriginal(now: number): void {
     this.raisedAt = -Infinity;
+    // Le lien a porté l'original : les montées ratées d'avant ne disent plus rien de lui.
+    this.raiseAfterS = RAISE_AFTER_S;
     this.lightAt = null;
     this.returnedAt = now;
     this.slowSince = null;

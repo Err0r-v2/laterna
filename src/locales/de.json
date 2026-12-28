@@ -507,6 +507,8 @@
       "sourceLight": "leichtere Version {mbps} Mbit/s",
       "sourceOriginal": "zurück zum Original",
       "sourceLead": "{n} s Vorlauf",
+      "sourceFrom": "von {mbps} Mb/s",
+      "sourceRebuilt": "Player neu aufgebaut",
       "sceneRestart": "Szenenanfang: {outcome}",
       "frames": "{n} Bilder, {long} lange",
       "worst": "schlechtestes {worst} · p95 {p95}",

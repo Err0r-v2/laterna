@@ -334,6 +334,14 @@ describe("d'une version allégée à l'autre", () => {
     expect(next(95)).toBe(RAISE_AFTER_S);
   });
 
+  it("un retour à l'original efface les montées ratées d'avant", () => {
+    const policy = started();
+    for (let i = 0; i < 3; i++) policy.raiseFailed(10);
+    policy.switchedToOriginal(50);
+    policy.switchedToLight(60);
+    expect(policy.light(playing({ now: 60 + RAISE_AFTER_S, lightBps: 0.35e6, flow: flow([1, 1, 1]) }))).toBe("raise");
+  });
+
   it("une montée prête se prend tant qu'il reste de l'avance, et se rend si la version qui joue peine déjà", () => {
     const at = (leadS: number, took: number[], prepared: Prepared = "ready") => started().light(playing({ raising: true, prepared, leadS, flow: flow(took) }));
     expect([at(14, [1, 1]), at(6, [1, 1]), at(14, [1, 1], "running"), at(14, [4, 4]), at(14, [4, 4], "running")]).toEqual(["switch", "none", "none", "cancel", "cancel"]);
