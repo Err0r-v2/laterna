@@ -3,7 +3,6 @@ import fr from "@/locales/fr.json";
 import en from "@/locales/en.json";
 import es from "@/locales/es.json";
 import de from "@/locales/de.json";
-import { CONFIG_LAYOUT } from "@/lib/settings/configLayout";
 import { SETTINGS, urlProblem } from "@/lib/settings/schema";
 import { testService } from "@/lib/settings/testService";
 import { groupsToTest } from "@/lib/settings/wizardTests";
@@ -60,9 +59,7 @@ describe("la carte « Application » de la Configuration", () => {
   // Elle ne tient plus que la préparation des affiches et le contact des notifications : son texte
   // parlait encore de langue par défaut et de connexion sécurisée, partis ailleurs (§81).
   it("ne décrit que ce qu'elle contient", () => {
-    // Le Top 10 de l'accueil est du même groupe, mais a sa propre carte, avec son propre texte (§213).
-    const card = CONFIG_LAYOUT.connections.find((c) => c.group === "app" && !("titleKey" in c));
-    expect(card).toMatchObject({ keys: ["POSTER_PREWARM", "VAPID_SUBJECT"] });
+    expect(SETTINGS.filter((s) => s.group === "app" && s.inApp).map((s) => s.key)).toEqual(["POSTER_PREWARM", "VAPID_SUBJECT"]);
     const words: Record<string, RegExp> = { fr: /langue|connexion/i, en: /language|secure/i, es: /idioma|conexión/i, de: /sprache|verbindung/i };
     for (const [lang, dict] of Object.entries({ fr, en, es, de })) {
       expect((dict as { setup: { groups: { app: { why: string } } } }).setup.groups.app.why, lang).not.toMatch(words[lang]);

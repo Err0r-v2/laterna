@@ -85,11 +85,13 @@ const discoverPayload = {
 };
 
 let discoverNow: unknown = discoverPayload;
+let chosen: boolean | undefined;
 
 vi.mock("swr", () => ({
   default: (key: string | null) => {
     if (key === "/api/cinema/movies") return { data: moviesPayload, error: undefined, isLoading: false };
     if (key === "/api/cinema/series") return { data: seriesPayload, error: undefined, isLoading: false };
+    if (key === "/api/user/preferences") return { data: { trendingTop10: chosen }, error: undefined, isLoading: false };
     if (key === "/api/player/discover") return { data: discoverNow, error: undefined, isLoading: false };
     return { data: undefined, error: undefined, isLoading: false };
   },
@@ -232,11 +234,13 @@ describe("le Top 10 : tendances du jour, ou bibliothèque (§213)", () => {
   const baseMovies = moviesPayload as { top10: unknown[] };
   afterEach(() => {
     discoverNow = discoverPayload;
+    chosen = undefined;
     baseMovies.top10 = [];
   });
 
   it("tendances : classées, l'absent porte la pastille et ouvre sa fiche TMDB, le présent la sienne", () => {
     baseMovies.top10 = [F3];
+    chosen = true;
     discoverNow = { ...discoverPayload, top10 };
     render(<CinemaClient />);
     expect(ranked()).toEqual(["1. Tendance absente — player.notInLibrary", "2. Premier"]);
@@ -248,9 +252,10 @@ describe("le Top 10 : tendances du jour, ou bibliothèque (§213)", () => {
     expect(readCinemaRoute().film).toBe(1);
   });
 
-  it("coupées par l'administrateur (`null`) : le classement de la bibliothèque revient", () => {
+  it("par défaut : le classement de la bibliothèque, même si l'appareil garde d'anciennes tendances", () => {
     baseMovies.top10 = [F3];
-    discoverNow = { ...discoverPayload, top10: null };
+    chosen = false;
+    discoverNow = { ...discoverPayload, top10 };
     render(<CinemaClient />);
     expect(ranked()).toEqual(["1. Troisième"]);
     expect(screen.queryByText("cinema.top10Trending")).toBeNull();
@@ -263,7 +268,7 @@ describe("le Top 10 : tendances du jour, ou bibliothèque (§213)", () => {
         <MobileTabRows tab="series" payload={{ ...seriesPayload, top10: [S2] } as unknown as CinemaSeriesPayload} myList={[]} myListPending={false}
           discoveryRows={[]} trending={trending} onSelect={() => {}} onDiscover={onDiscover} />
       );
-    const { unmount } = phone(trendingTop10({ rows: [], top10 }, false));
+    const { unmount } = phone(trendingTop10({ rows: [], top10 }, false, true));
     expect(screen.getByText("cinema.top10Trending")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "1. Série tendance — player.notInLibrary" }));
     expect(onDiscover).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 93, type: "series" }));
@@ -272,9 +277,12 @@ describe("le Top 10 : tendances du jour, ou bibliothèque (§213)", () => {
     expect(screen.getByRole("button", { name: "1. Série Deux" })).toBeTruthy();
   });
 
-  it("en attendant la réponse, aucun des deux ; en échec, la bibliothèque", () => {
-    expect(trendingTop10(undefined, false)).toEqual({ movies: [], series: [] });
-    expect(trendingTop10(undefined, true)).toBeNull();
+  it("choisies : rien en attendant la réponse, la bibliothèque en échec ; sinon la bibliothèque tout de suite", () => {
+    expect(trendingTop10(undefined, false, true)).toEqual({ movies: [], series: [] });
+    expect(trendingTop10(undefined, true, true)).toBeNull();
+    expect(trendingTop10({ rows: [], top10: null }, false, true)).toBeNull();
+    expect(trendingTop10(undefined, false, false)).toBeNull();
+    expect(trendingTop10(undefined, false, undefined)).toBeNull();
   });
 });
 

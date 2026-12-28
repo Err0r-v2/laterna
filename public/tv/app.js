@@ -492,7 +492,7 @@
     const failed = error => ({ error });
     // Le seul flux qui sort de la maison (TMDB) : lent, il n'arrête pas l'accueil et arrive après coup.
     let late = false;
-    const trends = api("/api/player/discover").catch(() => null).then(data => { if (late && data && data.top10) catchUp(); return data; });
+    const trends = api("/api/player/discover?top10=1").catch(() => null).then(data => { if (late && data && data.top10) catchUp(); return data; });
     const patience = new Promise(resolve => setTimeout(() => { late = true; resolve(null); }, 2500));
     const [movies, series, resume, nextUp, watchlist, discover] = await Promise.all([
       api("/api/cinema/movies?view=tv").catch(failed),
@@ -514,8 +514,8 @@
       byJellyfin.set(item.jellyfinItemId, item);
     }));
     ranks = new Map();
-    // Les tendances du jour, qu'on ait le titre ou non (§213) : celui qu'on a garde sa fiche. Coupées par
-    // l'administrateur, ou introuvables : le classement de la bibliothèque.
+    // Les tendances du jour, qu'on ait le titre ou non (§213) : celui qu'on a garde sa fiche. Le compte ne
+    // les a pas choisies (Compte → Interface, sur le site), ou introuvables : le classement de la bibliothèque.
     trending = !!(discover && discover.top10);
     shelves = [movies, series].map((data, index) => {
       const pick = ids => (ids || []).map(id => byId[index].get(id)).filter(Boolean);

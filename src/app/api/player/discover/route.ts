@@ -6,7 +6,7 @@ import { trendingMoviesAtHome, trendingSeriesOnAir } from "@/lib/trendingTop10";
 import { playableLibrary } from "@/lib/playerLibrary";
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { getTmdbLocale, LOCALE_COOKIE } from "@/lib/i18n";
-import { config } from "@/lib/config";
+import { userPrefsDb } from "@/lib/db";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { withErrorHandling } from "@/lib/api-helpers";
@@ -47,7 +47,7 @@ export interface PlayerDiscoverPayload {
   rows: DiscoveryRow[];
   /**
    * Les tendances du jour, classées, dix par onglet au plus. `null` : l'accueil montre le Top 10 de la
-   * bibliothèque (réglage `HOME_TRENDING` coupé, ou tendances introuvables) — voir `homeTop10`.
+   * bibliothèque (le compte n'a pas choisi les tendances, ou tendances introuvables) — voir `homeTop10`.
    */
   top10: { movies: DiscoveryItem[]; series: DiscoveryItem[] } | null;
 }
@@ -149,13 +149,18 @@ export async function GET(req: NextRequest) {
   const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
 
+  // `?top10=1`, la TV : elle n'affiche pas les rangées, et n'attend rien quand le compte s'en passe.
+  const trending = userPrefsDb.getTrendingTop10(session.jfId ?? session.u);
+  if (!trending && req.nextUrl?.searchParams.get("top10") === "1") {
+    return NextResponse.json({ rows: [], top10: null } satisfies PlayerDiscoverPayload);
+  }
+
   const locale = getTmdbLocale(req.cookies.get(LOCALE_COOKIE)?.value);
   const tmdb = createTmdbClient(locale);
   if (!tmdb.isEnabled()) return NextResponse.json({ rows: [], top10: null } satisfies PlayerDiscoverPayload);
 
   return withErrorHandling(async () => {
     const hidden = await hiddenTmdbKeysFor(session.jfId);
-    const trending = config.home.trendingTop10;
     // Les tendances sont les mêmes pour tout le monde et changent une fois par semaine : un cache
     // partagé évite de refaire l'appel pour chaque personne qui ouvre l'accueil.
     const [movies, tv, lib, recommended, topMovies, topSeries] = await Promise.all([

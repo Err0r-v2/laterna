@@ -21,7 +21,6 @@ const saved = { ...process.env };
 
 /** Les réglages à chaud et l'accesseur qui les lit — ce que les routes et le lecteur consultent. */
 const HOT: [key: string, read: () => unknown, env: string, app: string, envRead: unknown, appRead: unknown, fallbackRead: unknown][] = [
-  ["HOME_TRENDING", () => config.home.trendingTop10, "false", "true", false, true, true],
   ["PLAYER_SERVER_FALLBACK", () => config.player.serverFallback, "false", "true", false, true, true],
   ["PLAYER_ENABLED", () => config.player.enabled, "false", "true", false, true, true],
   ["OFFLINE_DOWNLOADS", () => config.player.offlineDownloads, "false", "true", false, true, true],

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 
-/** Le Top 10 de la TV : les tendances du jour, ou la bibliothèque quand l'administrateur les coupe (§213). */
+/** Le Top 10 de la TV : les tendances du jour, ou la bibliothèque quand le compte ne les a pas choisies (§213). */
 const source = readFileSync("public/tv/app.js", "utf8");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const own = { radarrId: 1, tmdbId: 1, jellyfinItemId: "a", title: "Présent", posterUrl: "/api/img/a" };
@@ -18,7 +18,7 @@ async function open(discover: () => Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
     if (url === "/api/cinema/movies?view=tv") return Response.json({ items: [own], top10: [1] });
-    if (url === "/api/player/discover") return discover();
+    if (url === "/api/player/discover?top10=1") return discover();
     return Response.json({ items: [], requests: [] });
   }));
   document.body.innerHTML = new DOMParser().parseFromString(readFileSync("public/tv.html", "utf8"), "text/html").body.innerHTML;
@@ -38,7 +38,7 @@ it("montre les tendances, titres absents compris", async () => {
 });
 
 it.each([
-  ["coupées par l'administrateur", async () => Response.json({ rows: [], top10: null })],
+  ["pas choisies par le compte", async () => Response.json({ rows: [], top10: null })],
   ["introuvables", async () => new Response("", { status: 500 })],
 ])("%s : le classement de la bibliothèque", async (_name, discover) => {
   const { titles, ranked } = await open(discover);

@@ -288,12 +288,12 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
     expect(within(cardOf("player.account.groups.help")).getByText("player.account.storage")).toBeTruthy();
   });
 
-  it("l'Interface : les reprises dans la bannière, puis le défilement guidé — et plus d'option pour le bouton « Tous »", () => {
+  it("l'Interface : les reprises dans la bannière, le Top 10 des tendances, puis le défilement guidé — et plus d'option pour le bouton « Tous »", () => {
     payload = { username: "nadia", jfUser: "nadia", role: "user" };
     render(<PlayerAccountPanel />);
     const card = cardOf("player.account.display");
     const titles = within(card).getAllByRole("switch", { hidden: true }).map((s) => s.getAttribute("aria-label"));
-    expect(titles).toEqual(["player.account.home.continueHero", "player.account.guidedScroll"]);
+    expect(titles).toEqual(["player.account.home.continueHero", "player.account.trendingTop10", "player.account.guidedScroll"]);
     expect(screen.queryByText("player.account.home.browseButton")).toBeNull();
   });
 

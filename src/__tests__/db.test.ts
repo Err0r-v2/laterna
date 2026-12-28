@@ -184,6 +184,15 @@ describe("userPrefsDb", () => {
   });
 
   // DECISIONS.md §50 : coupé par défaut depuis le 22/12/2026, sans migration (NULL suit le défaut).
+  it("le Top 10 des tendances : coupé par défaut, propre à chaque compte (§213)", () => {
+    expect(db.userPrefsDb.getTrendingTop10("jamais-vu")).toBe(false);
+    db.userPrefsDb.setTrendingTop10("curieux", true);
+    expect(db.userPrefsDb.getTrendingTop10("curieux")).toBe(true);
+    expect(db.userPrefsDb.getTrendingTop10("jamais-vu")).toBe(false);
+    db.userPrefsDb.setTrendingTop10("curieux", false);
+    expect(db.userPrefsDb.getTrendingTop10("curieux")).toBe(false);
+  });
+
   it("défilement guidé : coupé pour un compte inconnu ou qui n'a rien choisi, gardé pour qui l'a activé", () => {
     expect(db.userPrefsDb.getGuidedScroll("jamais-vu")).toBe(false);
     db.userPrefsDb.setLang("sans-choix", "fr");

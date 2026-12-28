@@ -4,7 +4,7 @@ import { useSignOut } from "@/components/offline/useSignOut";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import Link from "next/link";
-import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2, Timer } from "lucide-react";
+import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, TrendingUp, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2, Timer } from "lucide-react";
 import { fetcher } from "@/lib/swr";
 import { apiAction } from "@/lib/apiAction";
 import { LOCALES, LOCALE_LABELS, getDateLocale, type Locale } from "@/lib/i18n";
@@ -26,6 +26,7 @@ import { Toggle } from "@/components/Toggle";
 import { setGuidedScroll, useGuidedScroll } from "@/lib/guidedScroll";
 import { interfaceChoice, setInterfaceChoice, useInterfaceChoosable, type InterfaceChoice } from "@/lib/useIsMobile";
 import { setHomeLayoutChoice, useHomeLayoutChoice } from "@/lib/useHomeLayout";
+import { setTrendingTop10, useTrendingTop10Choice } from "@/lib/homeTop10";
 import { setShowBooks, useShowBooksSetting } from "@/lib/books/showBooks";
 import { setShowRecap, useShowRecapSetting } from "@/lib/useShowRecap";
 import type { PlayerPreferences } from "@/app/api/player/account/preferences/route";
@@ -368,6 +369,7 @@ function DisplayRows() {
   const fail = () => toast.error(t("common.error"));
   const fallback = home.defaults.continueHero;
   const checked = home.own.continueHero ?? fallback;
+  const trending = useTrendingTop10Choice() === true;
   const choosable = useInterfaceChoosable();
   // « Afficher les livres » (DECISIONS.md §127) : seulement quand l'installation propose les livres.
   const books = useShowBooksSetting();
@@ -384,6 +386,9 @@ function DisplayRows() {
           // figer un choix qu'il n'a jamais voulu différent.
           onChange={(next) => void setHomeLayoutChoice("continueHero", next === fallback ? null : next).catch(fail)}
         />
+      </Row>
+      <Row icon={TrendingUp} title={t("player.account.trendingTop10")} hint={t("player.account.trendingTop10Hint")}>
+        <Toggle checked={trending} ariaLabel={t("player.account.trendingTop10")} onChange={(next) => void setTrendingTop10(next).catch(fail)} />
       </Row>
       <Row icon={MoveVertical} title={t("player.account.guidedScroll")} hint={t("player.account.guidedScrollHint")}>
         <Toggle checked={on} ariaLabel={t("player.account.guidedScroll")} onChange={(next) => void setGuidedScroll(next).catch(fail)} />

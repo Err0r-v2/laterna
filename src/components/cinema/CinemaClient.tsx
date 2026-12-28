@@ -35,7 +35,7 @@ import { leaveCinema } from "@/lib/leaveCinema";
 import { unresolvedSheetRequest, useRepairUnresolvedSheet } from "@/lib/useRepairUnresolvedSheet";
 import { useCatalogueRefresh } from "@/lib/useCatalogueRefresh";
 import { useRetainedTitle, useRetiredTitleGuard } from "@/lib/useRetainedTitle";
-import { trendingTop10, type TrendingCard } from "@/lib/homeTop10";
+import { trendingTop10, useTrendingTop10Choice, type TrendingCard } from "@/lib/homeTop10";
 import { top10Label, genreLabel } from "@/lib/top10Label";
 import {
   useCinemaRoute,
@@ -573,7 +573,8 @@ export function CinemaClient() {
   const { data: discovery, error: discoveryError } = useSWR<PlayerDiscoverPayload>("/api/player/discover", fetcher, {
     revalidateOnFocus: false,
   });
-  const trending = useMemo(() => trendingTop10(discovery, Boolean(discoveryError)), [discovery, discoveryError]);
+  const trendingChosen = useTrendingTop10Choice();
+  const trending = useMemo(() => trendingTop10(discovery, Boolean(discoveryError), trendingChosen), [discovery, discoveryError, trendingChosen]);
 
   // Un titre de découverte mène à sa fiche quand on l'a, à la fiche TMDB sinon — où « Lire » est
   // devenu « Demander ». Un seul chemin, quel que soit le côté de la frontière.

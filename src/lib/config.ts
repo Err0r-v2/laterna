@@ -165,10 +165,6 @@ export const config = {
     get continueHero() {
       return optional("HOME_CONTINUE_HERO", "false") === "true";
     },
-    // Le Top 10 de l'accueil : les tendances du jour (TMDB) ; coupé, celui de la bibliothèque (§213).
-    get trendingTop10() {
-      return optional("HOME_TRENDING", "true") === "true";
-    },
   },
   network: {
     // Les relais dont on croit `X-Forwarded-For` : adresses, réseaux ou noms de conteneur, séparés

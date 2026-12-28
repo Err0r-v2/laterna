@@ -43,7 +43,7 @@ import { unresolvedSheetRequest, useRepairUnresolvedSheet } from "@/lib/useRepai
 import { useCatalogueRefresh } from "@/lib/useCatalogueRefresh";
 import { catalogueRanks, useCatalogueRow } from "@/lib/useCatalogueRow";
 import { useRetainedTitle, useRetiredTitleGuard } from "@/lib/useRetainedTitle";
-import { trendingTop10, type TrendingCard, type TrendingTop10 } from "@/lib/homeTop10";
+import { trendingTop10, useTrendingTop10Choice, type TrendingCard, type TrendingTop10 } from "@/lib/homeTop10";
 import { top10Label, genreLabel } from "@/lib/top10Label";
 import {
   accountScreenOpen,
@@ -216,7 +216,8 @@ export function CinemaMobileClient() {
   });
 
   // Voir `cinemaOpen` : cette décision était écrite ici *et* sur le bureau, mot pour mot.
-  const trending = useMemo(() => trendingTop10(discovery, Boolean(discoveryError)), [discovery, discoveryError]);
+  const trendingChosen = useTrendingTop10Choice();
+  const trending = useMemo(() => trendingTop10(discovery, Boolean(discoveryError), trendingChosen), [discovery, discoveryError, trendingChosen]);
   const openDiscovery = useCallback((item: DiscoveryItem) => openDiscoveryItem(item), []);
 
   const { data: movies, error: moviesError, isLoading: moviesLoading } = useSWR<CinemaMoviesPayload>(

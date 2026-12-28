@@ -2539,6 +2539,8 @@
       "interfaceAuto": "Automatic",
       "interfaceTouch": "Touch",
       "interfaceDesktop": "Computer",
+      "trendingTop10": "Top 10 trending today",
+      "trendingTop10Hint": "On the home screen and the TV, what's trending today, including titles you don't have. Off: the Top 10 of your library.",
       "guidedScroll": "Guided scrolling",
       "guidedScrollHint": "On a computer, the home screen settles on a whole row and title pages on a whole page. Off, pages scroll freely.",
       "showBooks": "Show books",
@@ -3544,7 +3546,6 @@
       "CAST_RECEIVER_APP_ID": "Chromecast receiver (application ID, empty = Google's)",
       "CHROMECAST_FOR_EVERYONE": "Chromecast for every account (otherwise administrators only)",
       "HOME_CONTINUE_HERO": "Show what people are watching in the home banner",
-      "HOME_TRENDING": "Top 10 trending today, including titles you don't have (otherwise, the Top 10 of your library)",
       "NEW_ACCOUNT_BLOCKED_TAGS": "Blocked tags for new accounts (comma-separated)",
       "VAPID_SUBJECT": "Notification contact (mailto:…)",
       "TRUSTED_PROXIES": "Trusted reverse proxy",
@@ -3735,10 +3736,6 @@
     },
     "diffusion": {
       "hint": "Chromecast and downloads kept on the device. Applied without a restart."
-    },
-    "home": {
-      "title": "Home screen",
-      "why": "What the home screen shows, for every account."
     },
     "cast": {
       "title": "Chromecast",

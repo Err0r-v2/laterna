@@ -2539,6 +2539,8 @@
       "interfaceAuto": "Automatique",
       "interfaceTouch": "Tactile",
       "interfaceDesktop": "Ordinateur",
+      "trendingTop10": "Top 10 des tendances du jour",
+      "trendingTop10Hint": "À l'accueil et sur la TV, ce dont on parle aujourd'hui, avec les titres que vous n'avez pas. Coupé : le Top 10 de votre bibliothèque.",
       "guidedScroll": "Défilement guidé",
       "guidedScrollHint": "Sur ordinateur, l'accueil se cale sur une rangée entière et les fiches sur une page entière. Coupé, la page défile librement.",
       "showBooks": "Afficher les livres",
@@ -3544,7 +3546,6 @@
       "CAST_RECEIVER_APP_ID": "Récepteur Chromecast (identifiant d'application, vide = celui de Google)",
       "CHROMECAST_FOR_EVERYONE": "Diffusion Chromecast pour tous les comptes (sinon administrateurs seulement)",
       "HOME_CONTINUE_HERO": "Afficher les reprises dans la bannière d'accueil",
-      "HOME_TRENDING": "Top 10 des tendances du jour, avec les titres que vous n'avez pas (sinon, le Top 10 de votre bibliothèque)",
       "NEW_ACCOUNT_BLOCKED_TAGS": "Tags bloqués des nouveaux comptes (séparés par des virgules)",
       "VAPID_SUBJECT": "Contact des notifications (mailto:…)",
       "TRUSTED_PROXIES": "Relais de confiance",
@@ -3735,10 +3736,6 @@
     },
     "diffusion": {
       "hint": "Le Chromecast et les téléchargements gardés sur l'appareil. Appliqué sans redémarrage."
-    },
-    "home": {
-      "title": "Page d'accueil",
-      "why": "Ce que montre l'accueil, pour tous les comptes."
     },
     "cast": {
       "title": "Chromecast",

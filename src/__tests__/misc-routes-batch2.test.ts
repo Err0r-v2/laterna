@@ -20,6 +20,8 @@ const mockUserPrefsDb = {
   setShowBooks: vi.fn(),
   getShowRecap: vi.fn(() => true),
   setShowRecap: vi.fn(),
+  getTrendingTop10: vi.fn(() => false),
+  setTrendingTop10: vi.fn(),
 };
 const mockSessionDb = { countOthers: vi.fn(), deleteOthers: vi.fn(), listOthers: vi.fn(() => []), find: vi.fn((): unknown => null) };
 vi.mock("@/lib/db", () => ({
@@ -207,6 +209,16 @@ describe("/api/user/preferences", () => {
     expect(res.status).toBe(200);
     expect(mockUserPrefsDb.setShowRecap).toHaveBeenCalledWith("jf-3", false);
     expect(mockUserPrefsDb.setShowBooks).not.toHaveBeenCalled();
+    expect(mockUserPrefsDb.setLang).not.toHaveBeenCalled();
+  });
+
+  // Le Top 10 des tendances (DECISIONS.md §213) : une préférence du compte, non par défaut.
+  it("GET dit le Top 10 du compte, et PUT le change seul", async () => {
+    mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-3", role: "user" });
+    const { GET, PUT } = await import("@/app/api/user/preferences/route");
+    expect((await (await GET(fakeReq())).json()).trendingTop10).toBe(false);
+    expect((await PUT(fakeReq({ body: { trendingTop10: true } }))).status).toBe(200);
+    expect(mockUserPrefsDb.setTrendingTop10).toHaveBeenCalledWith("jf-3", true);
     expect(mockUserPrefsDb.setLang).not.toHaveBeenCalled();
   });
 

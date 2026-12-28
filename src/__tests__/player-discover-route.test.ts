@@ -37,8 +37,7 @@ vi.mock("@/lib/api-helpers", () => ({
   withErrorHandling: async (fn: () => Promise<unknown>) => Response.json(await fn()),
 }));
 
-const home = vi.hoisted(() => ({ trendingTop10: false }));
-vi.mock("@/lib/config", () => ({ config: { home } }));
+vi.mock("@/lib/db", () => ({ userPrefsDb: { getTrendingTop10: () => false } }));
 
 import { GET } from "@/app/api/player/discover/route";
 

@@ -3,9 +3,9 @@ import type { NextRequest } from "next/server";
 
 /**
  * Le Top 10 des tendances du jour (28/12/2026, DECISIONS.md §213) : les films encore en salle n'y
- * figurent pas, et l'administrateur peut le couper.
+ * figurent pas, et seul un compte qui l'a choisi le reçoit.
  */
-const { tmdb, home, hidden } = vi.hoisted(() => ({
+const { tmdb, prefs, hidden } = vi.hoisted(() => ({
   tmdb: {
     isEnabled: () => true,
     trendingMovies: vi.fn(async () => ({ results: [] })),
@@ -14,12 +14,12 @@ const { tmdb, home, hidden } = vi.hoisted(() => ({
     trendingTvToday: vi.fn(),
     movieReleaseDates: vi.fn(),
   },
-  home: { trendingTop10: true },
+  prefs: { getTrendingTop10: vi.fn((_userId: string) => true) },
   hidden: { keys: new Set<string>() },
 }));
 vi.mock("@/lib/clients/tmdb", () => ({ createTmdbClient: () => tmdb, TMDB_IMAGE_BASE: "https://img" }));
 vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { getRecentlyPlayed: async () => ({ Items: [] }) } }));
-vi.mock("@/lib/config", () => ({ config: { home } }));
+vi.mock("@/lib/db", () => ({ userPrefsDb: prefs }));
 vi.mock("@/lib/server-cache", () => ({
   withCache: async (_key: string, _ttl: number, fn: () => unknown) => fn(),
   TTL: { MEDIUM: 1, LONG: 1 },
@@ -42,14 +42,14 @@ const release = (type: number, date: string, country = "US") => ({ results: [{ i
 const PAST = "2020-01-01T00:00:00.000Z";
 const FUTURE = "2999-01-01T00:00:00.000Z";
 
-const top10 = async () => {
-  const response = await GET({ cookies: { get: () => ({ value: "x" }) } } as unknown as NextRequest);
+const top10 = async (query = "") => {
+  const response = await GET({ cookies: { get: () => ({ value: "x" }) }, nextUrl: new URL(`http://x/api/player/discover${query}`) } as unknown as NextRequest);
   return ((await response.json()) as { top10: { movies: { tmdbId: number; libraryId: number | null }[]; series: { tmdbId: number }[] } | null }).top10;
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  home.trendingTop10 = true;
+  prefs.getTrendingTop10.mockReturnValue(true);
   hidden.keys = new Set();
   tmdb.trendingMoviesToday.mockImplementation(async (page: number) => ({ results: page === 1 ? range(1, 20) : page === 2 ? range(20, 39) : [] }));
   tmdb.trendingTvToday.mockResolvedValue({ results: [show(1, "2020-01-01"), show(2, "2999-01-01"), show(3, "")] });
@@ -86,11 +86,18 @@ describe("/api/player/discover — top10", () => {
     expect((await top10())?.movies.map((m) => m.tmdbId)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
 
-  it("coupé par l'administrateur : `null`, et rien n'est demandé à TMDB", async () => {
-    home.trendingTop10 = false;
-    expect(await top10()).toBeNull();
+  it.each(["", "?top10=1"])("le compte ne l'a pas choisi (%j) : `null`, et ces tendances ne sont pas demandées à TMDB", async (query) => {
+    prefs.getTrendingTop10.mockReturnValue(false);
+    expect(await top10(query)).toBeNull();
+    expect(prefs.getTrendingTop10).toHaveBeenCalledWith("u1");
     expect(tmdb.trendingMoviesToday).not.toHaveBeenCalled();
     expect(tmdb.trendingTvToday).not.toHaveBeenCalled();
+    // La TV ne demande que le classement : rien du tout ne part.
+    expect(tmdb.trendingMovies).toHaveBeenCalledTimes(query ? 0 : 1);
+  });
+
+  it("la TV reçoit le même classement", async () => {
+    expect((await top10("?top10=1"))?.movies).toHaveLength(10);
   });
 
   it("TMDB en panne : `null`, l'accueil retombe sur la bibliothèque", async () => {
