@@ -1614,7 +1614,7 @@ export function ExperimentalPlayerHost({
 
   /** Réserve et sous-titres en images quand la source change (§210) — posé par `startRemux`, qui les tient. */
   const sourceChangedRef = useRef<(state: FluidState) => void>(() => {});
-  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, usable: fluidUsable, fields: fluidFields, step: fluidStep, changeTrack: fluidChangeTrack, trackStep: fluidTrackStep, live: fluidLiveNow } = useFluidSwitch({
+  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, usable: fluidUsable, fields: fluidFields, step: fluidStep, changeTrack: fluidChangeTrack, trackStep: fluidTrackStep, adopt: fluidAdopt, live: fluidLiveNow } = useFluidSwitch({
     itemId,
     info,
     audioTracks: tracks.audio,
@@ -2892,6 +2892,9 @@ export function ExperimentalPlayerHost({
     offerStutterRef,
     fluidUrgent,
     fluidUsable,
+    fluidAdopt,
+    preferences: playbackState?.preferences ?? null,
+    initialAudioStreamIndex: session.initialAudioStreamIndex ?? undefined,
     movedRef,
     noteMoved,
   });

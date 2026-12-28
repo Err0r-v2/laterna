@@ -11,7 +11,7 @@
 //
 // Rien ici ne lève : une erreur dans la décision n'interrompt jamais une lecture.
 
-import { cancelPrewarm, prewarmGone, prewarmStatusOf, startPrewarm, type Prewarm } from "@/lib/lighterPrewarm";
+import { cancelPrewarm, handOverPrewarm, prewarmGone, prewarmStatusOf, startPrewarm, type HandedOver, type Prewarm } from "@/lib/lighterPrewarm";
 import {
   COMFORT_AHEAD_S,
   COMFORT_LOST_S,
@@ -358,6 +358,30 @@ export class SlowLinkRunner {
     } catch {
       /* rien */
     }
+  }
+
+  /**
+   * Le lecteur vient de s'ouvrir : la version préparée pendant l'ouverture est donnée à la bascule fluide (§210), si elle porte la piste
+   * qui joue. `wait` : Jellyfin n'a pas encore répondu. `no` : à l'appelant de la rendre.
+   */
+  handOver(audioStreamIndex: number | undefined, give: (given: HandedOver) => boolean): "given" | "wait" | "no" {
+    const held = this.held;
+    if (held?.cause !== "ouverture" || audioStreamIndex === undefined) return "no";
+    const { state, data } = held.prewarm;
+    if (state === "running" && !data) return "wait";
+    if (data?.audioStreamIndex !== audioStreamIndex) return "no";
+    const given = handOverPrewarm(held.prewarm);
+    if (!given) return "no";
+    this.disarm();
+    this.stopRawWatch();
+    this.held = null;
+    this.clearEarlyTimer();
+    if (!give(given)) {
+      given.stop();
+      return "no";
+    }
+    this.host().log().note(`version préparée à l'ouverture reprise par la bascule fluide (${mbps(given.step.targetBps)} Mb/s)`);
+    return "given";
   }
 
   /** Exécute ce que la décision dit : préchauffer, basculer, l'écran final, ou renoncer comme avant. */

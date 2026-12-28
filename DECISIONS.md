@@ -12088,6 +12088,15 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Perdue sur une panne, le film presque arrêté, une préparation se redemande après 3 s**, sans compter d'échec.
 - **Une réouverture qui n'a rien joué demande la version allégée après 8 s** (`OPENING_STALLED_S`), et rend la main à l'hôte après 48 s
   de silence comme les autres (`watchForOutage`, §97).
+- **Sous le quart du besoin, quatre secondes suffisent** (`OPENING_HOPELESS_S`, `HOPELESS_SHARE`, 29/12/2026) : la mesure d'une ouverture
+  est toujours trop basse, jamais à ce point. Au-dessus, les huit restent.
+- **La version préparée pendant l'ouverture passe à la bascule fluide** (29/12/2026 : `handOverPrewarm`, `SlowLinkRunner.handOver`,
+  `FluidSwitch.adopt`). Un film de 64 Mb/s ouvert sur une 4G de 3 : elle était prête à 15 s, à l'instant où le lecteur s'ouvrait, et
+  jetée ; première image à 42 s. Trois conditions : un lien sous le quart du besoin, aucune avance, et la piste qui joue. Cette piste
+  est donc prévue avant d'avoir lu le fichier (`guessOpeningAudio`, la règle de `preferredAudio` sur ce que Jellyfin décrit), puis
+  vérifiée. Donnée, sa séance n'est plus arrêtée que par la bascule. Inutilisable, une autre est demandée aussitôt, sans compter d'échec.
+- **Une préparation n'est refaite plus bas que sur un lien qui a vraiment travaillé** (`receiving`, la moitié des deux dernières
+  secondes) : lue à 0,9 sur une liste de 200 Ko, une 4G de 3 faisait jeter une version à 1,7 presque prête.
 - **Ouvert sur un lien déjà très faible, le film part en version allégée** (28/12/2026). Il ne démarrait jamais : à 0,5 Mb/s, aucun
   premier segment en 48 s, puis tout recommençait. Cinq causes, et aucune ne suffisait seule :
   - tout changement de source était refusé avant le premier segment. Il est permis dès que la lecture a commencé (`MseSource.opening`) :
@@ -12239,7 +12248,7 @@ demander à `ManagedSourceBuffer` d'abord : sur iPhone, `SourceBuffer` répond n
 WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
-**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-byteSource` (l'ouverture prudente), `webcodecs-mp4Remux` (`settleDelay`), `fluidSwitch-piste`, `webcodecs-reconstruction-210` (dont la suspension de l'original et le changement de piste) ; simulateur : `tools/bascule-fluide/`.
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `lighterPrewarm`, `slowLinkRunner`, `openingAudioGuess`, `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-byteSource` (l'ouverture prudente), `webcodecs-mp4Remux` (`settleDelay`), `fluidSwitch-piste`, `webcodecs-reconstruction-210` (dont la suspension de l'original et le changement de piste) ; simulateur : `tools/bascule-fluide/`.
 
 ## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
 

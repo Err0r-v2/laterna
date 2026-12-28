@@ -10,6 +10,7 @@ import { fluidTrialMode, runWeakLink } from "@/lib/fluidTrial";
 import { timedTrialMode } from "@/lib/labTimedTrial"; // Labo (§207)
 import { networkUnstable } from "@/lib/networkTrouble";
 import type { SlowLog } from "@/lib/slowLinkPolicy";
+import type { SlowLinkRunner } from "@/lib/slowLinkRunner";
 import { ExternalSubtitleTrack, isExternalTrack } from "@/lib/webcodecs/externalSubtitles";
 import { diagLinkMeasure } from "@/lib/webcodecs/playbackDiagnosis";
 import type { PlayerTrack } from "@/lib/webcodecs/playerTrack";
@@ -186,11 +187,22 @@ export function useFluidSwitch({
   const fields = useCallback(() => fluidRef.current?.fields() ?? {}, []);
   /** Le spectateur change de piste — voir `FluidSwitch.changeTrack`. */
   const changeTrack = useCallback((track: number) => fluidRef.current?.changeTrack(track) ?? Promise.resolve<TrackChange>("original"), []);
+  /** Le lecteur vient de s'ouvrir sur un lien bien trop faible : la version préparée pendant l'ouverture — voir `FluidSwitch.adopt`. */
+  const adopt = useCallback(
+    (runner: SlowLinkRunner) => {
+      const playback = remuxRef.current;
+      const fluid = fluidRef.current;
+      if (!playback || !fluid) return "no";
+      const index = jellyfinAudioIndex(playback.audioTracks, latest.current.info?.audio, playback.currentAudioTrack ?? -1);
+      return runner.handOver(index, (given) => fluid.adopt(given.step, given));
+    },
+    [remuxRef]
+  );
   /** Le palier allégé qui joue, ou `null` : l'original. */
   const step = useCallback(() => fluidRef.current?.step ?? null, []);
   /** Le palier sur lequel changer de piste, ou `null` : sur l'original — voir `FluidSwitch.trackStep`. */
   const trackStep = useCallback(() => fluidRef.current?.trackStep ?? null, []);
   /** Ce que le panneau technique en montre, à l'instant où on le lit. */
   const live = useCallback(() => fluidRef.current?.live() ?? null, []);
-  return { source, opened, closed, urgent, usable, fields, step, live, changeTrack, trackStep };
+  return { source, opened, closed, urgent, usable, fields, step, live, changeTrack, trackStep, adopt };
 }
