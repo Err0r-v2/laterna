@@ -11956,6 +11956,14 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Trop peu d'avance pour un raccord** : le segment où la position sera rechargée se charge tout de suite (`warmReload`), pas une
   fois le film arrêté. Le reste du délai est à Jellyfin : 4,5 s d'analyse d'un remux de 64 Mb/s avant la première image encodée
   (`-probesize 1G`, mesuré le 28/12/2026), qu'aucun code d'ici ne raccourcit.
+  Un réglage de Jellyfin le fait : `analyzeduration` 20M et `probesize` 100M (DEPLOYMENT.md, « Optional: faster lighter
+  versions »), 3,9 → 1,9 s pour le premier morceau, mêmes octets.
+- **Un lien très lent se mesure** (`readLink`, 64 Kio étalés sur 1,5 s) : en dessous de 0,5 Mb/s, il gardait la moyenne d'avant sa
+  chute, et la version choisie pesait 12 Mb/s. Et un segment de raccord qui ne passera pas cède à une version plus légère si
+  elle arrive avant lui (`overtaken`) : l'attente n'avait pas de fin.
+- **Une version qui ne conviendra jamais n'est demandée qu'une fois** (`LightUnfit`). Sur WebKit, un E-AC3 trop lourd pour le palier
+  est refusé dès la négociation (`soundFixed`, 409) : Jellyfin ne ré-encode pas en E-AC3, il rend de l'AAC. L'autre bascule
+  prend la main tout de suite, au lieu d'une minute plus tard.
 - **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
 - **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
   seconde par seconde, et le film s'arrêtait autant ou plus.

@@ -92,6 +92,10 @@ export interface FluidTick {
 
 export type FluidAction = "none" | "prepare" | "cancel" | "switch" | "reload" | "lower" | "spare" | "stage";
 
+/** Un filet d'octets se mesure quand il a coulé assez longtemps. En dessous, plus rien n'arrive. */
+const TRICKLE_BYTES = 64 * 1024;
+const TRICKLE_MS = 1500;
+
 export interface LinkReading {
   bps: number | null;
   quiet: boolean;
@@ -103,10 +107,14 @@ export interface LinkReading {
  * mesurée est un lien rapide, pas un silence.
  */
 export function readLink(average: LinkMeasure | null, recent: LinkMeasure | null): LinkReading {
-  const rate = (m: LinkMeasure | null, minMs: number) => (m && m.receivingMs >= minMs && m.bytes >= MIN_RECEIVED_BYTES ? (m.bytes * 8) / (m.receivingMs / 1000) : null);
-  const [slow, fast] = [rate(average, 1000), rate(recent, 200)];
+  const bpsOf = (m: LinkMeasure) => (m.bytes * 8) / (m.receivingMs / 1000);
+  const slow = average && average.receivingMs >= 1000 && average.bytes >= MIN_RECEIVED_BYTES ? bpsOf(average) : null;
+  // Peu d'octets, mais étalés : c'est un lien très lent, et il se mesure. Écartés, un lien tombé à 0,5 Mb/s gardait la moyenne
+  // d'avant sa chute, et la version choisie pesait 12 Mb/s (28/12/2026).
+  const enough = recent && ((recent.receivingMs >= 200 && recent.bytes >= MIN_RECEIVED_BYTES) || (recent.receivingMs >= TRICKLE_MS && recent.bytes >= TRICKLE_BYTES));
+  const fast = enough ? bpsOf(recent) : null;
   const bps = slow === null || fast === null ? slow : Math.min(slow, fast);
-  return { bps, quiet: recent !== null && recent.bytes < MIN_RECEIVED_BYTES };
+  return { bps, quiet: recent !== null && recent.bytes < TRICKLE_BYTES };
 }
 
 /** Dans combien de temps l'avance est vide, à ce débit. */
@@ -119,6 +127,18 @@ export function switchLeadS(linkBps: number | null, lightBps: number | null): nu
   // Le premier segment partage encore le lien avec le morceau d'original en route.
   const loadS = linkBps && lightBps ? (2 * 3 * lightBps) / linkBps : 3;
   return Math.min(SWITCH_LEAD_MAX_S, Math.max(SWITCH_LEAD_S, 8 + loadS));
+}
+
+/** Le temps de préparer une version plus légère, avant que son premier morceau se charge. */
+const LOWER_READY_S = 4;
+
+/**
+ * Le segment du raccord ne passera pas à temps sur ce lien, et une version plus légère arriverait avant lui ? `waitedS` : ce
+ * qu'il a déjà attendu.
+ */
+export function overtaken(linkBps: number | null, segmentS: number, stepBps: number, lowerBps: number | null, waitedS: number): boolean {
+  if (linkBps === null || linkBps <= 0 || lowerBps === null || linkBps >= stepBps) return false;
+  return (segmentS * stepBps) / linkBps - waitedS > LOWER_READY_S + (segmentS * lowerBps) / linkBps;
 }
 
 export class FluidPolicy {

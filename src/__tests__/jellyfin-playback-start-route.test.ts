@@ -95,6 +95,25 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(body.manifestUrl).toBe(`/api/jellyfin/stream/${validId}/master.m3u8?DeviceId=x`);
   });
 
+  it("un E-AC3 trop lourd pour le palier : refusé au lecteur qui ne change pas de codec, servi aux autres (§210)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    const ask = async (codec: string, extra: object) => {
+      mockJellyfin.getPlaybackInfo.mockResolvedValue({
+        PlaySessionId: "play-1",
+        MediaSources: [{
+          Id: "src-1",
+          TranscodingUrl: "/videos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/master.m3u8?DeviceId=x&AudioBitrate=384000&VideoBitrate=1116000",
+          MediaStreams: [{ Type: "Audio", Index: 1, Codec: codec, Channels: 6, BitRate: 1_024_000 }],
+        }],
+      });
+      const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+      return (await POST(fakeReq({ itemId: validId, lighter: true, prewarm: true, maxBitrate: 1_500_000, keepAudio: true, ...extra }))).status;
+    };
+    expect(await ask("eac3", { soundFixed: true })).toBe(409);
+    expect(await ask("eac3", {})).toBe(200);
+    expect(await ask("ac3", { soundFixed: true })).toBe(200);
+  });
+
   it("renégocie aussitôt un AAC à PCE, ré-encodé en 5.1 standard — « Elle s'appelle Ruby », Fire TV", async () => {
     // Jellyfin copiait le son (`-codec:a copy`), hls.js le refusait, et quatre essais finissaient
     // en « pas de première image en 20 s » (10/10/2026).

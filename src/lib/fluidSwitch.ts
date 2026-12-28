@@ -10,6 +10,7 @@ import {
   STAGE_MAX_BYTES,
   STAGE_SECONDS,
   URGENT_EMPTY_IN_S,
+  overtaken,
   readLink,
   type FluidAction,
   type LinkReading,
@@ -100,6 +101,12 @@ export type FluidNext =
   | { kind: "coming"; bps: number | null; at: number }
   | { kind: "trying" };
 
+/**
+ * Cette version ne conviendra jamais à ce lecteur : inutile de la redemander. La bascule fluide s'efface aussitôt, et l'autre
+ * (§78) prend la main. Comptée comme un échec ordinaire, elle était redemandée une minute après, le film arrêté.
+ */
+export class LightUnfit extends Error {}
+
 interface Opened {
   /** Où l'encodeur est parti. Un segment d'avant l'oblige à repartir, quelques secondes de plus. */
   from: number;
@@ -115,6 +122,8 @@ interface Preparation {
   startedAt: number;
   readyMs: number | null;
   cancelled: boolean;
+  /** Son segment ne passait pas à temps : une plus légère a pris sa place, elle ne la reprend que si celle-ci échoue. */
+  overtaken?: boolean;
 }
 
 export class FluidSwitch {
@@ -225,7 +234,8 @@ export class FluidSwitch {
       }
       // Un saut ne remet rien à zéro : le lien, lui, n'a pas changé de place.
       this.lastHead = video.currentTime;
-      if (video.paused || this.failures >= MAX_FAILURES) return;
+      // Une version allégée joue : ses échecs à en trouver une plus légère n'interdisent pas le retour à l'original.
+      if (video.paused || (!this.playing && this.failures >= MAX_FAILURES)) return;
       const { preparation } = this;
       const unstable = host.unstable();
       if (unstable && preparation?.state === "ready") {
@@ -247,7 +257,7 @@ export class FluidSwitch {
         quiet: link.quiet,
         idle: fluid.awaitedMs === 0,
         prepared: this.preparation?.state ?? ("none" as const),
-        spare: this.spare !== null,
+        spare: this.spare !== null && !this.spare.overtaken,
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
       };
       const action: FluidAction = this.playing ? this.policy.light({ ...tick, lightBps: this.playing.step.targetBps }) : this.policy.original(tick);
@@ -313,7 +323,11 @@ export class FluidSwitch {
         preparation.readyMs = Math.round(performance.now() - preparation.startedAt);
         this.host.trace(`version allégée prête en ${preparation.readyMs} ms (${opened.session.video.mime}, ${opened.session.audio?.mime ?? "sans son"})`);
       })
-      .catch((error: unknown) => this.failed(preparation, error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => {
+        this.failed(preparation, error instanceof Error ? error.message : String(error));
+        // Une version déjà prête, elle, convient toujours.
+        if (error instanceof LightUnfit && !preparation.cancelled && !this.spare) this.failures = MAX_FAILURES;
+      })
       .finally(() => {
         clearInterval(limit);
         if (!this.playing) fluid?.yieldLink(false);
@@ -389,7 +403,7 @@ export class FluidSwitch {
     const refusal = refusalOf(session, fluid.sound);
     if (refusal) {
       opened.stop();
-      throw new Error(refusal);
+      throw new LightUnfit(refusal);
     }
     return opened;
   }
@@ -434,6 +448,8 @@ export class FluidSwitch {
     const before = this.playing;
     const from = fluid.leadS;
     let loadMs: number | null = null;
+    /** Le débit sur lequel préparer plus léger, le segment d'ici ne passant pas. */
+    let lowerBps: number | null = null;
     if (!before) fluid.yieldLink(true, true);
     try {
       // Le segment du raccord d'abord : tant qu'il n'est pas là, l'original continue de jouer et de se charger.
@@ -451,7 +467,8 @@ export class FluidSwitch {
           const askedAt = performance.now();
           // Sans limite : le segment a ses propres essais. Une coupure de vingt-cinq secondes faisait jeter ici une version
           // prête, au moment où elle seule pouvait repartir (28/12/2026).
-          await opened.session.bytes(index);
+          lowerBps = await this.overtakenBy(preparation, opened, index);
+          if (lowerBps !== null) return;
           loadMs = Math.round(performance.now() - askedAt);
           this.host.log().note(`segment allégé de ${Math.round(opened.session.segments[index].at)} s en ${(loadMs / 1000).toFixed(1)} s (encodé depuis ${Math.round(opened.from)} s)`);
         }
@@ -485,6 +502,32 @@ export class FluidSwitch {
     } finally {
       if (!this.playing && !this.holding) fluid.yieldLink(false);
       this.busy = false;
+      const needBps = this.host.needBps();
+      if (lowerBps !== null && needBps && !this.closed && this.preparation === preparation) this.prepare(lowerBps, needBps);
+    }
+  }
+
+  /**
+   * Attend le segment du raccord. Rend un débit s'il ne passera pas à temps et qu'une version plus légère arriverait avant : le
+   * lien a continué de tomber, et l'attente n'avait pas de fin (28/12/2026). `null` : le segment est là.
+   */
+  private async overtakenBy(preparation: Preparation, opened: Opened, index: number): Promise<number | null> {
+    const { session, step } = opened;
+    const began = performance.now();
+    const arrived = session.bytes(index).then(() => true);
+    for (;;) {
+      if (await Promise.race([arrived, new Promise<false>((resolve) => setTimeout(() => resolve(false), TICK_MS))])) return null;
+      if (preparation.overtaken || preparation.cancelled || this.closed || this.host.unstable()) continue;
+      const { bps, quiet } = this.link();
+      const lower = nextLighter(bps, this.host.needBps(), step);
+      const waitedS = (performance.now() - began) / 1000;
+      if (quiet || !overtaken(bps, session.segments[index].duration, step.targetBps, lower?.targetBps ?? null, waitedS)) continue;
+      preparation.overtaken = true;
+      // Il prendrait le lien à celle qui le remplace.
+      arrived.catch(() => {});
+      session.abandon();
+      this.host.log().note(`segment allégé trop lourd (${mbps(step.targetBps)} Mb/s pour ${mbps(bps)})`);
+      return bps;
     }
   }
 

@@ -265,6 +265,8 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
   const lighter = body?.lighter === true;
   /** Le lecteur copie déjà ce son : Jellyfin aussi, sans le replier (`keepAudio`, §210). */
   const keepAudio = body?.keepAudio === true;
+  /** Et ce lecteur ne supporte aucun autre codec en route (Safari) : autant le dire que lancer un encodage pour rien. */
+  const soundFixed = keepAudio && body?.soundFixed === true;
   /**
    * Un préchauffage (§78, `lighterPrewarm.ts`) : la négociation est faite, mais rien n'est annoncé à
    * Jellyfin — ce n'est pas encore une lecture. Le lecteur serveur l'annoncera s'il la reprend.
@@ -420,7 +422,10 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
       // `stripAccessToken`.
       if (keepAudio) {
         const kept = (source.MediaStreams ?? []).filter((s) => s.Type === "Audio");
-        keepAudioInUrl(parsed.searchParams, (kept.find((s) => s.Index === audioStreamIndex) ?? kept[0])?.BitRate, maxBitrate ?? 0);
+        const track = kept.find((s) => s.Index === audioStreamIndex) ?? kept[0];
+        const fits = keepAudioInUrl(parsed.searchParams, track?.BitRate, maxBitrate ?? 0);
+        // Jellyfin ne sait pas ré-encoder en E-AC3 : il rendrait de l'AAC (mesuré, 4 négociations sur 4). L'AC-3 reste de l'AC-3.
+        if (soundFixed && !fits && track?.Codec?.toLowerCase() === "eac3") return NextResponse.json({ error: "sound-too-heavy" }, { status: 409 });
       }
       manifestUrl = `/api/jellyfin/stream/${itemId}/${restPath}${stripAccessToken(parsed.search)}`;
       ({ videoCodecs, reasons: transcodeReasons, streamBitrate, videoBitrate } = parseTranscodingUrlInfo(source.TranscodingUrl));

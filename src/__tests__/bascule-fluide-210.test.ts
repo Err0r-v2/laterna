@@ -1,6 +1,7 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
-import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, readLink, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import type { LinkMeasure } from "@/lib/slowLink";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, overtaken, readLink, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
 import { WeakLink } from "@/lib/fluidTrial";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
@@ -220,6 +221,28 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(readLink(m(400, 2400), m(400, 100))).toEqual({ bps: 400e6, quiet: false });
     expect(readLink(m(34, 9000), m(0, 0))).toEqual({ bps: 34e6, quiet: true });
     expect(readLink(null, null)).toEqual({ bps: null, quiet: false });
+  });
+
+  it("un lien devenu très lent se mesure ; presque rien d'arrivé reste un silence", () => {
+    const got = (bytes: number, receivingMs: number) => ({ bytes, receivingMs }) as LinkMeasure;
+    const before = got(20e6, 9000);
+    // 0,5 puis 0,3 Mb/s pendant quatre secondes, sous les 256 Kio qu'on exigeait.
+    expect(readLink(before, got(250_000, 4000))).toEqual({ bps: 500_000, quiet: false });
+    expect(readLink(before, got(150_000, 4000)).bps).toBeCloseTo(300_000);
+    expect(readLink(before, got(40_000, 4000)).quiet).toBe(true);
+    // Quelques octets d'un coup : trop bref pour en dire quoi que ce soit.
+    expect(readLink(before, got(100_000, 100)).bps).toBeCloseTo((20e6 * 8) / 9);
+  });
+
+  it("un segment qui ne passera pas à temps cède à une version plus légère, si elle arrive avant lui", () => {
+    // 3 s à 12 Mb/s sur un lien de 2 : dix-huit secondes ; la version à 1,5 arrive en six.
+    expect(overtaken(2e6, 3, 12e6, 1.5e6, 1)).toBe(true);
+    // Presque là : l'attendre coûte moins.
+    expect(overtaken(2e6, 3, 12e6, 1.5e6, 13)).toBe(false);
+    expect(overtaken(2e6, 3, 2.5e6, 1.5e6, 0)).toBe(false);
+    expect(overtaken(20e6, 3, 12e6, 1.5e6, 9)).toBe(false);
+    expect(overtaken(2e6, 3, 12e6, null, 1)).toBe(false);
+    expect(overtaken(null, 3, 12e6, 1.5e6, 1)).toBe(false);
   });
 
   it("les calculs : l'avance qui fond, et le temps du premier segment", () => {

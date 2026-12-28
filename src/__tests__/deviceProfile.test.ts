@@ -135,6 +135,8 @@ it("le plafond du son monte à celui de la piste copiée, l'image rend la diffé
   expect(url(384_000, 3e6)).toEqual([448_000, 2_552_000]);
   expect(url(null, 3e6)).toEqual([448_000, 2_552_000]);
   expect(url(1_536_000, 1.5e6)).toEqual([448_000, 2_552_000]);
+  const fits = (audio: number | null, target: number) => keepAudioInUrl(new URLSearchParams("AudioBitrate=448000&VideoBitrate=1052000"), audio, target);
+  expect([fits(384_000, 1.5e6), fits(768_000, 1.5e6), fits(null, 1.5e6), fits(1_024_000, 1.5e6), fits(1_024_000, 2e6)]).toEqual([true, true, true, false, true]);
 });
 
 describe("le son ré-encodé — l'AAC à PCE de « Elle s'appelle Ruby »", () => {
