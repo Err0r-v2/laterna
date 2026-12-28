@@ -342,14 +342,17 @@ export class FluidSwitch {
         }
       }
       if (this.closed || preparation.cancelled || this.host.playback()?.fluid !== fluid) return;
-      const joined = await this.joined(fluid, () => fluid.toLight(opened.session, reload));
+      const joined = await this.joined(fluid, () => fluid.toLight(opened.session, reload), () => {
+        this.playing = opened;
+        this.preparation = null;
+        before?.stop();
+        // Fermé pendant l'attente : personne d'autre n'arrêterait cet encodage.
+        if (this.closed) opened.stop();
+      });
       if (!joined) {
         // Refusée au moment de passer (un saut, une coupure) : la préparation reste, elle resservira.
         return;
       }
-      this.playing = opened;
-      this.preparation = null;
-      before?.stop();
       this.policy?.switchedToLight(performance.now() / 1000);
       this.counts.down += 1;
       if (reload) this.counts.reloads += 1;
@@ -400,7 +403,10 @@ export class FluidSwitch {
       const until = performance.now() + JOIN_LIMIT_MS;
       let joined = false;
       while (!joined && !this.closed && performance.now() < until && fluid.stageAhead) {
-        joined = await this.joined(fluid, () => fluid.toOriginal());
+        joined = await this.joined(fluid, () => fluid.toOriginal(), () => {
+          this.playing?.stop();
+          this.playing = null;
+        });
         if (!joined) await new Promise((resolve) => setTimeout(resolve, 200));
       }
       if (!joined) {
@@ -409,8 +415,6 @@ export class FluidSwitch {
         this.host.log().note("retour à l'original manqué");
         return;
       }
-      this.playing.stop();
-      this.playing = null;
       this.policy?.switchedToOriginal(performance.now() / 1000);
       this.counts.up += 1;
       if (this.lightSince !== null) this.lightMs += performance.now() - this.lightSince;
@@ -426,16 +430,18 @@ export class FluidSwitch {
     }
   }
 
-  /** Le changement est accepté, puis posé : la suite n'a de sens qu'une fois la nouvelle source dans le tampon. */
-  private async joined(fluid: NonNullable<RemuxPlayback["fluid"]>, change: () => Promise<boolean>): Promise<boolean> {
+  /**
+   * Le changement est accepté, puis posé par le segment suivant. Dès qu'il est accepté, le lecteur lit la nouvelle source :
+   * il n'y a plus de retour en arrière, même si ce segment tarde. L'avoir cru fermait la version allégée sous le lecteur, et
+   * le film partait au lecteur serveur (3 Mb/s après une coupure, 28/12/2026). Un segment qui ne vient jamais est l'affaire
+   * de `MseSource`, comme pour l'original.
+   */
+  private async joined(fluid: NonNullable<RemuxPlayback["fluid"]>, change: () => Promise<boolean>, accepted: () => void): Promise<boolean> {
     const joins = fluid.joins;
     if (!(await change())) return false;
+    accepted();
     const until = performance.now() + JOIN_LIMIT_MS;
-    while (fluid.joins === joins) {
-      if (this.closed || fluid.gone) throw new Error("lecteur parti");
-      if (performance.now() > until) throw new Error("segment jamais arrivé");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+    while (fluid.joins === joins && !this.closed && !fluid.gone && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 50));
     this.worstJoinMs = Math.max(this.worstJoinMs, fluid.lastJoin?.tookMs ?? 0);
     return true;
   }
