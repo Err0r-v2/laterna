@@ -35,6 +35,12 @@ export const SILENT_LEAD_S = 15;
  */
 export const URGENT_EMPTY_IN_S = 10;
 export const URGENT_FOR_S = 1;
+/**
+ * Ces règles rapides attendent que l'avance se soit installée : à l'ouverture et après un saut elle est courte par nature, et
+ * le lien se mesure trop bas (40 Mb/s lus 5) — un lien suffisant passait en allégée dès les premières secondes.
+ */
+export const SETTLED_LEAD_S = 4;
+export const SETTLED_FOR_S = 5;
 /** Le lien s'est remis : la préparation ne sert plus. */
 export const CANCEL_AFTER_S = 30;
 /** Préparation ratée : l'original continue, et on ne redemande pas tout de suite. */
@@ -67,6 +73,8 @@ export interface FluidTick {
   leadS: number;
   /** Débit pendant la réception ; `null` : trop peu reçu pour le dire. */
   linkBps: number | null;
+  /** Le même, au plus bas de la moyenne et des toutes dernières secondes (`readLink`). */
+  lowBps?: number | null;
   /** Presque rien n'est arrivé ces dernières secondes, quoi que dise la moyenne (`readLink`). */
   quiet?: boolean;
   prepared: Prepared;
@@ -112,6 +120,8 @@ export class FluidPolicy {
   private silentSince: number | null = null;
   private goodSince: number | null = null;
   private fullSince: number | null = null;
+  private heldSince: number | null = null;
+  private settledLead = false;
   private preparedAt = 0;
   private leads: { now: number; leadS: number }[] = [];
   private lightAt: number | null = null;
@@ -128,8 +138,23 @@ export class FluidPolicy {
     return leadS < this.leads[0].leadS - 0.5;
   }
 
+  /** L'avance s'est installée depuis l'ouverture, le dernier saut ou le dernier arrêt. */
+  get settled(): boolean {
+    return this.settledLead;
+  }
+  private settle(now: number, leadS: number): void {
+    if (leadS <= STALLED_LEAD_S) this.settledLead = false;
+    this.heldSince = leadS >= SETTLED_LEAD_S ? (this.heldSince ?? now) : null;
+    if (this.heldSince !== null && now - this.heldSince >= SETTLED_FOR_S) this.settledLead = true;
+  }
+
   /** L'original joue. */
-  original({ now, leadS, linkBps, quiet = false, prepared, spare, lightBps }: FluidTick): FluidAction {
+  original(tick: FluidTick): FluidAction {
+    const { now, leadS, prepared, spare, lightBps } = tick;
+    this.settle(now, leadS);
+    const short = this.settledLead && leadS <= SILENT_LEAD_S;
+    const linkBps = short && tick.lowBps !== undefined ? tick.lowBps : tick.linkBps;
+    const quiet = short && tick.quiet === true;
     const falling = this.falling(now, leadS);
     // Une avance courte monte et descend sans que le lien faiblisse, et l'ouverture se mesure toujours trop basse : un lien
     // qui porte largement le film à cet instant retient la bascule (45 Mb/s pour 20 passait en allégée, 28/12/2026).
@@ -151,7 +176,7 @@ export class FluidPolicy {
     if (prepared === "running" && spare && falling && leadS <= SPARE_LEAD_S) return "spare";
     this.silentSince = linkBps === null || quiet ? (this.silentSince ?? now) : null;
     if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
-      const waitS = leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
+      const waitS = short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
       if (falling && leadS <= SILENT_LEAD_S && leadS > STALLED_LEAD_S && now - this.silentSince >= waitS) return "prepare";
     }
     if (linkBps === null) return "none";
@@ -163,7 +188,7 @@ export class FluidPolicy {
     this.goodSince = null;
     this.slowSince ??= now;
     const emptyS = emptyInS(leadS, linkBps, this.needBps);
-    const urgent = falling && leadS > STALLED_LEAD_S && emptyS < URGENT_EMPTY_IN_S;
+    const urgent = short && falling && emptyS < URGENT_EMPTY_IN_S;
     if (now - this.slowSince < (urgent ? URGENT_FOR_S : SLOW_FOR_S)) return "none";
     // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
     if (prepared === "ready") return !spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps) ? "lower" : "none";

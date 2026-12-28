@@ -167,8 +167,13 @@ describe("quand passer en allégée (FluidPolicy)", () => {
 
   it("plus rien n'arrive alors que la moyenne est encore haute : préparée quand l'avance courte fond", () => {
     const policy = new FluidPolicy(64e6);
-    const seen = [0, 0.5, 1].map((now) => policy.original({ now, leadS: 7 - now, linkBps: 90e6, quiet: true, prepared: "none", lightBps: null }));
-    expect(seen).toEqual(["none", "none", "prepare"]);
+    const at = (now: number, leadS: number, quiet: boolean) => policy.original({ now, leadS, linkBps: 90e6, lowBps: 90e6, quiet, prepared: "none", lightBps: null });
+    for (let t = 0; t < 8; t += 0.5) expect(at(t, 7, false)).toBe("none");
+    expect([8, 8.5, 9].map((now) => at(now, 14.5 - now, true))).toEqual(["none", "none", "prepare"]);
+    // À l'ouverture ou après un saut, la même chose ne presse rien.
+    const fresh = new FluidPolicy(64e6);
+    const seen = [0, 0.5, 1, 1.5, 2].map((now) => fresh.original({ now, leadS: 4 - now, linkBps: 90e6, lowBps: 5e6, quiet: true, prepared: "none", lightBps: null }));
+    expect(new Set(seen)).toEqual(new Set(["none"]));
   });
 
   it("une version prête n'est pas prise sur une avance courte qui respire, si le lien est bon", () => {

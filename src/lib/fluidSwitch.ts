@@ -32,8 +32,6 @@ import { isWebKit } from "@/lib/webkitEngine";
 const TICK_MS = 500;
 const MEASURE_MS = 15_000;
 const RECENT_MS = 4_000;
-/** Au-dessus, la moyenne suffit : un creux de quatre secondes ne presse rien. */
-const SHORT_LEAD_S = 15;
 /** La négociation et le premier segment : au-delà, la préparation est perdue. */
 const PREPARE_LIMIT_MS = 45_000;
 /** Un lien muet ne dit rien de la demande : elle est refaite, sans compter ce temps ni l'échec. */
@@ -133,7 +131,7 @@ export class FluidSwitch {
   /** Le débit sur lequel choisir une version : rien d'arrivé, rien de promis, donc la plus légère. */
   private stepBps(): number | null {
     const { bps, quiet } = this.link();
-    return quiet ? null : bps;
+    return quiet && this.policy?.settled ? null : bps;
   }
 
   /** Pendant une version allégée : ce que ses segments ont montré, s'ils ont montré mieux. */
@@ -174,7 +172,8 @@ export class FluidSwitch {
       const tick = {
         now: performance.now() / 1000,
         leadS: fluid.leadS,
-        linkBps: this.playing ? this.lightLinkBps() : fluid.leadS <= SHORT_LEAD_S ? link.bps : this.linkBps(),
+        linkBps: this.playing ? this.lightLinkBps() : this.linkBps(),
+        lowBps: link.bps,
         quiet: link.quiet,
         prepared: this.preparation?.state ?? ("none" as const),
         spare: this.spare !== null,
@@ -226,8 +225,9 @@ export class FluidSwitch {
     // La lecture en avance se tait le temps de la négociation : elle tenait les six connexions d'un serveur en HTTP/1.1,
     // et la demande n'est jamais partie (mesuré le 28/12/2026). L'original continue, un morceau à la fois.
     // Pendant une coupure, elle est même coupée : au retour, ses six morceaux prenaient le lien à chaque étape de la demande.
-    // Avance courte : de même, elle serait vide avant que ces morceaux servent.
-    if (!this.playing) fluid?.yieldLink(true, this.silent() || (fluid.leadS <= URGENT_EMPTY_IN_S && linkBps !== null && linkBps < needBps) || linkBps === null);
+    // Avance courte sur un lien tombé : de même, elle serait vide avant que ces morceaux servent.
+    const fell = this.policy?.settled === true && (linkBps ?? 0) < needBps;
+    if (!this.playing) fluid?.yieldLink(true, this.silent() || (fell && fluid.leadS <= URGENT_EMPTY_IN_S));
     void this.insist(preparation)
       .then((opened) => {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
