@@ -268,7 +268,16 @@ still ends in « connexion perdue » and the older switch takes over.
 - Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 s48 m33"` on `stop` — down, back, return attempts, cancelled,
   reloaded, seconds light, worst join in ms.
 
-## The switch lab (`/labo-bascule`, DECISIONS §207)
+## The lab (`/labo`)
+
+One admin page, one button in Account (since 2026-12-28); `?essai=` names the open test because one of them reloads the page. The
+old addresses `/labo-bascule` and `/labo-mse` redirect there.
+- **Weak connection** (`fluidTrial.ts`, DECISIONS §210): the real player on a link throttled in the page. The film opens on a good
+  link, drops after 12 s of play, and a panel over the film shows the simulated link, the step on screen, and restores the link.
+  On Safari the server player's native HLS is **not** throttled: only `hls.js` and the native player go through the simulator.
+- **Without reloading** (`mseLab/`) and **with reloading** (`switchLab/`), below.
+
+### The switch lab (`?essai=bascule`, DECISIONS §207)
 
 Admin page that replays the iPhone handover to the lighter version four ways (today, `EXT-X-START`, no 3 s grace, both) with the
 production pieces. The stream relay behaves differently only for a play session armed by `/api/lab/switch`. Fetching the HLS **init

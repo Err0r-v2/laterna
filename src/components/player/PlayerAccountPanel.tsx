@@ -4,7 +4,7 @@ import { useSignOut } from "@/components/offline/useSignOut";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import Link from "next/link";
-import { LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, Tablet, TabletSmartphone, BookOpen, History, PictureInPicture2, Timer } from "lucide-react";
+import { FlaskConical, LogOut, Languages, Subtitles, KeyRound, MonitorSmartphone, LifeBuoy, Check, Copy, SlidersHorizontal, Activity, Wrench, Megaphone, Sparkles, ChevronDown, UsersRound, MessageSquareWarning, HardDrive, DoorOpen, Rows3, MoveVertical, TabletSmartphone, BookOpen, History } from "lucide-react";
 import { fetcher } from "@/lib/swr";
 import { apiAction } from "@/lib/apiAction";
 import { LOCALES, LOCALE_LABELS, getDateLocale, type Locale } from "@/lib/i18n";
@@ -17,9 +17,6 @@ import { PlayerPanelFrame } from "./PlayerPanelFrame";
 import { AppSignature } from "@/components/AppSignature";
 import { useReportBadge } from "@/lib/useReportBadge";
 import { cinemaNavigate } from "@/lib/cinemaRoute";
-import { BenchSection } from "./BenchSection";
-import { setIpadSimulator } from "@/lib/ipadSimulator";
-import { useIpadSimulator } from "./IpadSimulatorBadge";
 import { LanguageSelect, SubtitleModeSelect, NotificationChoices, NotificationTest } from "./accountControls";
 import { openOnboarding } from "./onboardingEvents";
 import { Toggle } from "@/components/Toggle";
@@ -153,7 +150,6 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
   // sautait quand la lecture et le mot de passe apparaissaient (23/09/2026).
   const hasJellyfin = me ? me.jfUser != null : true;
   const badge = useReportBadge();
-  const ipadSimulator = useIpadSimulator();
   const needsHdrHelp = useNeedsHdrHelp();
 
   // Gardée : hors ligne, la déconnexion restait bloquée sur place — voir `signOut`.
@@ -239,40 +235,15 @@ export function PlayerAccountPanel({ leaving, replaced, fromTab }: { leaving?: b
               </button>
             </Section>
             <MaintenanceSection />
-            {/* Le banc d'essai du lecteur et les tests divers (gestes, matières — 04/10/2026) : une seule
-                ligne « Lab », deux boutons (Victor, 13/10/2026). Les tests s'ouvrent comme l'activité, à la
-                place de ce panneau ; le banc se prépare ici, sous la ligne. */}
-            <BenchSection
-              extraAction={
-                <>
-                  <button type="button" onClick={() => cinemaNavigate({ account: false, activity: "animations" })} className="btn btn-ghost w-full justify-center sm:w-auto">
-                    <Sparkles size={16} />
-                    {t("player.account.openAnimLab")}
-                  </button>
-                  {/* L'interface large au doigt sur un iPhone, pour en juger sans iPad (16/10/2026). */}
-                  <button type="button" onClick={() => setIpadSimulator(!ipadSimulator)} className="btn btn-ghost w-full justify-center sm:w-auto">
-                    <Tablet size={16} />
-                    {t(ipadSimulator ? "player.account.ipadSimQuit" : "player.account.ipadSim")}
-                  </button>
-                  {/* L'image dans l'image, pour un rapport à Apple (16/11/2026) : une mire lue de trois façons,
-                      dans un onglet et dans l'application posée sur l'écran d'accueil (`PipTest.tsx`). */}
-                  <a href="/pip-test" className="btn btn-ghost w-full justify-center sm:w-auto">
-                    <PictureInPicture2 size={16} />
-                    {t("player.account.openPipTest")}
-                  </a>
-                  {/* Le passage en vidéo allégée sur iPhone, essayé de quatre façons (27/12/2026, §207). Une page à
-                      part : chaque essai la recharge, comme la vraie bascule. */}
-                  <a href="/labo-bascule" className="btn btn-ghost w-full justify-center sm:w-auto">
-                    <Timer size={16} />
-                    {t("switchLab.open")}
-                  </a>
-                  <a href="/labo-mse" className="btn btn-ghost w-full justify-center sm:w-auto">
-                    <Timer size={16} />
-                    {t("mseLab.title")}
-                  </a>
-                </>
-              }
-            />
+            {/* Tous les essais derrière un seul bouton (28/12/2026) : le lecteur sur un lien faible, le banc, les tests
+                divers. Une page à part, en navigation pleine : certains essais la rechargent. */}
+            <Section icon={FlaskConical} title={t("player.account.lab")}>
+              <p className="mb-3 text-xs text-subtle">{t("player.account.labHint")}</p>
+              <a href="/labo" className="btn btn-ghost w-full justify-center sm:w-auto">
+                <FlaskConical size={16} />
+                {t("lab.open")}
+              </a>
+            </Section>
             <Section icon={SlidersHorizontal} title={t("player.nav.manage")}>
               <a href="/gestion" className="btn btn-ghost w-full justify-center sm:w-auto">
                 <SlidersHorizontal size={16} />

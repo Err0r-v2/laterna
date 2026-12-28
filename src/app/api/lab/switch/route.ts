@@ -6,7 +6,7 @@ import { playSessionIdOf } from "@/lib/playSessionId";
 import { armLabRun, disarmLabRun, labRunOf } from "@/lib/switchLab/relay";
 
 /**
- * Le labo de bascule (`/labo-bascule`, DECISIONS.md §207) : inscrire la séance d'un essai auprès du relais de flux,
+ * Le labo de bascule (`/labo?essai=bascule`, DECISIONS.md §207) : inscrire la séance d'un essai auprès du relais de flux,
  * puis relire ce que Safari a demandé. Administrateur seul, vérifié ici et par la porte (`ADMIN_ONLY_READS`).
  * Rien n'est demandé à Jellyfin d'ici.
  */
