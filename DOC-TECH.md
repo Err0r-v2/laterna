@@ -217,7 +217,7 @@ flowchart TB
             subgraph ADMIN["Administration — admin only"]
                 ACT["Activité — activity=…<br/>overview · compte: · seance: · journaux · signalement: · nouveautes"]
                 MAINT["Maintenance<br/>/api/maintenance"]
-                LAB["Lab<br/>device test bench · animations=AnimationLab"]
+                LAB["Lab — /labo<br/>weak connection · quality changes<br/>device test bench · animations=AnimationLab"]
                 TOG["Management →"]
             end
         end
@@ -427,7 +427,8 @@ flowchart TB
         POL["slowLinkPolicy.ts<br/>decideOpening · decidePlayback · StutterWatch · nextLighter"]
         RUN["SlowLinkRunner — slowLinkRunner.ts"]
         PRE["lighterPrewarm.ts<br/>startPrewarm after 8 s · takePrewarm"]
-        SWI["Switch to the lighter version<br/>HEVC or H.264 · SDR · 720p/1080p<br/>half the measured rate"]
+        SWI["Switch to the lighter version<br/>HEVC or H.264 · SDR · 1080p at most<br/>half the measured rate, then 1 / 0.6 / 0.35 Mbit/s"]
+        CLB["LinkClimb — linkClimb.ts<br/>link proven twice: back to the native player"]
         RLD["serverReload.ts — shouldReloadDirect<br/>WebKit: reload the page, why=reload-direct"]
         GIVE["« connexion trop lente »<br/>only when ≥ 10 s measured below half the bitrate"]
         QUAL["playbackQuality.ts<br/>Automatique / Originale"]
@@ -440,6 +441,7 @@ flowchart TB
     SWI -->|"WebKit, native → server"| RLD
     SWI --> R2
     RLD --> SPH
+    SPH -.->|"lighter session"| CLB
     RUN -->|"nothing left to try"| GIVE
 ```
 
@@ -731,7 +733,7 @@ flowchart LR
 
 Player line kinds (`PlayerEventKind`): `opening`, `start`, `fallback`, `network`, `rebuild`,
 `error`, `seek`, `stall`, `audio`, `pause`, `cast`, `reserve`, `subtitle-gen`, `fluidite`,
-`debut-scene`, `stop`. Every native and server line carries `session` and `build`; incident lines
+`source`, `debut-scene`, `stop`. Every native and server line carries `session` and `build`; incident lines
 carry `timeline`, and `stall`/`stop` carry `diag.*`. Offline downloads write one line per step
 (requested, started, ready, failed, fetched, cancelled, removed, expired, deleted) to `server.log`
 under `scope: "offline"`; the original file's downloads (`scope: "download"`) go to `audit.log` since
@@ -2169,9 +2171,9 @@ rebuild — `fallToStable` natively, a renegotiation on the server player).
 | Opening | same, from 8 s | the lighter version is **pre-warmed** in the background (negotiation + first segment) |
 | Opening | < 25 % with proofs (10 s, 256 KiB) from 10 s, or 25–50 % at 20 s, still no picture | **switch** to the lighter version, reusing the pre-warmed transcode, without a notice |
 | Seek | no picture 10 s after a seek made while playing (never one made while paused; the timer runs only while a seek waits) | the opening rules, timed from the seek |
-| Playback | the 2nd network wait > 1 s | pre-warm at the current position, never a switch; dropped (Jellyfin transcode stopped) if no switch follows within 60 s (`EARLY_PREWARM_MS`) |
-| Playback | a network wait > 5 s, or the 3rd > 1 s within 3 min, measured link under the need | switch, at the position of that moment, reusing the pre-warm (made then if none is ready) |
-| Give-up (35 s native, 20 s server watchdog) | slowness proven, no switch possible (« Originale », not allowed, floor reached) | screen « Lecture impossible : la connexion est trop lente. » — Réessayer · Fermer |
+| Playback | the 1st network wait, once it reaches 1 s (`STALLS_TO_PREWARM`) | pre-warm at the current position, never a switch; dropped (Jellyfin transcode stopped) if no switch follows within 60 s (`EARLY_PREWARM_MS`) |
+| Playback | a network wait > 5 s, or the 3rd > 1 s within 3 min (the 2nd when the link is under 60 % of the need), measured link under the need | switch, at the position of that moment, reusing the pre-warm (made then if none is ready) |
+| Give-up (35 s native, 20 s server watchdog) | slowness proven, no switch possible (« Originale », not allowed, lowest step reached) | screen « Lecture impossible : la connexion est trop lente. » — Réessayer · Fermer |
 | Retries in progress | a range attempt failed and another follows (`networkTrouble.ts`), or offline | « Connexion perdue ou instable… »; never a pre-warm or a switch; all attempts failed → the « connexion perdue » screen (Réessayer, Fermer) |
 
 **hls.js (server player outside WebKit), since 1.7.3 (14/10/2026).** A segment request that gets no answer at
@@ -2204,13 +2206,37 @@ is hidden are never judged: an opening restarts its measurement on return.
 native player: the same player, the same `MediaSource`, another source of bytes. `FluidPolicy` prepares a lighter version when the
 lead is melting, `DualReader` hands its segments to `MseSource`, which joins them at the end of what is already buffered, and the
 original returns the same way once it has been read 1.3 times faster than it plays. The rules above remain for the opening, for
-the server player, and whenever this one cannot act.
+the server player, and whenever this one cannot act. While a lighter version plays, its own segments judge the link:
 
-**The lighter version** is a Jellyfin transcode at half the measured throughput, 1.5 Mbit/s at least,
-always under the file's need, lowered again on each further failure
-(`max(1.5, min(previous / 2, measured / 2))`) down to the floor. HEVC (Main 8-bit, `hvc1`) when the device
+| | Condition | Step taken |
+|---|---|---|
+| Down | lead under 15 s, and two segments in a row slower than they play, or one awaited for more than 6 s (12 s after a seek) | the next one that fits what the last segments showed, down to 0.35 Mbit/s |
+| Up | 20 s since the last change, 12 s of lead, median of the last three segments | at least 1.5 times better; a relapse within a minute, or a raise that fails, doubles the wait (10 min at most) |
+| Original | 40 s after going light, then further apart after failed attempts | read beside the lighter version first; if it is close, it goes before one more step up |
+
+The first lighter version that plays is not below 1.5 Mbit/s, unless its first segment, once requested, proves too slow to arrive in time.
+
+**On WebKit the sound codec cannot change inside a buffer**, so the source is rebuilt when it must (`FluidPort.needsRebuild`,
+`RemuxPlayback.rebuildOn`, `MseSource.reopen`): a new `MediaSource` on the same `<video>`, at the same position, without reloading
+the page. It happens when copied AC-3 or E-AC-3 gives way to AAC (always under 1.5 Mbit/s, and above it when the original sound is too
+heavy for the step), and once more when the original returns. The cut is short but visible, so the lead is played down to 2 s first. The
+AAC is kept for every step in between, and a step up that would need a rebuild is dropped. If the rebuild fails, the server player takes over.
+**Not yet tried on a real iPhone, iPad or Mac.**
+
+**The lighter version** is a Jellyfin transcode at half the measured throughput, 1.5 Mbit/s at least for the first one,
+always under the file's need. Each further step is `min(previous / 2, measured / 2)` as long as that makes 1.5 Mbit/s; below, the
+steps are fixed (`LOW_STEPS_BPS`, `nextLighter`), and the highest one under 80 % of the measured rate is taken:
+
+| Step (picture and sound) | Picture at most | Sound |
+|---|---|---|
+| 1.5 Mbit/s | 720p | Jellyfin's choice, or the original track copied |
+| 1 Mbit/s | 480p | AAC stereo, 128 kbit/s |
+| 0.6 Mbit/s | 360p | AAC stereo, 96 kbit/s |
+| 0.35 Mbit/s | 240p | AAC stereo, 64 kbit/s |
+
+`lowerAudioInUrl` writes that sound bitrate into Jellyfin's address and gives the difference to the picture. Never for a cast. HEVC (Main 8-bit, `hvc1`) when the device
 decodes 10-bit HEVC, otherwise H.264; SDR (tone-mapped); 720p up to 2.5 Mbit/s in HEVC (under 6 in
-H.264), 1080p above, never more (`lighterMaxWidth`, a `Width` condition of the device profile). The
+H.264), 1080p above, never more, and the sizes of the table under 1.5 (`lighterMaxWidth`, a `Width` condition of the device profile). The
 pre-warm (`lighterPrewarm.ts`) negotiates without announcing (`prewarm: true`) and fetches the master, the
 variant and **the** segment holding the position; the server player takes that answer as-is
 (`takePrewarm`: same `PlaySessionId`, same URLs) and starts hls.js there (`startPosition`) — verified on the
@@ -2221,13 +2247,33 @@ It needs the server player (`PLAYER_SERVER_FALLBACK`) and the account's Jellyfin
 transcoding (`EnableVideoPlaybackTranscoding`, read with at most 300 ms of wait on the opening, then the
 last known answer); the « Qualité » setting of the ⋮ menu (Automatique / Originale, per account and
 device, `playbackQuality.ts`) turns it off. Never for a cast (AirPlay) negotiation, never for the device
-bench. The film keeps playing lighter to its end; a playback started within 2 minutes of a lighter
-session starts lighter too (`carriedLighter`, the **only** memory of the lighter version: page and
+bench. A playback started within 2 minutes of a lighter
+session starts lighter too, at 1.5 Mbit/s or more (`carriedLighter`, the **only** memory of the lighter version: page and
 `sessionStorage`, tied to the account, Automatique only), unless the link's capacity reached 110 % of the
 original file's need for 10 s meanwhile (`LinkRecovery`); choosing Originale erases it. Audio track,
 subtitle and position cross over; the step itself travels on the native player's handover. The Quality
 setting chosen in one tab applies to the other open tabs (the `storage` event clears the value each
 tab kept).
+
+**A lighter film comes back on its own** (28/12/2026, DECISIONS §78). In the native player, the fluid switch does it. On the server
+player, `LinkClimb` (`linkClimb.ts`, one tick per second during a lighter session) hands the film back to the native player, at the
+original quality:
+
+- **Measure.** After one minute, and only with 12 s of lead, it reads a piece of the original file for 3 s at most (`probeLink`). A
+  second probe follows 10 s later; the lower of the two must reach 1.3 times the file's average bitrate. A disappointing probe spaces
+  the next ones out, up to 10 minutes.
+- **Prepare.** The native player is made ready while the server player still plays (`prepareNative`, `nativeWarmup.ts`): header,
+  index and the eight seconds after the hand-over point. Without this, the first real trial (Chromium) left 7.5 s without a picture; the
+  cut with it has not been measured yet.
+- **Hand over.** Same second, same audio track, same subtitles; the two-minute memory is erased. A lighter version needed again within
+  10 minutes doubles the first wait.
+- **Never** in « Originale », while casting, in picture-in-picture or iOS full screen, in the last two minutes, or when the native
+  player had given the film up for anything but the link. On Safari, not before a gesture in the page, which a reload clears.
+- **A better step instead**, with hls.js only, when the original does not fit but the link carries clearly more. On Safari that would
+  reload the page, so it is not done.
+
+**No message announces a change of quality** (28/12/2026), in either player: the technical panel says which version plays. Messages
+remain for a film that is stopped, for the tap Safari asks for, and for generated subtitles that do not follow.
 
 **A pre-warm belongs to whoever takes it, and serves only what it was made for** (13/10/2026). Taken by
 the server player (`takePrewarm`), it is that player's alone: ready when its segment arrives even if it
@@ -2283,7 +2329,12 @@ element (a page call, or nobody: the browser), and a WebGL canvas that shares We
 `lossMemory.ts` keeps the 35 s rest after a real loss (WebKit closes every page at the third GPU process death in 30 s) and the marker that reveals a page killed mid-trial.
 Results go to `bench.log`, one line per trial (`facts.essai: "perte-source"`). A simulated loss proves the recovery, never the cause.
 
-**Link simulator** (admin, Account → Administration → Lab → « Tests divers », lot S « Connexion simulée »): pick a film, play it in the real player
+**The Lab** (admin, Account → Administration → Lab, one page since 28/12/2026: `/labo`): a weak connection in the real player, a quality
+change without and with a page reload, and the other tests. `?essai=` names the open one (`labTabs.ts`); `/labo-bascule` and `/labo-mse` redirect
+there. The weak-connection test opens the film on a good link, drops it after 12 s to the chosen rate, and shows the step on screen
+(`fluidTrial.ts`). Safari's native HLS, in the server player, is not throttled.
+
+**Link simulator** (Lab → « Autres tests » → « Tests divers », lot S « Connexion simulée »): pick a film, play it in the real player
 under a hand-set throughput (0.2–50 Mbit/s), total cut or 5 s cut, with a live thread of what the player
 did. Throttling happens in the browser only (`linkSimulator.ts`: `HttpByteSource`, the lead reserve and
 an hls.js loader, all sharing one simulated link — throttled request by request, the native player's
@@ -2348,6 +2399,7 @@ unwitnessed.
 | `reserve` | The lead reserve in memory (`MemoryReserve`, below). Since 2026-10-13 (DECISIONS §84) only `event` `erreur` (a refused range) and `arrêt` when the reserve stops on its own (session gone). Older logs also hold `départ` (now `reserveAllowedMB` / `reserveSpeedMbps` on `start`), `point` and the ordinary `arrêt` (now `stop`'s `diag.reserve*`, see *Supply diagnosis*) |
 | `fluidite` | Not the player: the Lab's grid smoothness measure (`scrollProbe.ts`) — 20 s of frames recorded on the device from the first scroll of the full grid, one line, then disarmed. It led to the grid being built of whole-row chunks (DECISIONS §85) |
 | `debut-scene` | « Revenir au début de la scène » was shown (DECISIONS §143, `SCENE_RESTART_ENABLED` on for the account): once per session, `outcome` (`utilisé`, `ignoré` after 8 s, `saut` — the viewer seeked —, `fermé`), the first-frame position `at`, the `target` (a scene start the X-Ray service judged real, at its `entry`), `back`, `why`. The `stop` summary of both players carries `sceneRestart` whenever X-Ray scenes were read — `aurait-proposé` (button off), `proposé:<outcome>`, `non:<raison>` (`absence-courte`, `scène-récente`, `trop-loin`, `coupe-parole`…) — outside the forty-field cap, like `sleepTimer` |
+| `source` | Native player, the fluid switch (DECISIONS §210): one line per change of source. `to` (`light` / `original`), `lighterMbps` and `fromMbps` (the step before), `rebuilt` (source rebuilt for the sound codec, WebKit), `reloaded` (position reloaded, nothing left to join), `leadS`, `at`, `joinMs`, `readyMs`, `recvMbps`, `needMbps`; `trial` when it comes from the Lab |
 | `stop` | The session's summary. `why` (`close`, `next`, `page`, `unmount`, or `lost` — see below), `watched` seconds (the clock stops on the element's `waiting` and restarts on `playing`, in both players — §97), `ended`, `rebuild`; `waits` / `waitedMs` / `longestWaitMs` — stops of 250 ms or more mid-playback, excluding opening and seeks (`stall` only fires at 5 s); `seeks` / `seekWaitMs`; `audioSwitches`; `backgrounds` / `backgroundMs` / `backgroundRebuilds` — times the page went to the background, for how long, and how many returns found the source closed by the platform and rebuilt (each also written as a `rebuild` line, reason "source fermée en arrière-plan", with `hiddenMs`); `recoveries`, `frozenNudges`, `escalations` when any; `audioSync` and `frames` (presented / dropped); `diag.*`, the session's supply diagnosis with every wait classified. The server player writes the same kind of summary, plus `subtitleSwitches`, `restarts` and `restartWhy` |
 
 Each line carries the time, **the account taken from the session** (never from the request body:
@@ -2386,7 +2438,10 @@ connections, never against the file. Every server-player `start` says why it neg
 `reload-direct`, `lighter`), and its `start`, `error` and `stop` carry `startup.*` (lists, first segment,
 picture, ms from the request; `startup.stage` on a failure — the picture is the stream's first one, taken before the
 resume seek; a resumed session's `stop` adds `diag.resumeAt`, `diag.resumeSeekMs`, `diag.resumePictureMs`, and
-`diag.resumeKickMs`/`diag.resumeKickSegment` when hls.js was started on the resume segment). `stall`, `error`, `fallback`, `rebuild`,
+`diag.resumeKickMs`/`diag.resumeKickSegment` when hls.js was started on the resume segment; a lighter session's adds `diag.climbProbes`, the number
+of link probes and the last eight readings in Mb/s). The native `stop` carries `fluid`, the counters of the fluid switch
+(`b1 r1 e1 a0 c0 p2 k0 s48 m33`): `b` steps down, `r` returns to the original, `e` attempts at it, `a` preparations handed back, `c` reloaded
+positions, `p` steps up, `k` rebuilds, `s` seconds light, `m` worst join in ms. `stall`, `error`, `fallback`, `rebuild`,
 `network` and `stop` carry `timeline`: the last two minutes sampled every 5 s in memory
 (`pos,s,Mb/s,ahead,reserveMB,state;…`, `playbackTimeline.ts`).
 
@@ -2614,13 +2669,13 @@ or computer to be tested, and it plays real films through the real player while 
 
 | Limitation | Detail |
 |---|---|
-| **No adaptive bitrate on the native path** | The file is read as it is. A link too slow for it is handed to the server player's lighter version (a Jellyfin transcode, see [User-facing messages](#user-facing-messages)), never switched back to the original during that film; Safari's native HLS on the server player measures nothing |
+| **Quality follows the link by steps** | The file is read as it is; a link too slow for it gets a lighter version, a Jellyfin transcode made on demand (see [User-facing messages](#user-facing-messages)), and the original returns when the link allows. Without interruption only in the native player and for the accounts of `FLUID_SWITCH` (administrators by default); elsewhere each change is a visible cut. On the server player, Safari's native HLS measures nothing by itself: stalls there move it to no lower step, and it climbs to no better one, only back to the original. Below about 0.35 Mbit/s nothing fits |
 | **TrueHD is decoded here** | Since 2026-09-21: FFmpeg's decoder compiled to WebAssembly (`tools/truehd-wasm`; FFmpeg 7.1.6 since 2026-12-18, see "Audio delivery"), run in a worker since 2026-11-06 (`truehdWorker.mjs`, started from an inline module; on the main thread in quarter-second batches with a yield between them when no worker can be created — see "Audio delivery"), fed one Matroska block per call (FFmpeg's parser loses sync mid-stream), re-encoded like DTS. 52 tracks in the library then — 50 TrueHD Atmos 7.1, 2 TrueHD 5.1 (65 on 2026-10-14: 62 and 3) — 35 films whose VO or VF exists only in TrueHD. Validated against `ffmpeg astats` to 0.01 dB on every channel (`truehd-bench.spec.ts`); at most 88 ms of silence after a seek. Atmos objects are not rendered: the 7.1 presentation is, as on the server player |
 | **False keyframes cost one seek in eighty** | On the affected file only; a few seconds of frames nobody sees are re-read |
 | **ASS/SSA without styling** | Dialogue only — see [Subtitles](#subtitles) |
 | **Fragmented MP4 refused** | `moof`/`mvex` files carry no sample tables; the header read refuses them by name and the server player takes over (offline downloads are fragmented MP4 and have their own reader, `src/lib/offline/fmp4.ts`). Only the first media edit of an edit list is followed |
 | **An MP4's index is read whole** | `moov` lists every sample, 2–14 MB on a feature film, fetched before the first frame — what a `<video>` given the URL reads too. Matroska's header and index are 0.2 MB |
-| **Bitmap subtitles on the native path only** | PGS and VobSub are drawn by the in-browser player (DECISIONS §208); the server player, the lighter version and a television do not show them. DVB is never rendered. Never chosen automatically, even when a language exists in images alone |
+| **Bitmap subtitles on the native path only** | PGS and VobSub are drawn by the in-browser player (DECISIONS §208); they stay through a fluid switch (§210), re-read from the file by small ranges; the server player, its lighter version included, and a television do not show them. DVB is never rendered. Never chosen automatically, even when a language exists in images alone |
 | **FLAC is carried where it is taken, decoded here where it is not** | Chrome and Firefox accept FLAC in a MediaSource and get it untouched. Safari refuses it, and since 2026-09-21 it is decoded by libFLAC compiled to WebAssembly (`@wasm-audio-decoders/flac`, `flacOpener` in `ownAudio.ts`) and re-encoded like DTS. Verified against `ffmpeg astats` on 24-bit stereo, 16-bit mono and 24-bit 5.1 library tracks: every channel within 0.05 dB, dialogue in the centre |
 | **A pathological file is the normal case** | Six-audio-track files mixing FLAC / AC-3 / DTS / TrueHD at 1, 6 and 8 channels, 24-bit FLAC, mono defaults, Dolby Vision 4K. Test player changes against a file like that before believing them |
 
@@ -2725,16 +2780,21 @@ All in `src/lib/offline/` unless stated otherwise. DECISIONS §109; description 
 
 ### Slow connection
 
-All in `src/lib/`. DECISIONS §77–§79.
+All in `src/lib/` unless stated otherwise. DECISIONS §77–§79, §209, §210.
 
 | File | Role |
 |---|---|
 | `slowLink.ts` | The measured verdict (`slowLinkVerdict`), the opening's link reading, the stream's need (`streamNeedBps`; `transcodeTargetBps` drops a target that is only our own cap copied back by Jellyfin), `readCounted` (kept, not wired) |
-| `slowLinkPolicy.ts` | The one state machine: `openingAdvice`, `decideOpening`, `decidePlayback`, `StutterWatch`, `nextLighter`, `lighterMaxWidth`, `LinkRecovery`, `SlowLog` |
+| `slowLinkPolicy.ts` | The one state machine: `openingAdvice`, `decideOpening`, `decidePlayback`, `StutterWatch`, the steps (`nextLighter`, `nextHeavier`, `LOW_STEPS_BPS`, `lighterAudioBps`, `lighterMaxWidth`), `LinkRecovery`, `SlowLog` |
 | `slowLinkRunner.ts` | The one executor for both players: the pre-warm held, the final screen, the seek watch |
 | `lighterPrewarm.ts` | Pre-warming the lighter version, taking it over (`takePrewarm`, `prewarmFits`), carrying it across a reload |
 | `src/app/api/jellyfin/playback/start`, `…/stop`, `prewarmSessions.ts` | Negotiation marked `prewarm`; stopping only a session registered as one for that account |
 | `serverReload.ts` | The WebKit reloads that reopen the server player, and what their intent carries (`shouldReloadDirect`, `reloadedLighter`) |
+| `linkClimb.ts`, `nativeWarmup.ts` | The way back from the server player: link probes, a better step (hls.js), the native player prepared ahead |
+| `fluidPolicy.ts`, `fluidSwitch.ts`, `fluidNegotiation.ts` | The fluid switch (DECISIONS §210): when (pure), how, and the request to Jellyfin. The host side is `src/components/playerNative/useFluidSwitch.ts` |
+| `webcodecs/dualReader.ts`, `webcodecs/lightSession.ts` | One segment reader over two sources; a lighter version's playlist and segments |
+| `keepAudio.ts` | The sound's share of a lighter version: the original track copied, or lowered under 1.5 Mbit/s |
+| `fluidTrial.ts`, `labTabs.ts`, `src/components/lab/` | The Lab page (`/labo`) and its weak-connection test |
 | `networkTrouble.ts` | « Connexion perdue ou instable… »: a range being retried, told to the host |
 | `transcodePolicy.ts` | Whether the account's Jellyfin policy allows video transcoding |
 | `playbackQuality.ts` | The Quality setting (Automatique / Originale) and the two-minute memory (`carriedLighter`) |

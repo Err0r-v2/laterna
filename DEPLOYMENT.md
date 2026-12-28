@@ -393,6 +393,12 @@ browser can't play over to Jellyfin* off for a hard guarantee that no playback s
 those files then end on a playback error naming the reason. `data/logs/player.log` records every
 handover with its reason. Technical details: [DOC-TECH.md](DOC-TECH.md).
 
+**Slow connections.** The lighter version is a video transcode by Jellyfin, down to 0.35 Mbit/s if the connection requires it,
+and each change of quality starts another one. The account must be allowed to transcode video in Jellyfin.
+*Slow connection: move to a lighter version, and back, without stopping the film (beta)* (`FLUID_SWITCH`) is on for administrators
+by default; it can be opened to everyone or turned off. The other accounts get the lighter version as well, with an
+interruption at each change.
+
 **Chromecast and AirPlay.** AirPlay is offered on Apple devices; Chromecast on Chrome and Edge
 (computer or Android), marked *beta*. The television fetches the stream itself, so the app's
 address must be reachable from the television, and the proxy must follow the rules of
@@ -446,8 +452,9 @@ In the cinema's Account panel, for administrators:
   everyone.
 - **Maintenance** — a banner on every screen during work on the server, and a warning sent to
   playback in progress before a restart.
-- **Lab** — the device test bench, which plays a list of films on the device in hand and records
-  what happened, and miscellaneous display tests.
+- **Lab** — one page (`/labo`) for every test: a film in the real player on a simulated weak connection, changes of
+  quality without and with a page reload, the device test bench, which plays a list of films on the device in hand
+  and records what happened, and miscellaneous display tests.
 - **Open management** — the way to Management. Management leads back with **Back to Cinema**.
 
 ### Account — personal preferences

@@ -4301,7 +4301,7 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   début de l'attente) sous un débit mesuré inférieur au besoin. Jamais calcul/décodeur, jamais une attente
   de saut. Préchauffage à la position courante, bascule dès qu'il est prêt, à la position d'alors (la même
   seconde si l'image est restée figée). Une lenteur mesurée sans problème visible ne déclenche **rien**.
-  Le préchauffage part **dès le 2e** blocage de plus d'1 s (`waitEndedSignal` → `"prewarm"`,
+  Le préchauffage part **dès le 1er** blocage d'une seconde depuis le 27/12/2026 (§209), le 2e auparavant (`waitEndedSignal` → `"prewarm"`,
   `decidePlayback` `early` : préchauffer, jamais basculer ; `SlowLinkRunner.armPlayback` tient le
   déclenchement) — la bascule reste décidée par la règle ci-dessus et trouve le préchauffage prêt. Sans
   déclenchement dans les 60 s (`EARLY_PREWARM_MS`), il est annulé (transcodage arrêté chez Jellyfin). Fil :
@@ -4323,9 +4323,11 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   repris par `play` (`reloadedLighter`, « Automatique » seulement) **à la place** de la mémoire des deux
   minutes : une séance allégée reste allégée après un changement de piste, même la mémoire expirée. Un
   palier hérité le reste (`lighterCarried`, ne réarme rien) ; `lighterReloaded` sur le `start`.
-- *Dégressif* — sur le lecteur serveur déjà allégé, les mêmes règles visent le palier suivant (`nextLighter`) :
+- *Dégressif* — sur le lecteur serveur déjà allégé (hls.js seulement : Safari en HLS natif ne mesure rien), les mêmes règles visent le palier suivant (`nextLighter`) :
   `max(1,5, min(précédent / 2, mesuré / 2))`, puis, depuis le 28/12/2026, les marches fixes 1 / 0,6 / 0,35 Mbit/s ;
   au plus bas, plus de palier. La première bascule et la mémoire des deux minutes restent à 1,5 au moins.
+  Largeurs 480p / 360p / 240p, son AAC stéréo à 128 / 96 / 64 kbit/s (`lighterAudioBps`, `lowerAudioInUrl`), jamais pour une
+  diffusion. Paliers proposés par Err0r-v2.
 - *Retour en cours de film* (28/12/2026, `linkClimb.ts`) — voir « Le film allégé revient de lui-même » plus bas.
 - *Écran final* « Lecture impossible : la connexion est trop lente. » (Réessayer · Fermer, qui ferme le
   lecteur) — seulement quand plus aucune bascule n'est possible : réglage « Originale », version allégée
@@ -4385,7 +4387,7 @@ vidéo du GPU est la limite (~6× de 4K → 720p, ~5× de 4K → 1080p au total)
 tiennent (720p ≈ 1,4×, 1080p ≈ 1,2× chacune). HEVC et H.264 coûtent pareil ; à 5 Mbit/s le HEVC donne du
 1080p, le H.264 du 720p. Le son ré-encodé (AAC 5.1) prend l'essentiel du CPU.
 
-**Simulateur** (page « Tests animations », lot S, administrateur) — un film, lu dans le vrai lecteur sous
+**Simulateur** (Labo → « Autres tests » → « Tests divers », lot S, administrateur) — un film, lu dans le vrai lecteur sous
 un débit réglé à la main (0,2–50 Mbit/s), coupure totale ou de 5 s, et le fil en direct. Bridage dans le
 navigateur seulement (`linkSimulator.ts` : `HttpByteSource` et un chargeur hls.js), armé par la page dans
 l'onglet courant ; ailleurs `simulatorActive()` est faux et aucune de ses branches n'est prise.
@@ -11917,7 +11919,7 @@ kilo-octets par réplique, aucun serveur.
 - **Un bloc abîmé est un sous-titre absent**, jamais une panne (§203.7) : tailles bornées avant toute allocation.
 
 **Voulu.** Une image est seule à l'écran : le second sous-titre s'éteint, et la paire retenue sur l'appareil ne change pas. Elle ne
-suit ni en vidéo allégée, ni au lecteur serveur, ni sur une télévision : aucun numéro n'est donné à Jellyfin (`imageSubtitle` du
+suit ni au lecteur serveur, version allégée comprise, ni sur une télévision (la bascule fluide, elle, la garde : §210) : aucun numéro n'est donné à Jellyfin (`imageSubtitle` du
 relais), et le lecteur serveur le dit quelques secondes. Le Chromecast ne dit rien : il n'a pas de place pour un tel message.
 DVB (enregistrements de télévision) n'est pas lu.
 

@@ -57,6 +57,9 @@ On desktop it is a vertical rail on the left, collapsed to icons and expanding o
 phone it is a bottom bar with the same four entries. One list describes both, so they cannot
 drift apart.
 
+A film or an episode added to Jellyfin appears on the screens already open, without reloading: usually less than a minute after
+Jellyfin has read the file. During a film or with the full grid open, it waits until they close.
+
 On a large screen, Search, My list, the full grids and Account open full screen rather than as
 floating windows, with their content in a centred column sized for what it holds; a poster grid
 uses the whole width.
@@ -207,8 +210,13 @@ In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now w
   measured link cannot carry the file — no picture after 10–20 s at opening, or repeated stalls
   caused by the network during playback — a lighter transcode (HEVC, or H.264 where HEVC is not
   supported; 720p up to 2.5 Mbit/s, 1080p above, SDR) is prepared on the server in the background
-  and the player switches to it at the same position. The viewer only sees « Slow connection… »
-  and a short notice. A dropped connection is never treated as a slow one, and *Quality: Original*
+  and the player switches to it at the same position. If that is still too much, it goes down to 1, 0.6 then
+  0.35 Mbit/s (480p, 360p, 240p, stereo sound), except in the server-side player on Safari, which keeps its
+  step. When the connection recovers, the original comes back during the film. The change is not announced; the "Playback info" panel says which version is playing. For the accounts chosen by
+  `FLUID_SWITCH` (administrators by default, beta), the change happens inside the native player, without stopping
+  the film; on Apple devices a short cut remains when the sound has to change format, a case not yet tried on a real
+  device. Elsewhere the change is a visible interruption, and Safari reloads the page to go to the lighter version.
+  A dropped connection is never treated as a slow one, and *Quality: Original*
   turns the whole thing off. It needs the server-side player and Jellyfin's permission to transcode.
 - **Black bars baked into the file** are measured once per file on the server, from the trickplay
   thumbnails Jellyfin already has, and the picture is enlarged to the nearest edge of the screen —
