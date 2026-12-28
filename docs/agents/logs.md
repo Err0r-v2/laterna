@@ -208,5 +208,10 @@ The « same player, other source » lab (`/labo?essai=source`) writes one line p
 `picture`, `sound`) and `steps` — `cutMs` is the longest time without a new picture around the switch, absent when none was seen.
 
 **The fluid switch (§210)** writes one `source` line per change (`to`: `light` or `original`, `reloaded`, `leadS`, `at`, `holeMs`, `gapMs`,
-`joinMs`, `readyMs`, `lighterMbps`, `recvMbps`, `needMbps`; `trial`: `minuterie` or `faible` when it comes from the lab), and `fluid` on `stop`:
-`b` down, `r` back, `e` return attempts, `a` cancelled, `c` reloaded, `s` seconds light, `m` worst join in ms. The reasons are in `slow`.
+`joinMs`, `readyMs`, `lighterMbps`, `fromMbps` (the lighter version before, absent from the original), `rebuilt` (source rebuilt for another sound
+codec, WebKit), `recvMbps`, `needMbps`; `trial`: `minuterie` or `faible` when it comes from the lab), and `fluid` on `stop`:
+`b` steps down, `r` back to the original, `e` return attempts, `a` cancelled, `c` reloaded, `p` steps up, `k` rebuilds, `s` seconds light,
+`m` worst join in ms. The reasons are in `slowLink`.
+
+**A lighter session of the server player** (§78) says in `slowLink` when it prepares, gives up or makes its return to the native player, and
+`diag.climbProbes` on `stop` keeps its probes (`3 : 4.1, 18.2, 17.9`). The native player then writes its own `start`: one viewing, two sessions.

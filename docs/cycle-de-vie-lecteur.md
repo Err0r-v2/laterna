@@ -92,6 +92,8 @@ Deux règles de montage, qui définissent ce qu'est « la même lecture » :
 | Lecteur serveur : lecture | `!loading && !error` |
 | Relais natif → serveur (échec) | l'élément est dans `handedOver` ; `takeover.cast` absent |
 | Relais natif → serveur (version allégée, §78) | `lighterNow(takeover, session)` — une bascule, hors `handedOver` — ou `session.lighter` (règle des deux minutes, posé par `play`/`advance`) ; le lecteur serveur reprend le préchauffage (`takePrewarm`) et l'annonce lui-même à Jellyfin |
+| Version allégée dans le lecteur natif (bascule fluide, §210) | `FluidSwitch.state === "light"` : ni relais, ni changement d'hôte. Comptes de `FLUID_SWITCH` (les administrateurs par défaut) |
+| Retour serveur → natif (lien rétabli, §78) | `backToNative` dans `PlayerHost` : la même lecture, sans ce qui l'attachait au lecteur serveur, tant que la séance du fournisseur n'a pas changé |
 | Relais natif → serveur (diffusion) | `castingNow(takeover, session)`, ou `carried` après un épisode suivant |
 | Diffusion active | `castActive` / `castActiveRef`, posés par l'écoute de la route AirPlay — possible dans n'importe quelle séance serveur, pas seulement une diffusion demandée depuis le lecteur natif |
 | Retour de diffusion | `returning` posé, `takeover` nul : le lecteur natif remonte à la position rendue, en pause si la TV s'est arrêtée d'elle-même |
@@ -112,6 +114,7 @@ terminé », sinon `loading` qui retombe dans `ActivePlayer`.
 | Diffusion demandée depuis le menu natif | `fallToStable("diffusion demandée", {...takeoverNow(), cast: true})` ; le sélecteur s'ouvre à `loadedmetadata` côté serveur | `ExperimentalPlayerHost`, `PlayerHost` |
 | Route AirPlay établie / perdue | ligne `cast` / ligne `fallback` (`cast: true`) ; si la diffusion venait du natif, `onCastEnded(position, paused = true)` | `useCastRoute` (`player/server/`, appelé par `ActivePlayer`) |
 | Bouton « revenir sur le téléphone » | `onCastEnded(position)` → `stepBack` → le natif remonte | `PlayerHost` `handleCastReturn` |
+| Le lien porte de nouveau l'original pendant une version allégée du lecteur serveur | `LinkClimb` : deux sondes, début du fichier lu d'avance (`prepareNative`), puis `onLinkBack` → `sessionBackToNative` ; le natif remonte à la même seconde, sur les mêmes pistes. Dans la page, Safari compris. Avec hls.js, à défaut, un meilleur palier par une nouvelle négociation | `PlayerHost` `handLinkBack`, `linkClimb.ts` (DECISIONS.md §78) |
 | Réduire / agrandir | `mode = mini` lève la pause de SWR et redemande les clés sans données ; `mode = full` la remet | `PlaybackProvider` |
 | Épisode suivant | l'arrêt est rapporté (sans l'attendre), `playback.advance` remplace l'objet `session` (`resumeAt: 0`) | les deux hôtes, `handleAdvance` → `advanceTo` (`player/playerClose.ts`, DECISIONS.md §114) |
 | Fin de fichier (serveur) | réduite ou sans épisode suivant → fermeture ; sinon `stop` Jellyfin seul, `resume()` si on relance | `ActivePlayer` écouteur `ended` |
@@ -207,6 +210,8 @@ stockée.
 | Minuteur d'abandon | pas prêt, pas d'erreur, pas de réseau perdu | après 35 s : `giveUpOnOpening` — `fallToStable`, ou l'écran « connexion trop lente » si le lien mesuré pendant l'ouverture l'explique (§77) | Passé la main / écran |
 | Lecture du lien (chaque seconde) | pas prêt, pas d'erreur, pas de réseau perdu, page visible | `decideOpening` (§78) : indice ; en « Automatique », préchauffage dès 8 s (`startPrewarm`), bascule à 10 s (très lente) ou 20 s (moyenne) → `fallToStable(SLOW_LINK_LIGHTER_REASON, relais lighter)` portant le palier ; la première image annule le préchauffage (`runner.drop`). Exécuté par `SlowLinkRunner` (`slowLinkRunner.ts`, commun aux deux lecteurs, DECISIONS.md §79) ; aucun tic après la première image (`pictureAtRef`, posé à l'instant de l'image) | Inchangé / Passé la main |
 | Saut sans image (chaque seconde) | prêt ; `runner.seekStarted` sur `seeking` arme le minuteur, `runner.seekDone` l'arrête sur `playing`, sur `seeked` en pause ou avec de quoi repartir (`HAVE_FUTURE_DATA`), sur `pause` posé ; un saut en pause n'est jamais une ouverture | après 10 s, `decideOpening` sur la mesure depuis le saut ; à 35 s, lenteur prouvée → bascule ou écran | Inchangé / Passé la main / écran |
+| Bascule fluide (`useFluidSwitch`, toutes les 500 ms) | permise à ce compte, `usable`, film en lecture | avance qui fond → version allégée dans le même lecteur ; puis plus bas, plus haut, ou l'original, ligne `source` à chaque passage. Sur un blocage, elle passe avant la ligne « Saccades » ci-dessous (`fluidUrgent`), qui reprend la main si elle ne peut rien | Inchangé |
+| La même, WebKit, quand le son doit changer de codec | `needsRebuild` | `rebuild` : nouvelle `MediaSource` sur le même `<video>`, même position, coupure courte et visible ; l'hôte et la séance du journal ne changent pas, aucune ligne `rebuild` (`rebuilt` sur la ligne `source`). Échec une fois l'ancienne source quittée → `onError` → `fallToStable`. Pas encore essayé sur un vrai appareil Apple | Inchangé / Passé la main |
 | Saccades | `waiting` compté (ni saut, ni ouverture) | 5 s → `diagCurrentWait` ; fin d'attente → `diagWaitEnded` ; réseau + lien sous le besoin → `StutterWatch` → `decidePlayback` : le 1er blocage préchauffe à sa première seconde, sans basculer (annulé après 60 s sans déclenchement, `EARLY_PREWARM_MS`) ; au déclenchement (5 s, le 3e, ou le 2e sous 60 % du besoin), préchauffage s'il n'y en a pas, bascule dès qu'il est prêt → `fallToStable(SLOW_LINK_STUTTER_REASON, relais lighter)` | Inchangé / Passé la main |
 | Tentatives réseau (`networkTrouble`) | une plage réessaie, ou hors ligne | `unstable` : « Connexion perdue ou instable… » sous la ligne ou la roue ; ni préchauffage ni bascule ; le renoncement attend | Inchangé |
 | Attente en pleine lecture (`stallAt`) | `waiting` après la première image, ni saut ni reprise | à 3 s, si des tentatives échouent pendant qu'elle dure (`stallUnstable`, retenu jusqu'à sa fin) : « Connexion perdue ou instable… » sous la roue ; effacée à `playing`, pause, saut, fin, reconstruction. Le temps regardé (`WatchedClock.stall`) est arrêté pendant toute attente (DECISIONS.md §97) | Inchangé |
@@ -511,6 +516,7 @@ banc ou une touche média y arriveraient, et le code le traite (`wantedAudioRef`
 | `fallback` | bascule vers le serveur (`takeover`, `cast`, `watched`) | fin de diffusion (`cast: true`) |
 | `error` | bascule impossible (pas de lecteur serveur) | refus de négociation, reconnexion Jellyfin, pas d'image en 20 s, erreur pendant une diffusion |
 | `rebuild` | source perdue, retour d'arrière-plan (`hiddenMs`) — **pas** pour un changement de piste, le plafond HDR ni un nouvel essai réseau | — |
+| `source` | un changement de source de la bascule fluide (DECISIONS.md §210) : `to`, `lighterMbps`, `fromMbps`, `rebuilt` ; bilan `fluid` sur `stop` | — |
 | `network` | coupure en pleine lecture — **pas** pendant le sondage ou l'attache | — |
 | `seek`, `stall`, `audio`, `subtitle-gen` | oui (`subtitle-gen` : « Générer des sous-titres », §70 — son sondage vit au-dessus des pipelines, une reconstruction ne le touche pas) | — |
 | `cast` | — | route AirPlay établie ; Chromecast chargé (`target: "chromecast"`, `device`) ; relais de la reprise par le serveur (`serverRelay`, écrit par le serveur, sans séance) |
@@ -524,7 +530,8 @@ diffusion. Le rechargement direct, lui, se lit : la ligne `fallback` du natif, p
 
 Les deux lecteurs, connexion lente (§78) : `slowLink` et `slowChoice` sur les lignes qui partent de toute
 façon (`opening`, `fallback`, `error`, `stop`, et `start` du serveur), jamais une ligne de plus ; une
-position que Jellyfin n'a pas reçue attend sur l'appareil (`unsentPosition.ts`).
+position que Jellyfin n'a pas reçue attend sur l'appareil (`unsentPosition.ts`). Un retour au natif se lit au `stop` du serveur
+(`why: "unmount"`, `diag.climbProbes`), puis au `start` du natif, dans une séance du journal à part.
 
 Les deux lecteurs : le bilan `stop` porte `identicalRetries` et `retryMotif` quand une reprise
 automatique en a rejoué une déjà échouée sans lecture entre-temps (registre des tentatives,

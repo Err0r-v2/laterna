@@ -53,6 +53,7 @@ flowchart TD
     AE --> N
     F -.->|"format que le navigateur refuse"| S["Lecteur serveur de secours<br/>(Jellyfin)"]
     F -.->|"connexion trop lente"| L["Version allégée<br/>préparée par le serveur"]
+    L -.->|"connexion rétablie"| F
     S --> N2["Lecture HLS"]
     L --> N2
 ```
@@ -171,7 +172,7 @@ recopiées telles quelles : rien n'est inventé.
 | **ASS / SSA** | ⚠️ le texte, sans la mise en forme |
 | **Fichiers texte à côté du film** (`.srt`, `.ass`…) | ✅ proposés avec ceux du fichier |
 | **Sous-titres forcés** | ✅ reconnus par leur drapeau, ou par leur seul titre |
-| **PGS, VobSub** (sous-titres en image) | ❌ non proposés dans le lecteur de l'appareil — en diffusion Chromecast, ils sont incrustés par le serveur |
+| **PGS, VobSub** (sous-titres en image) | ✅ dessinés sur l'appareil, à choisir à la main — absents du lecteur serveur ; en diffusion Chromecast, ils sont incrustés par le serveur |
 | **Sous-titres générés** | ✅ voir plus bas |
 
 **Bandes noires recadrées.** Beaucoup de films 2.39:1 sont livrés dans une image 16:9, bandes noires
@@ -226,12 +227,19 @@ sequenceDiagram
     S-->>L: Premier segment prêt
     L->>L: La lenteur se confirme, toujours pas d'image
     L->>S: Bascule sur la version allégée, même position
-    Note over L: « Passage en vidéo allégée »
+    Note over L: Aucun message : le panneau technique dit la version lue
     L->>L: Film poursuivi, même piste audio et mêmes sous-titres
 ```
 
 - **Version allégée** : HEVC si l'appareil le décode, sinon H.264 ; SDR ; 720p ou 1080p ; débit fixé
-  à la moitié du débit mesuré, et abaissé encore si nécessaire.
+  à la moitié du débit mesuré, 1,5 Mb/s au moins pour la première.
+- **Plus bas si nécessaire** : 1, puis 0,6, puis 0,35 Mb/s, en 480p, 360p et 240p, avec un son AAC stéréo de 128, 96
+  ou 64 kb/s. Le lecteur serveur sur Safari fait exception : il garde sa qualité jusqu'au retour à l'original.
+- **Retour en cours de film** : quand la connexion porte de nouveau l'original, le film y revient de lui-même, au même
+  endroit et sur les mêmes pistes. Le lecteur mesure deux fois avant de le faire, et prépare le début de l'original d'avance.
+- **Sans interruption** (bêta, réservé aux administrateurs par défaut, réglage `FLUID_SWITCH`) : le lecteur de l'appareil change de source
+  sans s'arrêter, descend et remonte palier par palier. Sur iPhone, iPad et Safari, il doit être refait quand le son change
+  de format : une coupure courte, sans recharger la page. Ce cas n'a pas encore été essayé sur un vrai appareil.
 - **Préparée d'avance** : quand la bascule arrive, le premier segment est déjà là.
 - Une préparation devenue inutile (l'image est arrivée) est annulée, et le serveur arrête son travail.
 - Réglage **Qualité** dans le menu ⋮ : *Automatique* (par défaut) ou *Originale*.
@@ -308,11 +316,12 @@ images clés, livraison audio, ordre des canaux — est dans [`DOC-TECH.md`](DOC
 
 ## Limites
 
-- **Pas de qualité adaptative continue** : sur une connexion trop lente, le passage à la version
-  allégée coûte quelques secondes d'interruption. Sur iPhone et iPad, Safari impose de recharger la
-  page pour ce passage, puis un toucher sur Lecture.
+- **Changement de qualité visible pour la plupart des comptes** : hors de la bascule sans interruption, réservée aux
+  administrateurs par défaut, le passage à la version allégée et le retour coûtent quelques secondes. Sur iPhone et iPad, Safari impose
+  de recharger la page pour passer à la version allégée, puis parfois un toucher sur Lecture.
+- **Sous 0,35 Mb/s** : il n'y a pas de version plus légère.
 - **TrueHD Atmos** : le 7.1 de base est restitué, pas les effets en hauteur.
-- **Sous-titres en image** (PGS, VobSub) : non affichés par le lecteur de l'appareil.
+- **Sous-titres en image** (PGS, VobSub) : non repris quand le film passe au lecteur serveur ou sur un téléviseur, et jamais choisis d'office.
 - **ASS / SSA** : texte seul, sans mise en forme.
 - **Anciens formats** (`.avi` en MPEG-4 ASP, VP9, MP3…) : lus par le lecteur serveur, qui
   réencode.

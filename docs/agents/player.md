@@ -264,9 +264,34 @@ reader `MseSource` sees. The older switch (§78, §209) stays for the opening an
 | steady fall down to 3 Mb/s | player change | about 6 s frozen in all |
 
 The join itself takes 2 to 350 ms and is not audible at the joins recorded (no gap above 5 ms). A cut longer than about 50 s
-still ends in « connexion perdue » and the older switch takes over.
-- Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 s48 m33"` on `stop` — down, back, return attempts, cancelled,
-  reloaded, seconds light, worst join in ms.
+still ends in « connexion perdue » and the older switch takes over. These runs predate the steps under 1.5 Mbit/s, which have been
+simulated only (`tools/bascule-fluide/simuler.sh`, the table of §210).
+
+- **Steps under 1.5 Mbit/s are fixed**: 1 / 0.6 / 0.35, in 480p / 360p / 240p, with AAC stereo at 128 / 96 / 64 kbit/s (`LOW_STEPS_BPS`,
+  `lighterAudioBps`). Never stereo AC-3: re-encoded by Jellyfin it comes out 6 dB louder and clips. The first lighter version, a
+  repair and the two-minute memory stay at 1.5 or more.
+- **Going down, segments judge** (`runningLate`): two in a row slower than they play, or one awaited more than 6 s, with less than 15 s of
+  lead. **Going up** (`raise`, `nextHeavier`): 20 s after the last change, 12 s of lead, the median of three segments, at least 1.5 times
+  better. Two readings of the link on purpose: the honest one goes down (`recentBps`), the generous one goes up (`sustainedBps`).
+- **WebKit cannot change the sound codec in a buffer**: the source is rebuilt on the same `<video>` (`needsRebuild`, `rebuild`,
+  `MseSource.reopen`), a short visible cut, no page reload. Never on the way up between two steps. **Not yet tried on a real Apple device**,
+  and WebKit on Linux does not prove it (neither `changeType` nor the audio encoder there).
+- Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 p2 k0 s48 m33"` on `stop` — steps down, back to the original, return
+  attempts, cancelled, reloaded, steps up (`p`), rebuilds (`k`), seconds light, worst join in ms. Letters: `fields()` in `fluidSwitch.ts`.
+- Who gets it: `FLUID_SWITCH` (`off`, `admins` by default, `tous`), sent as `fluidSwitch` by the `direct` route. Everyone else keeps §78 and §209.
+
+## The way back from the server player (DECISIONS §78)
+
+`LinkClimb` (`linkClimb.ts`) runs for every account during a lighter session of the server player: two probes on the original file, then
+the native player prepared ahead (`nativeWarmup.ts`) and the film handed back at the same second, on the same tracks.
+
+- **Only a film the native player left because of the link** (`nativeLeftForLink`): refused for a codec, it would fail again in a loop.
+- **The host's session is replaced, not the provider's** (`backToNative` in `PlayerHost`): the old handover no longer applies to it, a new one does.
+- **Steps change in the page with hls.js only**, down on stalls (its bytes are counted) as well as up. Safari's native HLS measures nothing and
+  would need a page reload: it keeps its step until the return. Without a gesture since the last reload, no return either: Safari
+  would refuse to start the new element.
+- `diag.climbProbes` on `stop` says what the probes read; `slowLink` says « retour préparé », « retour abandonné (…) », « retour au lecteur natif ».
+- Not measured yet: the cut once the native player is prepared, and Safari restarting the sound.
 
 ## The lab (`/labo`)
 
