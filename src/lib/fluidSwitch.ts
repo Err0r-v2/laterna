@@ -102,7 +102,7 @@ export type FluidState = "original" | "light";
  * Ce qu'est devenu un changement de piste demandé pendant une version allégée :
  * - `done` : elle joue, sur la nouvelle piste ;
  * - `unchanged` : c'était déjà celle qu'on entend ;
- * - `original` : l'original joue, à l'hôte de reconstruire comme pour tout changement ;
+ * - `original` : l'original joue et le restera, à l'hôte de reconstruire comme pour tout changement ;
  * - `replaced` : un autre changement, ou un autre lecteur, a pris la suite ;
  * - `failed` : à la bascule d'avant (§78) de porter la piste.
  */
@@ -289,6 +289,8 @@ export class FluidSwitch {
   private cut = false;
   /** Le changement de piste en cours. Le suivant l'interrompt ; rien d'autre ne se décide pendant ce temps. */
   private change: { track: number; abort: AbortController; done: Promise<TrackChange> } | null = null;
+  /** La version demandée pour ce changement. */
+  private changing: Preparation | null = null;
   private lightSince: number | null = null;
   private lightMs = 0;
   worstJoinMs = 0;
@@ -305,6 +307,14 @@ export class FluidSwitch {
   /** Le palier qui joue, ou `null`. */
   get step(): LighterStep | null {
     return this.playing?.step ?? null;
+  }
+  /**
+   * Le palier sur lequel changer de piste : celui qui joue, ou celui qui se prépare parce que le lien ne porte pas l'original. Refait sur
+   * l'original, le lecteur perdait son avance et la version presque prête : dix à dix-neuf secondes figées (29/12/2026).
+   */
+  get trackStep(): LighterStep | null {
+    const coming = this.preparation?.state !== "failed" && !this.recovered() ? this.preparation?.step : null;
+    return this.playing?.step ?? this.changing?.step ?? coming ?? null;
   }
   /** Pour le panneau technique. */
   live(): FluidLive {
@@ -1014,7 +1024,7 @@ export class FluidSwitch {
   changeTrack(track: number): Promise<TrackChange> {
     // La piste déjà cochée, ou déjà demandée : rien à défaire de ce qui se prépare.
     if (this.change?.track === track) return this.change.done;
-    if (!this.change && this.playing && this.host.playback()?.fluid?.track === track) return Promise.resolve("unchanged");
+    if (!this.change && this.host.playback()?.fluid?.track === track) return Promise.resolve("unchanged");
     this.change?.abort.abort();
     const own = { track, abort: new AbortController(), done: Promise.resolve<TrackChange>("replaced") };
     this.change = own;
@@ -1023,7 +1033,7 @@ export class FluidSwitch {
 
   private async runChange(track: number, asked: AbortSignal, replaced: () => boolean): Promise<TrackChange> {
     /** Le lien est tombé et une plus légère se préparait : autant demander celle-là. */
-    const lower = this.preparation && !this.preparation.raising ? this.preparation.step : null;
+    const lower = (this.preparation?.raising ? null : this.preparation?.step) ?? (this.playing ? null : this.changing?.step) ?? null;
     this.cancel("la piste change");
     let mine = false;
     let accepted = false;
@@ -1036,12 +1046,13 @@ export class FluidSwitch {
       if (replaced()) return "replaced";
       const fluid = this.host.playback()?.fluid;
       const before = this.playing;
-      if (!fluid || !before) return "original";
+      const step = lower ?? before?.step;
+      if (!fluid || !step) return "original";
       if (fluid.track === track) return "unchanged";
       this.busy = mine = true;
       const from = fluid.leadS;
       const began = performance.now();
-      const preparation: Preparation = { step: lower ?? before.step, state: "running", opened: null, startedAt: began, readyMs: null, cancelled: false, abort: new AbortController(), raising: false, track };
+      const preparation: Preparation = { step, state: "running", opened: null, startedAt: began, readyMs: null, cancelled: false, abort: new AbortController(), raising: false, track };
       const { signal } = preparation.abort;
       // Acceptée, elle joue : la demande suivante ne la coupe plus, elle la remplacera comme n'importe quelle version.
       const abandon = () => {
@@ -1050,7 +1061,10 @@ export class FluidSwitch {
         preparation.abort.abort();
       };
       asked.addEventListener("abort", abandon, { once: true });
-      fluid.suspendLight(true);
+      this.changing = preparation;
+      this.cut = false;
+      if (before) fluid.suspendLight(true);
+      else fluid.suspendOriginal(true);
       this.host.log().note(`piste ${track} demandée à ${Math.round(fluid.headS)} s : ${mbps(preparation.step.targetBps)} Mb/s, ${from.toFixed(1)} s d'avance`);
       const limit = this.trackLimit(preparation);
       try {
@@ -1066,18 +1080,23 @@ export class FluidSwitch {
             this.segments.begin(opened, null);
             // Le tampon a désormais le son de celle-ci : c'est lui que les suivantes garderont (`soundAsked`).
             this.rebuilt = false;
-            before.stop();
+            before?.stop();
             if (this.closed) opened.stop();
           });
           if (!accepted) await pause(200);
         }
         if (replaced()) return "replaced";
-        if (!accepted) return "failed";
+        if (!accepted) return before ? "failed" : "original";
         this.known.set(opened.session, { step: opened.step, at: fluid.lastJoin?.joinAt ?? null });
-        this.policy?.trackChanged(performance.now() / 1000);
+        if (before) this.policy?.trackChanged(performance.now() / 1000);
+        else {
+          this.policy?.switchedToLight(performance.now() / 1000);
+          this.counts.down += 1;
+          this.lightSince ??= performance.now();
+        }
         this.counts.rebuilt += 1;
         this.host.changed("light");
-        this.note(`reconstruite sur la piste ${track}`, opened.step, from, preparation.readyMs, before.step);
+        this.note(`reconstruite sur la piste ${track}`, opened.step, from, preparation.readyMs, before?.step);
         return "done";
       } finally {
         clearInterval(limit);
@@ -1086,13 +1105,16 @@ export class FluidSwitch {
     } catch (error) {
       if (replaced()) return "replaced";
       this.host.log().note(`piste ${track} impossible ici (${(error instanceof Error ? error.message : String(error)).slice(0, 80)})`);
-      return "failed";
+      return this.playing ? "failed" : "original";
     } finally {
       if (mine) this.busy = false;
       if (!replaced()) {
         this.change = null;
         // Renoncé, ou revenu à la piste qui joue : elle reprend où elle en était.
-        if (!accepted && this.playing) this.host.playback()?.fluid?.suspendLight(false);
+        this.changing = null;
+        const fluid = this.host.playback()?.fluid;
+        if (!accepted && this.playing) fluid?.suspendLight(false);
+        else if (!accepted) fluid?.suspendOriginal(false);
       }
     }
   }

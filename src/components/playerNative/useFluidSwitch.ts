@@ -188,7 +188,9 @@ export function useFluidSwitch({
   const changeTrack = useCallback((track: number) => fluidRef.current?.changeTrack(track) ?? Promise.resolve<TrackChange>("original"), []);
   /** Le palier allégé qui joue, ou `null` : l'original. */
   const step = useCallback(() => fluidRef.current?.step ?? null, []);
+  /** Le palier sur lequel changer de piste, ou `null` : sur l'original — voir `FluidSwitch.trackStep`. */
+  const trackStep = useCallback(() => fluidRef.current?.trackStep ?? null, []);
   /** Ce que le panneau technique en montre, à l'instant où on le lit. */
   const live = useCallback(() => fluidRef.current?.live() ?? null, []);
-  return { source, opened, closed, urgent, usable, fields, step, live, changeTrack };
+  return { source, opened, closed, urgent, usable, fields, step, live, changeTrack, trackStep };
 }

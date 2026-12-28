@@ -1614,7 +1614,7 @@ export function ExperimentalPlayerHost({
 
   /** Réserve et sous-titres en images quand la source change (§210) — posé par `startRemux`, qui les tient. */
   const sourceChangedRef = useRef<(state: FluidState) => void>(() => {});
-  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, usable: fluidUsable, fields: fluidFields, step: fluidStep, changeTrack: fluidChangeTrack, live: fluidLiveNow } = useFluidSwitch({
+  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, usable: fluidUsable, fields: fluidFields, step: fluidStep, changeTrack: fluidChangeTrack, trackStep: fluidTrackStep, live: fluidLiveNow } = useFluidSwitch({
     itemId,
     info,
     audioTracks: tracks.audio,
@@ -3055,8 +3055,9 @@ export function ExperimentalPlayerHost({
       // Tout changement de piste reconstruit le lecteur à la même position, directement
       // sur la nouvelle piste — le mécanisme qui le relève déjà d'une coupure. Voir
       // `requestAudioTrack` pour pourquoi il n'y a plus d'autre façon de changer.
-      // Pendant une version allégée (§210), le lien ne porte pas l'original : la même version est redemandée avec l'autre piste.
-      const step = fluidStep();
+      // Pendant une version allégée (§210), le lien ne porte pas l'original : la même version est redemandée avec l'autre piste. De
+      // même si elle se préparait : la nouvelle piste arrive directement par elle.
+      const step = fluidTrackStep();
       const request = step ? "rebuild" : playback.requestAudioTrack(id);
       if (request === "refused") {
         // Fichier sans index, en cours de film : l'avertissement est déjà affiché, la

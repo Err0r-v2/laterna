@@ -35,9 +35,9 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
 }));
 
 /** Un film en version allégée sur la piste 2 ; le fichier en a trois. */
-async function bench({ ask }: { ask?: (track: number) => Promise<void> } = {}) {
+async function bench({ ask, until = "light" }: { ask?: (track: number) => Promise<void>; until?: "light" | "preparing" } = {}) {
   const [asked, stopped]: [{ track: number; mbps: number; codec?: string; copied?: boolean; at: number }[], number[]] = [[], []];
-  const [suspended, reports]: [boolean[], Record<string, unknown>[]] = [[], []];
+  const [suspended, original, reports]: [boolean[], boolean[], Record<string, unknown>[]] = [[], [], []];
   const state = { track: 2, wanted: 2, mbps: 5, lead: 14, accept: true, blocked: false, mute: false };
   const fluid = {
     get leadS() {
@@ -59,7 +59,10 @@ async function bench({ ask }: { ask?: (track: number) => Promise<void> } = {}) {
     awaitedMs: 1,
     stageAhead: false,
     yieldLink: () => {},
-    suspendOriginal: () => false,
+    suspendOriginal: (held: boolean) => {
+      original.push(held);
+      return held;
+    },
     suspendLight: (held: boolean) => void suspended.push(held),
     joinIndex: () => 0,
     warmReload: () => {},
@@ -105,17 +108,17 @@ async function bench({ ask }: { ask?: (track: number) => Promise<void> } = {}) {
       await vi.advanceTimersByTimeAsync(500);
     }
   };
-  for (let i = 0; i < 60 && sw.state !== "light"; i++) {
+  for (let i = 0; i < 60 && (until === "light" ? sw.state !== "light" : sw.live().next === null); i++) {
     state.lead = Math.max(2, state.lead - 0.25);
     await run(0.5);
   }
-  expect(sw.state).toBe("light");
+  expect(sw.state).toBe(until === "light" ? "light" : "original");
   state.lead = 20;
   const change = (track: number) => {
     state.wanted = track;
     return sw.changeTrack(track);
   };
-  return { sw, fluid, state, asked, stopped, suspended, reports, run, change };
+  return { sw, fluid, state, asked, stopped, suspended, original, reports, run, change };
 }
 
 /** Une réponse que le test libère. */
@@ -273,7 +276,7 @@ describe("changer de piste pendant une version allégée", () => {
   });
 
   it("l'original joue : à l'hôte de reconstruire", async () => {
-    const sw = new FluidSwitch({ playback: () => ({ fluid: { cancelStage: () => {} } }), log: () => new SlowLog() } as unknown as FluidHost);
+    const sw = new FluidSwitch({ playback: () => ({ fluid: { cancelStage: () => {}, suspendOriginal: () => false } }), log: () => new SlowLog() } as unknown as FluidHost);
     expect(await sw.changeTrack(3)).toBe("original");
   });
 
@@ -389,6 +392,37 @@ describe("changer de piste pendant une version allégée", () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(await same).toBe("unchanged");
     expect(inner.preparation).not.toBeNull();
+    b.sw.close();
+  });
+
+  it("l'original joue encore, une version allégée se prépare : la nouvelle piste arrive directement par elle", async () => {
+    const b = await bench({ until: "preparing" });
+    const step = b.sw.trackStep!;
+    expect(step.targetBps).toBeGreaterThan(0);
+    const done = b.change(3);
+    expect(b.sw.trackStep).toEqual(step);
+    await b.run(1);
+    expect(await done).toBe("done");
+    expect(b.original[0]).toBe(true);
+    expect(b.stopped).toEqual([2]);
+    expect([b.sw.state, b.sw.step, b.sw.counts.down]).toEqual(["light", step, 1]);
+    b.sw.close();
+  });
+
+  it("la même, refusée par Jellyfin : l'original reprend, à l'hôte de reconstruire dessus", async () => {
+    const b = await bench({ until: "preparing", ask: (track) => (track === 2 ? Promise.resolve() : Promise.reject(new Error("négociation 500"))) });
+    const done = b.change(3);
+    await b.run(1);
+    expect(await done).toBe("original");
+    expect(b.original.at(-1)).toBe(false);
+    expect(b.sw.state).toBe("original");
+    b.sw.close();
+  });
+
+  it("la même, le lien largement revenu : rien d'allégé, la reconstruction ordinaire", async () => {
+    const b = await bench({ until: "preparing" });
+    b.state.mbps = 80;
+    expect(b.sw.trackStep).toBeNull();
     b.sw.close();
   });
 });

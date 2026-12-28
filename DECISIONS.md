@@ -12153,6 +12153,10 @@ Qui fait quoi, et rien d'autre ne décide :
     mégaoctet ou plus, sur un lien qui ne le porte pas. Il garde le décalage de présentation déjà dans le tampon (`sameDelayAs`).
   - Une seule demande à la fois : la suivante interrompt la précédente, un passage ou un essai en cours aussi. Revenir à la piste
     qu'on entend rend la lecture à la version qui joue.
+  - **De même quand la version allégée se prépare encore** (`trackStep`) : le lien ne porte pas l'original, et reconstruire dessus jetait
+    l'avance et la préparation, dix à dix-neuf secondes figées (Chromium, Firefox à 3 Mb/s). Lien revenu (`recovered`) : l'original.
+  - Une version rendue ne prend plus la place, même si la lecture en cours finissait de s'arrêter (`cancelled`, relu au dernier instant) ;
+    acceptée, l'abandon de la demande qui l'a créée ne la coupe plus.
   - Trente secondes (`TRACK_LIMIT_MS`, page cachée non comptée), un refus de Jellyfin ou une source qui ne se refait pas : le lecteur
     serveur porte la piste, comme avant, avec la même raison (`linkClimb.ts` la lit).
 
