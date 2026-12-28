@@ -319,6 +319,15 @@ export class FluidPolicy {
     return this.everLed;
   }
 
+  /**
+   * Le film part. Ce que l'ouverture a fait croire du lien s'oublie : elle se mesure toujours trop basse, et trois secondes de départ
+   * retenu suffisaient à préparer une version allégée sur un lien de 24 Mb/s, pour un film de 20 (28/12/2026).
+   */
+  started(): void {
+    this.slowSince = this.goodSince = this.silentSince = this.quietSince = null;
+    this.leads = [];
+  }
+
   /** L'original joue. */
   original(tick: FluidTick): FluidAction {
     const { now, leadS, prepared, spare, lightBps } = tick;

@@ -12084,6 +12084,8 @@ Qui fait quoi, et rien d'autre ne décide :
   128 Kio ; un bout reçu à 3 Mb/s rend le morceau entier, à 8 Mb/s l'avance entière, et la première image rend tout. Le débit
   se compte depuis les en-têtes : un disque qui met 1,5 s à répondre passait pour un lien lent. Cela ne dépend
   d'aucun réglage du proxy. Coût : un aller-retour, et seulement si l'en-tête vient de l'appareil.
+- **Au départ du film, le jugement du lien repart de zéro** (`FluidPolicy.started`). Il se fait maintenant pendant le départ retenu, et une
+  ouverture se mesure toujours trop basse : un film de 20 Mb/s sur un lien de 24 partait en version allégée dès la troisième seconde.
 - **Ce qui n'est pas couvert.** Un lien qui s'effondre une seconde après une ouverture rapide : l'avance entière est déjà en file chez le
   proxy, et le film attend qu'elle passe (plus d'une minute à 0,3 Mb/s). Et une ouverture où rien n'est sur l'appareil : l'en-tête
   et l'index pèsent 2 Mio, soit 34 s à 0,5 Mb/s, avant que la bascule existe.

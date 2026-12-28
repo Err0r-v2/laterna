@@ -548,6 +548,18 @@ it("une ouverture qui retient son départ n'est pas une pause : la version allé
   w.fluidSwitch.close();
 });
 
+it("un départ retenu sur un lien qui se mesure bas ne prépare rien quand le lien suffit au film", async () => {
+  const w = world({ opening: 0 });
+  w.video.paused = true;
+  w.startHeld.on = true;
+  await w.run(8, 10);
+  w.startHeld.on = false;
+  w.video.paused = false;
+  await w.run(40, 24);
+  expect(w.asked).toEqual([]);
+  w.fluidSwitch.close();
+});
+
 it("rien d'arrivé en huit secondes d'ouverture : la plus légère d'emblée, jamais 1,5 qu'il faudrait redemander", async () => {
   const w = world({ opening: 0 });
   await w.run(30, 0);

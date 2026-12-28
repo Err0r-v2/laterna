@@ -396,6 +396,9 @@ export class FluidSwitch {
     return video.paused && !this.host.playback()?.openingHold();
   }
 
+  /** Le départ est encore retenu par l'ouverture. */
+  private heldStart = false;
+
   private tick(): void {
     try {
       const { host } = this;
@@ -419,6 +422,11 @@ export class FluidSwitch {
       }
       // Un saut ne remet rien à zéro : le lien, lui, n'a pas changé de place.
       this.lastHead = video.currentTime;
+      if (video.paused) this.heldStart = !this.paused(video);
+      else if (this.heldStart) {
+        this.heldStart = false;
+        this.policy.started();
+      }
       // Une version allégée joue : ses échecs à en trouver une plus légère n'interdisent pas le retour à l'original.
       if (this.paused(video) || (!this.playing && this.failures >= MAX_FAILURES)) return;
       const { preparation } = this;
