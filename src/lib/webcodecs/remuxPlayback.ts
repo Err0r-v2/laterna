@@ -407,6 +407,8 @@ export interface FluidPort {
   readonly stageAhead: boolean;
   /** L'original se lit un morceau à la fois, et laisse le reste du lien à une autre demande — tout de suite avec `now`. */
   yieldLink(yielded: boolean, now?: boolean): void;
+  /** Depuis combien de temps l'original attend un morceau sans rien recevoir. Zéro : il ne demande rien. */
+  readonly awaitedMs: number;
   joinIndex(session: LightSession): number | null;
   toLight(session: LightSession, reload: boolean): Promise<boolean>;
   stage(enough: (seconds: number, bytes: number) => boolean): Promise<boolean>;
@@ -622,6 +624,9 @@ export class RemuxPlayback {
       get stageAhead() {
         const at = self.dual?.stagedAt ?? null;
         return at !== null && at + delay() > ends().head + 0.75;
+      },
+      get awaitedMs() {
+        return self.source.networkSilentMs?.() ?? 0;
       },
       yieldLink: (yielded, now) => {
         self.source.holdReadahead?.(yielded);

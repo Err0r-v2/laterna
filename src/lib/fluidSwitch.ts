@@ -32,6 +32,7 @@ import { isWebKit } from "@/lib/webkitEngine";
 const TICK_MS = 500;
 const MEASURE_MS = 15_000;
 const RECENT_MS = 4_000;
+const AWAITED_MS = 2_000;
 /** La négociation et le premier segment : au-delà, la préparation est perdue. */
 const PREPARE_LIMIT_MS = 45_000;
 /** Un lien muet ne dit rien de la demande : elle est refaite, sans compter ce temps ni l'échec. */
@@ -126,7 +127,10 @@ export class FluidSwitch {
     return readLink(this.host.measure(MEASURE_MS), null).bps;
   }
   private link(): LinkReading {
-    return readLink(this.host.measure(MEASURE_MS), this.host.measure(RECENT_MS));
+    const reading = readLink(this.host.measure(MEASURE_MS), this.host.measure(RECENT_MS));
+    // Tampon plein, l'original ne demande rien : ce n'est pas le lien qui se tait. Pris pour lui, chaque retour à l'original
+    // en préparait une autre cinq secondes après (28/12/2026).
+    return { ...reading, quiet: reading.quiet && (this.host.playback()?.fluid?.awaitedMs ?? 0) >= AWAITED_MS };
   }
   /** Le débit sur lequel choisir une version : rien d'arrivé, rien de promis, donc la plus légère. */
   private stepBps(): number | null {
