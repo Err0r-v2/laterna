@@ -2266,7 +2266,14 @@
       "describeLighter": "Slow connection: the server re-encodes the video at {rate} so playback can continue.",
       "lighterSwitchedAt": "Automatic switch (slow connection) at {position}",
       "lighterSwitched": "Automatic switch (slow connection)",
-      "lighterInherited": "Lighter version carried over from the previous playback (less than 2 min earlier)"
+      "lighterInherited": "Lighter version carried over from the previous playback (less than 2 min earlier)",
+      "fluidNext": "Up next",
+      "fluidPreparing": "{rate} version being prepared",
+      "fluidReady": "{rate} version ready",
+      "fluidLighterAt": "{rate} version from {position}",
+      "fluidOriginalAt": "back to the original from {position}",
+      "fluidTrying": "trying to return to the original",
+      "trackOriginal": "Original track"
     },
     "experimental": {
       "title": "The experimental player could not play this file",

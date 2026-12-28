@@ -2266,7 +2266,14 @@
       "describeLighter": "Langsame Verbindung: Der Server codiert das Video mit {rate} neu, damit die Wiedergabe weiterläuft.",
       "lighterSwitchedAt": "Automatischer Wechsel (langsame Verbindung) bei {position}",
       "lighterSwitched": "Automatischer Wechsel (langsame Verbindung)",
-      "lighterInherited": "Leichtere Version von der vorherigen Wiedergabe übernommen (vor weniger als 2 Min.)"
+      "lighterInherited": "Leichtere Version von der vorherigen Wiedergabe übernommen (vor weniger als 2 Min.)",
+      "fluidNext": "Als Nächstes",
+      "fluidPreparing": "Version mit {rate} wird vorbereitet",
+      "fluidReady": "Version mit {rate} bereit",
+      "fluidLighterAt": "Version mit {rate} ab {position}",
+      "fluidOriginalAt": "zurück zum Original ab {position}",
+      "fluidTrying": "Rückkehr zum Original wird versucht",
+      "trackOriginal": "Originalspur"
     },
     "experimental": {
       "title": "Der experimentelle Player konnte diese Datei nicht abspielen",

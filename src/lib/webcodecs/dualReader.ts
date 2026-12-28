@@ -45,7 +45,7 @@ export class DualReader implements SegmentReader {
   private stageRun = 0;
   private servedStartS: number | null = null;
   /** De quelle source vient ce qui est dans le tampon, à partir de chaque instant (horloge du fichier). */
-  private spans: { from: number; kind: Kind }[] = [{ from: -Infinity, kind: "original" }];
+  private spans: { from: number; kind: Kind; session: LightSession | null }[] = [{ from: -Infinity, kind: "original", session: null }];
 
   constructor(
     private readonly original: Remuxer,
@@ -169,8 +169,18 @@ export class DualReader implements SegmentReader {
   /** Tout ce qui suit cet instant vient désormais de cette source : le reste est retiré, ou va être relu. */
   private mark(from: number, kind: Kind): void {
     this.spans = this.spans.filter((s) => s.from < from);
-    if (this.spans.at(-1)?.kind !== kind) this.spans.push({ from, kind });
+    const session = kind === "light" ? this.light : null;
+    const last = this.spans.at(-1);
+    if (last?.kind !== kind || last.session !== session) this.spans.push({ from, kind, session });
     if (this.spans.length > 32) this.spans.splice(1, 1);
+  }
+
+  /**
+   * La version allégée d'où vient l'image de cet instant, ou `null` : l'original. Pas `session` : la source change dès que
+   * le raccord est accepté, jusqu'à dix secondes avant que la tête n'y arrive — le panneau technique dit ce qui se voit.
+   */
+  sessionAt(seconds: number): LightSession | null {
+    return this.spans.findLast((s) => s.from <= seconds)?.session ?? null;
   }
 
   // ——— ce que MseSource demande ———

@@ -6,6 +6,7 @@ import {
   STAGE_ABORT_LEAD_S,
   STALLED_LEAD_S,
   STAGE_LIMIT_S,
+  STAGE_NEAR,
   STAGE_MAX_BYTES,
   STAGE_SECONDS,
   URGENT_EMPTY_IN_S,
@@ -73,6 +74,32 @@ export interface FluidHost {
 
 export type FluidState = "original" | "light";
 
+/** Ce que le panneau technique montre de la bascule, lu à chaque tour : ce qui est à l'écran, ce qui arrive, ce qui suit. */
+export interface FluidLive {
+  /** La version allégée **à l'écran** ; `null` : l'original. */
+  shown: {
+    step: LighterStep;
+    /** Où elle a commencé (horloge du lecteur). */
+    at: number | null;
+    videoCodec: string;
+    audioCodec: string | null;
+    width: number | null;
+    height: number | null;
+    /** Son débit réel, mesuré sur les segments reçus ; le débit demandé tant qu'aucun n'est là. */
+    bps: number;
+  } | null;
+  /** Ce que le lien porte en ce moment, avant même que cela se voie ; `null` : l'original. */
+  loading: { step: LighterStep; bps: number } | null;
+  next: FluidNext | null;
+  /** Jellyfin encode pour cette lecture, à l'écran ou d'avance. */
+  encoding: boolean;
+}
+export type FluidNext =
+  | { kind: "preparing" | "ready"; bps: number }
+  /** Déjà raccordé : l'image change à cette position. `bps` nul : l'original. */
+  | { kind: "coming"; bps: number | null; at: number }
+  | { kind: "trying" };
+
 interface Opened {
   /** Où l'encodeur est parti. Un segment d'avant l'oblige à repartir, quelques secondes de plus. */
   from: number;
@@ -104,6 +131,10 @@ export class FluidSwitch {
   private holding = false;
   /** Bascules, retours, essais ratés — au bilan de la séance. */
   readonly counts = { down: 0, up: 0, tries: 0, cancelled: 0, reloads: 0 };
+  /** Le palier de chaque version ouverte, et où elle a commencé : l'image d'avant peut encore être à l'écran. */
+  private readonly known = new WeakMap<LightSession, { step: LighterStep; at: number | null }>();
+  /** L'original se lit à côté, pour y revenir. */
+  private trying = false;
   private lightSince: number | null = null;
   private lightMs = 0;
   worstJoinMs = 0;
@@ -120,6 +151,38 @@ export class FluidSwitch {
   /** Le palier qui joue, ou `null`. */
   get step(): LighterStep | null {
     return this.playing?.step ?? null;
+  }
+  /** Pour le panneau technique. */
+  live(): FluidLive {
+    const fluid = this.host.playback()?.fluid ?? null;
+    const video = this.host.video();
+    const { playing, preparation } = this;
+    const onScreen = fluid?.onScreen ?? null;
+    const known = onScreen ? this.known.get(onScreen) : undefined;
+    let next: FluidNext | null = null;
+    if (fluid && onScreen !== (playing?.session ?? null)) {
+      const at = fluid.lastJoin?.joinAt ?? null;
+      // Accepté mais pas encore posé : la position du raccord d'avant ne dirait rien.
+      if (at !== null && at > (video?.currentTime ?? 0)) next = { kind: "coming", bps: playing?.step.targetBps ?? null, at };
+    } else if (this.trying) next = { kind: "trying" };
+    else if (preparation?.state === "running") next = { kind: "preparing", bps: preparation.step.targetBps };
+    else if (preparation?.state === "ready") next = { kind: "ready", bps: preparation.step.targetBps };
+    return {
+      shown:
+        onScreen && known
+          ? {
+              ...known,
+              videoCodec: onScreen.video.codec,
+              audioCodec: onScreen.audio?.codec ?? null,
+              width: video?.videoWidth || null,
+              height: video?.videoHeight || null,
+              bps: onScreen.mediaBps ?? known.step.targetBps,
+            }
+          : null,
+      loading: playing ? { step: playing.step, bps: playing.session.mediaBps ?? playing.step.targetBps } : null,
+      next,
+      encoding: playing !== null || preparation?.state === "running" || preparation?.state === "ready",
+    };
   }
   /** Sait-elle encore agir ici ? Sinon la bascule d'avant garde ses règles. */
   get usable(): boolean {
@@ -313,6 +376,7 @@ export class FluidSwitch {
       stop();
       throw error;
     }
+    this.known.set(session, { step, at: null });
     const opened: Opened = {
       from: at,
       step,
@@ -406,6 +470,7 @@ export class FluidSwitch {
         // Refusée au moment de passer (un saut, une coupure) : la préparation reste, elle resservira.
         return;
       }
+      this.known.set(opened.session, { step: opened.step, at: fluid.lastJoin?.joinAt ?? null });
       this.policy?.switchedToLight(performance.now() / 1000);
       this.counts.down += 1;
       if (reload) this.counts.reloads += 1;
@@ -430,10 +495,12 @@ export class FluidSwitch {
     if (this.busy || !fluid || !video || !this.playing) return;
     this.busy = true;
     const forced = !this.host.allowed() || this.host.trial === true;
+    this.trying = true;
     this.counts.tries += 1;
     const began = performance.now();
     const tookS = () => (performance.now() - began) / 1000;
     let read = 0;
+    let first: { seconds: number; tookS: number } | null = null;
     const watch = setInterval(() => {
       if (this.closed || video.seeking || (!forced && (fluid.leadS < STAGE_ABORT_LEAD_S || tookS() > STAGE_LIMIT_S))) fluid.cancelStage();
     }, 250);
@@ -441,14 +508,15 @@ export class FluidSwitch {
       const enough = await fluid
         .stage((seconds, bytes) => {
           read = seconds;
+          first ??= { seconds, tookS: tookS() };
           return seconds >= STAGE_SECONDS || bytes >= STAGE_MAX_BYTES;
         })
         .catch(() => false);
       const stageS = tookS();
-      if (!enough || this.closed || (!forced && !FluidPolicy.carries(read, stageS))) {
+      if (!enough || this.closed || (!forced && !FluidPolicy.carries(read, stageS, first))) {
         fluid.cancelStage();
-        this.policy?.stageFailed(performance.now() / 1000);
-        this.host.log().note(`retour à l'original remis (${read.toFixed(0)} s lues en ${stageS.toFixed(0)} s, ${why})`);
+        this.policy?.stageFailed(performance.now() / 1000, read >= STAGE_NEAR * stageS || this.silent());
+        this.host.log().note(`retour à l'original remis (${read.toFixed(1)} s lues en ${stageS.toFixed(1)} s, ${why})`);
         return;
       }
       const from = fluid.leadS;
@@ -479,6 +547,7 @@ export class FluidSwitch {
       this.policy?.stageFailed(performance.now() / 1000);
     } finally {
       clearInterval(watch);
+      this.trying = false;
       this.busy = false;
     }
   }

@@ -84,6 +84,26 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(frozen).toBeLessThan(1);
   });
 
+  it("le retour se juge sans le démarrage de la connexion, mais l'ensemble doit aller plus vite que la lecture", () => {
+    expect(FluidPolicy.carries(8, 7)).toBe(false);
+    expect(FluidPolicy.carries(8, 7, { seconds: 2, tookS: 2.6 })).toBe(true);
+    expect(FluidPolicy.carries(8, 9, { seconds: 2, tookS: 5 })).toBe(false);
+    // Pas assez lu après le premier morceau : il ne reste rien à juger.
+    expect(FluidPolicy.carries(5, 4.5, { seconds: 4, tookS: 4.4 })).toBe(false);
+  });
+
+  it("un essai manqué de peu n'allonge pas l'attente du suivant ; un échec franc, si", () => {
+    const good = { leadS: 30, linkBps: NEED * 2, lightBps: LIGHT, prepared: "none" as const };
+    const next = (near: boolean) => {
+      const policy = new FluidPolicy(NEED);
+      policy.switchedToLight(0);
+      for (const t of [40, 100, 200]) policy.stageFailed(t, near);
+      for (let t = 200; ; t += 1) if (policy.light({ ...good, now: t }) === "stage") return t - 200;
+    };
+    expect(next(true)).toBe(40);
+    expect(next(false)).toBe(135);
+  });
+
   it("une mesure basse sur une avance qui reste pleine : la préparation est rendue, sans en refaire une aussitôt", () => {
     const policy = new FluidPolicy(NEED);
     const seen: string[] = [];
@@ -306,6 +326,24 @@ describe("un lecteur, deux sources (DualReader)", () => {
     dual.toLight(session, { head: 20, image: 31, sound: null });
     expect(dual.keyframeAtOrBefore(28)).toBe(25);
     expect(dual.keyframeAtOrBefore(35)).toBe(33);
+  });
+
+  it("dit quelle version est à l'écran, pas celle qui se charge : le raccord précède l'image de plusieurs secondes", async () => {
+    const { dual, session } = reader();
+    dual.toLight(session, { head: 20, image: 31, sound: null });
+    expect(dual.active).toBe("light");
+    expect(dual.sessionAt(20)).toBeNull();
+    expect(dual.sessionAt(30)).toBe(session);
+    const lower = { ...session } as LightSession;
+    dual.toLight(lower, { head: 31, image: 40, sound: null });
+    expect(dual.sessionAt(34)).toBe(session);
+    expect(dual.sessionAt(39)).toBe(lower);
+    await dual.stage(41, (seconds) => seconds >= 8);
+    // Le banc n'a pas d'en-tête à rendre ; la source, elle, a déjà changé.
+    expect(() => dual.toOriginal({ head: 40, image: 48, sound: null })).toThrow("en-tête");
+    expect(dual.active).toBe("original");
+    expect(dual.sessionAt(41)).toBe(lower);
+    expect(dual.sessionAt(46)).toBeNull();
   });
 
   it("l'original préparé à côté ne se rejoint que lorsqu'il tombe dans l'avance ; un saut l'efface", async () => {

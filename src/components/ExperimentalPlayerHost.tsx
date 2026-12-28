@@ -132,7 +132,7 @@ import { useAudioLabels, useElapsedSince, useSubtitleLabels } from "@/components
 import { nativeFrameStyle } from "@/components/playerNative/nativeFrameStyle";
 import { useNativeBenchBridge } from "@/components/playerNative/useNativeBenchBridge";
 import { useFluidSwitch } from "@/components/playerNative/useFluidSwitch";
-import type { FluidState } from "@/lib/fluidSwitch";
+import type { FluidLive, FluidState } from "@/lib/fluidSwitch";
 import { useNativeSessionRecord } from "@/components/playerNative/useNativeSessionRecord";
 import { useNativeSlowLink } from "@/components/playerNative/useNativeSlowLink";
 import { useNativeSubtitleLanes } from "@/components/playerNative/useNativeSubtitleLanes";
@@ -410,6 +410,8 @@ export function ExperimentalPlayerHost({
   const needBpsRef = useRef<number | null>(null);
   /** Le lien tel que le panneau technique le montre en direct (§77) — lu avec les diagnostics. */
   const [linkLive, setLinkLive] = useState<LinkReading | null>(null);
+  /** La bascule fluide telle que le panneau la montre, relue avec le reste. */
+  const [fluidLive, setFluidLive] = useState<FluidLive | null>(null);
   /**
    * The network is gone, and the film is waiting for it rather than for anything else.
    *
@@ -1594,7 +1596,7 @@ export function ExperimentalPlayerHost({
 
   /** Réserve et sous-titres en images quand la source change (§210) — posé par `startRemux`, qui les tient. */
   const sourceChangedRef = useRef<(state: FluidState) => void>(() => {});
-  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, fields: fluidFields, step: fluidStep } = useFluidSwitch({
+  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, fields: fluidFields, step: fluidStep, live: fluidLiveNow } = useFluidSwitch({
     itemId,
     info,
     audioTracks: tracks.audio,
@@ -1821,13 +1823,18 @@ export function ExperimentalPlayerHost({
       }
       // Le lien (§77) : pendant l'ouverture, le compteur qui suit chaque octet ; ensuite, les
       // trente dernières secondes de requêtes du moteur. `readLink` ne lève pas.
-      const need = needBpsRef.current ?? diagNeedBps();
-      setLinkLive(readLink(!ready && openingMeterRef.current ? openingMeterRef.current.measure() : diagLinkMeasure(), need));
+      // Pendant une version allégée (§210), le besoin est le sien, et le verdict avec : comparé au fichier d'origine, le
+      // panneau disait « trop lente » d'un lien qui portait largement ce qui jouait.
+      const fluid = fluidLiveNow();
+      setFluidLive(fluid);
+      const need = fluid?.loading?.bps ?? needBpsRef.current ?? diagNeedBps();
+      const reading = readLink(!ready && openingMeterRef.current ? openingMeterRef.current.measure() : diagLinkMeasure(), need);
+      setLinkLive(fluid?.loading ? { ...reading, lighter: fluid.loading.step } : reading);
     };
     read(); // straight away, not after the first tick
     const id = setInterval(read, 500);
     return () => clearInterval(id);
-  }, [showInfo, error, stuck, ready]);
+  }, [showInfo, error, stuck, ready, fluidLiveNow]);
 
 
   /**
@@ -2924,6 +2931,11 @@ export function ExperimentalPlayerHost({
       ]
         .filter(Boolean)
         .join(" · ") || "aucune",
+      ...(fluidLive?.shown
+        ? {
+            "Source à l'écran": `allégée ${(fluidLive.shown.bps / 1e6).toFixed(1)} Mb/s · ${fluidLive.shown.width ?? "?"}×${fluidLive.shown.height ?? "?"} · ${fluidLive.shown.videoCodec} · ${fluidLive.shown.audioCodec ?? "sans son"}`,
+          }
+        : {}),
     },
     running: ready && !error,
   };
@@ -3275,6 +3287,7 @@ export function ExperimentalPlayerHost({
               diagnostics,
               // Figé au moment d'une connexion trop lente : ce sont ces chiffres-là qui ont décidé.
               link: slowShown && slowLink ? frozenReading(slowLink) : linkLive,
+              fluid: fluidLive,
             },
             t
           ),

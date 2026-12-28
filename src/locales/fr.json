@@ -2266,7 +2266,14 @@
       "describeLighter": "Connexion lente : la vidéo est réencodée par le serveur à {rate} pour que la lecture continue.",
       "lighterSwitchedAt": "Bascule automatique (connexion lente) à {position}",
       "lighterSwitched": "Bascule automatique (connexion lente)",
-      "lighterInherited": "Version allégée reprise de la lecture précédente (moins de 2 min avant)"
+      "lighterInherited": "Version allégée reprise de la lecture précédente (moins de 2 min avant)",
+      "fluidNext": "À suivre",
+      "fluidPreparing": "version à {rate} en préparation",
+      "fluidReady": "version à {rate} prête",
+      "fluidLighterAt": "version à {rate} à partir de {position}",
+      "fluidOriginalAt": "retour à l'original à partir de {position}",
+      "fluidTrying": "essai de retour à l'original",
+      "trackOriginal": "Piste d'origine"
     },
     "experimental": {
       "title": "Le lecteur expérimental n'a pas pu lire ce fichier",

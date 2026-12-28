@@ -401,6 +401,8 @@ export interface FluidPort {
   readonly sound: SoundNow;
   readonly joins: number;
   readonly lastJoin: JoinReport | null;
+  /** La version allégée à l'écran en ce moment, ou `null` : l'original (`DualReader.sessionAt`). */
+  readonly onScreen: LightSession | null;
   /** Le lecteur est détruit, ou sa source perdue. */
   readonly gone: boolean;
   /** L'original préparé est encore devant la tête. */
@@ -619,6 +621,9 @@ export class RemuxPlayback {
       },
       get lastJoin() {
         return self.mse?.lastJoin ?? null;
+      },
+      get onScreen() {
+        return self.dual?.sessionAt(ends().head - delay()) ?? null;
       },
       get gone() {
         return self.destroyed || (self.mse?.lost ?? true);

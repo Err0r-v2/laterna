@@ -182,5 +182,7 @@ export function useFluidSwitch({
   const fields = useCallback(() => fluidRef.current?.fields() ?? {}, []);
   /** Le palier allégé qui joue, ou `null` : l'original. */
   const step = useCallback(() => fluidRef.current?.step ?? null, []);
-  return { source, opened, closed, urgent, fields, step };
+  /** Ce que le panneau technique en montre, à l'instant où on le lit. */
+  const live = useCallback(() => fluidRef.current?.live() ?? null, []);
+  return { source, opened, closed, urgent, fields, step, live };
 }

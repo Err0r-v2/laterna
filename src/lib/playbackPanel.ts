@@ -1,6 +1,7 @@
 import type { PlaybackPanelData, PanelSection } from "@/components/PlaybackInfoPanel";
 import type { LinkReading } from "@/lib/slowLink";
 import { formatTime } from "@/lib/playerClock";
+import type { FluidLive } from "@/lib/fluidSwitch";
 import { brickOfDiagnostic, type EngineBrick } from "@/lib/engineBricks";
 
 /** La fonction de traduction, passée plutôt qu'appelée : ces constructeurs restent purs. */
@@ -279,6 +280,28 @@ export interface RemuxPlayback {
   diagnostics: Record<string, string>;
   /** Le lien vers cet appareil — voir `linkRows`. */
   link?: LinkReading | null;
+  /** La bascule fluide (§210), relue à chaque tour : le même lecteur montre tantôt le fichier, tantôt une version allégée. */
+  fluid?: FluidLive | null;
+}
+
+/** Les lignes que le moteur tire du fichier : fausses tant que l'image à l'écran vient d'ailleurs. */
+const FILE_DIAGNOSTICS = new Set(["Vidéo", "Audio", "Traitement audio", "Images recalées"]);
+
+function nextRow(next: FluidLive["next"], t: Translate): string | null {
+  switch (next?.kind) {
+    case "preparing":
+      return t("player.info.fluidPreparing", { rate: formatBitrate(next.bps) });
+    case "ready":
+      return t("player.info.fluidReady", { rate: formatBitrate(next.bps) });
+    case "coming":
+      return next.bps === null
+        ? t("player.info.fluidOriginalAt", { position: formatTime(next.at) })
+        : t("player.info.fluidLighterAt", { rate: formatBitrate(next.bps), position: formatTime(next.at) });
+    case "trying":
+      return t("player.info.fluidTrying");
+    default:
+      return null;
+  }
 }
 
 /**
@@ -286,13 +309,23 @@ export interface RemuxPlayback {
  * (`engineBricks.ts`) : le fichier (MuxCore), le son (AudioCore), le décodage (CodecBridge), les
  * tampons (BufferCore), la lecture (PlaybackCore), le flux (StreamCore). Les lignes de diagnostic
  * gardent leurs intitulés ; une ligne qu'aucune brique ne réclame reste dans « Le flux ».
+ *
+ * Pendant une version allégée de la bascule fluide, il décrit ce qui est **à l'écran** (« Diffusé »), le fichier devenant
+ * « Le fichier d'origine » : il disait « sans transcodage » et 4K Dolby Vision pendant un 720p SDR (28/12/2026).
  */
 export function describeRemuxPlayback(info: RemuxPlayback, t: Translate): Omit<PlaybackPanelData, "report"> {
+  const shown = info.fluid?.shown ?? null;
   const headline =
     info.path === null
       ? { name: t("player.info.paths.pendingName"), detail: t("player.info.paths.pendingDetail"), tone: "neutral" as const }
-      : { name: t("player.info.paths.remuxName"), detail: t("player.info.paths.remuxDetail"), tone: "good" as const };
-  const diagnostics = Object.entries(info.diagnostics).map(([label, value]) => ({ label, value, brick: brickOfDiagnostic(label) }));
+      : shown
+        ? {
+            name: t("player.info.lighterName"),
+            detail: t("player.info.describeLighter", { rate: formatBitrate(shown.step.targetBps) }),
+            tone: "warn" as const,
+          }
+        : { name: t("player.info.paths.remuxName"), detail: t("player.info.paths.remuxDetail"), tone: "good" as const };
+  const diagnostics = Object.entries(info.diagnostics).filter(([label]) => !shown || !FILE_DIAGNOSTICS.has(label)).map(([label, value]) => ({ label, value, brick: brickOfDiagnostic(label) }));
   const rowsOf = (brick: EngineBrick) => diagnostics.filter((d) => d.brick === brick).map(({ label, value }) => ({ label, value }));
   // Les sections que seules les lignes de diagnostic remplissent : absentes tant qu'elles sont vides.
   const optional = [
@@ -306,9 +339,24 @@ export function describeRemuxPlayback(info: RemuxPlayback, t: Translate): Omit<P
     brick: "PlaybackCore",
     // Affichée que le chemin ait abouti ou non : un repli dont la raison est invisible équivaut
     // à un repli silencieux.
-    notes: info.pathReason ? [info.pathReason] : [],
+    notes: [
+      ...(info.pathReason ? [info.pathReason] : []),
+      ...(shown ? [shown.at !== null ? t("player.info.lighterSwitchedAt", { position: formatTime(shown.at) }) : t("player.info.lighterSwitched")] : []),
+    ],
     sections: [
-      section(t("player.info.sections.file"), [
+      ...(shown
+        ? [
+            section(t("player.info.sections.served"), [
+              { label: t("player.info.video"), value: codecName(shown.videoCodec) },
+              { label: t("player.info.resolution"), value: shown.width && shown.height ? `${shown.width}×${shown.height}` : null },
+              { label: t("player.info.bitrate"), value: formatBitrate(shown.bps) },
+              // Toujours convertie en SDR (`buildDeviceProfile`, condition `VideoRangeType`).
+              { label: t("player.info.range"), value: "SDR" },
+              { label: t("player.info.audio"), value: codecName(shown.audioCodec) },
+            ], "PlaybackCore"),
+          ]
+        : []),
+      section(shown ? t("player.info.sections.fileOriginal") : t("player.info.sections.file"), [
         { label: t("player.info.container"), value: info.container?.toUpperCase() ?? "?" },
         {
           label: t("player.info.video"),
@@ -324,12 +372,16 @@ export function describeRemuxPlayback(info: RemuxPlayback, t: Translate): Omit<P
         ...rowsOf("MuxCore"),
       ], "MuxCore"),
       section(t("player.info.sections.sound"), [
-        { label: t("player.info.track"), value: info.currentAudioCodec ?? t("player.info.noDecodableTrack") },
+        { label: shown ? t("player.info.trackOriginal") : t("player.info.track"), value: info.currentAudioCodec ?? t("player.info.noDecodableTrack") },
         ...rowsOf("AudioCore"),
       ], "AudioCore"),
       ...optional,
       section(t("player.info.sections.stream"), [
-        { label: t("player.info.serverTranscode"), value: t("player.info.serverTranscodeNo") },
+        {
+          label: t("player.info.serverTranscode"),
+          value: info.fluid?.encoding ? t("player.info.serverTranscodeYes") : t("player.info.serverTranscodeNo"),
+        },
+        { label: t("player.info.fluidNext"), value: nextRow(info.fluid?.next ?? null, t) },
         ...linkRows(info.link, t),
         ...rowsOf("StreamCore"),
       ], "StreamCore"),

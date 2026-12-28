@@ -57,6 +57,10 @@ export const STAGE_ABORT_LEAD_S = 7;
 export const STAGE_RATIO = 1.3;
 /** Ce que l'essai lit : assez pour juger, et l'avance avec laquelle l'original repart. */
 export const STAGE_SECONDS = 8;
+/** Ce qu'il faut lire après le premier morceau pour juger sans lui. */
+const STAGE_STEADY_S = 3;
+/** Un essai qui allait presque assez vite ne dit pas que le lien est mauvais : le suivant n'attend pas plus longtemps. */
+export const STAGE_NEAR = 0.8;
 export const STAGE_MAX_BYTES = 48e6;
 export const STAGE_LIMIT_S = 25;
 /** Sous cette part du besoin, inutile d'essayer : le lien se mesure déjà sur les segments allégés. */
@@ -220,9 +224,16 @@ export class FluidPolicy {
     return "stage";
   }
 
-  /** L'original lu à côté a-t-il prouvé que le lien le porte ? */
-  static carries(seconds: number, tookS: number): boolean {
-    return seconds >= STAGE_RATIO * Math.max(0.1, tookS);
+  /**
+   * L'original lu à côté a-t-il prouvé que le lien le porte ? `first` : le premier morceau, qui paie aussi le démarrage de la
+   * connexion. Compté avec le reste, il refusait un lien suffisant : 8 s lues en 7 sur une 5G à 64 Mb/s de besoin, et le
+   * retour attendait six minutes (28/12/2026). L'ensemble doit tout de même aller plus vite que la lecture.
+   */
+  static carries(seconds: number, tookS: number, first: { seconds: number; tookS: number } | null = null): boolean {
+    const fast = (s: number, t: number) => s >= STAGE_RATIO * Math.max(0.1, t);
+    if (fast(seconds, tookS)) return true;
+    if (!first || seconds < tookS || seconds - first.seconds < STAGE_STEADY_S) return false;
+    return fast(seconds - first.seconds, tookS - first.tookS);
   }
 
   prepareFailed(now: number): void {
@@ -238,9 +249,9 @@ export class FluidPolicy {
     this.goodSince = null;
   }
 
-  /** L'essai du retour n'a pas suffi. */
-  stageFailed(now: number): void {
-    this.stayS = Math.min(MAX_STAY_S, this.stayS * 1.5);
+  /** L'essai du retour n'a pas suffi. `near` : de peu, ou coupé par une panne du lien — l'attente ne s'allonge pas. */
+  stageFailed(now: number, near = false): void {
+    if (!near) this.stayS = Math.min(MAX_STAY_S, this.stayS * 1.5);
     this.nextTryAt = now + this.stayS;
   }
 

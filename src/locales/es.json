@@ -2266,7 +2266,14 @@
       "describeLighter": "Conexión lenta: el servidor recodifica el vídeo a {rate} para que la reproducción continúe.",
       "lighterSwitchedAt": "Cambio automático (conexión lenta) en {position}",
       "lighterSwitched": "Cambio automático (conexión lenta)",
-      "lighterInherited": "Versión aligerada heredada de la reproducción anterior (hace menos de 2 min)"
+      "lighterInherited": "Versión aligerada heredada de la reproducción anterior (hace menos de 2 min)",
+      "fluidNext": "A continuación",
+      "fluidPreparing": "versión a {rate} en preparación",
+      "fluidReady": "versión a {rate} lista",
+      "fluidLighterAt": "versión a {rate} a partir de {position}",
+      "fluidOriginalAt": "vuelta al original a partir de {position}",
+      "fluidTrying": "intentando volver al original",
+      "trackOriginal": "Pista original"
     },
     "experimental": {
       "title": "El reproductor experimental no pudo reproducir este archivo",

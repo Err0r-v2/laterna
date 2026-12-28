@@ -11963,6 +11963,12 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Le retour se prouve.** L'original est lu à côté, huit secondes, 1,3 fois plus vite qu'il ne se joue, sans que l'avance
   allégée descende sous 7 s ; ces octets deviennent les premiers rejoués. Un retour suivi d'une rechute double l'attente (40 s,
   10 min au plus). Le lien se juge alors sur le meilleur segment (`bestBps`) : leur moyenne le sous-estime.
+  Le premier morceau lu, qui paie le démarrage de la connexion, ne compte pas si l'ensemble va déjà plus vite que la lecture ;
+  un essai manqué de peu, ou par une coupure, n'allonge pas l'attente. 8 s lues en 7 étaient refusées, et l'attente grandissait
+  à chaque essai : l'original n'est revenu qu'au bout de six minutes (iPhone, 5G, 64 Mb/s, 28/12/2026).
+- **Le panneau technique dit ce qui est à l'écran** (`FluidSwitch.live`, `DualReader.sessionAt`), pas ce qui se charge : le raccord
+  précède l'image de plusieurs secondes. Codecs, taille décodée et débit réel (`mediaBps`) de la version allégée ; le fichier devient
+  « Le fichier d'origine », le besoin du lien est celui de ce qui se charge, et « À suivre » annonce la préparation et le passage.
 - **Le son garde son codec** (`soundAsked`) : copié par le lecteur, Jellyfin le copie aussi (`keepAudio`, huit canaux permis) ;
   ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus. Aux petits débits, Jellyfin plafonne le
   son à 448 kb/s et ré-encoderait un E-AC3 à 640 : `keepAudioInUrl` monte ce plafond et l'image rend la différence.

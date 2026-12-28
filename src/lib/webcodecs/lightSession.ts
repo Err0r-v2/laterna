@@ -22,6 +22,8 @@ export class LightSession {
   private sequence = 1;
   /** Le débit des derniers segments, du premier octet au dernier. */
   private rates: number[] = [];
+  /** Le poids des derniers segments reçus et leur durée : le débit réel de cette version, pas celui demandé. */
+  private weights: { bytes: number; seconds: number }[] = [];
   readonly timings: { listMs: number; firstSegmentMs: number; initMs: number; firstBytes: number };
 
   private constructor(
@@ -81,10 +83,16 @@ export class LightSession {
         this.lastBytesAt = Date.now();
       };
       // Un échec n'est pas gardé : la demande suivante repart.
-      asked.then(done, () => {
-        done();
-        if (this.held.get(index) === asked) this.held.delete(index);
-      });
+      asked.then(
+        (bytes) => {
+          done();
+          this.weights = [...this.weights, { bytes: bytes.byteLength, seconds: this.segments[index].duration }].slice(-KEPT_SEGMENTS);
+        },
+        () => {
+          done();
+          if (this.held.get(index) === asked) this.held.delete(index);
+        }
+      );
     }
     this.held.delete(index);
     this.held.set(index, held);
@@ -118,6 +126,12 @@ export class LightSession {
    */
   get bestBps(): number | null {
     return this.rates.length === 0 ? null : Math.max(...this.rates);
+  }
+
+  /** Ce que cette version pèse vraiment, image et son, sur les derniers segments ; `null` avant le premier. */
+  get mediaBps(): number | null {
+    const seconds = this.weights.reduce((n, w) => n + w.seconds, 0);
+    return seconds > 0 ? (this.weights.reduce((n, w) => n + w.bytes, 0) * 8) / seconds : null;
   }
 
   /** Une piste du segment, sur l'horloge du lecteur (`shiftS` : son avance sur celle du fichier). */
