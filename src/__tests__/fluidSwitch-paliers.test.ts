@@ -42,9 +42,12 @@ class Session {
   close = () => {};
 }
 const opened: Session[] = [];
+/** Ce que la négociation et la liste demandent au lien ; vide, elles ne coûtent que du temps. */
+let small: ((bits: number) => Promise<void>) | null = null;
 vi.mock("@/lib/webcodecs/lightSession", () => ({
   LightSession: {
     open: async (url: string) => {
+      await small?.(0.8e6);
       await new Promise((resolve) => setTimeout(resolve, 3000));
       const session = new Session(url);
       opened.push(session);
@@ -56,8 +59,18 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
 const NEED = 20e6;
 const DT = 0.1;
 
-function world({ webkit = false, negotiate }: { webkit?: boolean; negotiate?: FluidHost["negotiate"] } = {}) {
-  let [mbps, lead] = [60, 30];
+/** Un morceau du fichier : 1 Mio, compté une fois arrivé — sur un lien lent, rien ne se mesure pendant dix secondes. */
+const CHUNK_BITS = 8.4e6;
+
+/** `opening` : l'avance d'un film qui vient de s'ouvrir, l'original lu par six morceaux à la fois, et la demande qui passe par ce lien. */
+function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negotiate?: FluidHost["negotiate"]; opening?: number } = {}) {
+  let [mbps, lead] = [60, opening ?? 30];
+  let [held, frozen] = [false, 0];
+  let chunks: Load[] = [];
+  let asks: Load[] = [];
+  let arrivedAt = Date.now();
+  const spans: { from: number; to: number; bits: number }[] = [];
+  small = opening === undefined ? null : (bits) => new Promise((done) => asks.push({ left: bits, since: Date.now(), done }));
   let playing: Session | null = null;
   let buffer = "ec-3";
   let got: { at: number; bits: number }[] = [];
@@ -89,11 +102,16 @@ function world({ webkit = false, negotiate }: { webkit?: boolean; negotiate?: Fl
       return playing;
     },
     gone: false,
-    awaitedMs: 1,
+    get awaitedMs() {
+      return opening === undefined ? 1 : chunks.length ? Date.now() - arrivedAt : 0;
+    },
     get stageAhead() {
       return staged !== null;
     },
-    yieldLink: () => {},
+    yieldLink: (yielded: boolean, now?: boolean) => {
+      held = yielded;
+      if (now) chunks = chunks.slice(0, 1);
+    },
     joinIndex: () => (lead > 1.5 ? 0 : null),
     warmReload: () => {},
     needsRebuild: (session: LightSession | null) => webkit && codecOf(session as unknown as Session | null) !== buffer,
@@ -116,6 +134,7 @@ function world({ webkit = false, negotiate }: { webkit?: boolean; negotiate?: Fl
   const host: FluidHost = {
     negotiate: async (step, at, sound, signal) => {
       asked.push({ bps: step.targetBps, sound: sound?.codec ?? null, copied: sound?.copied ?? null });
+      await small?.(20_000);
       if (negotiate) return negotiate(step, at, sound, signal);
       return { manifestUrl: `${step.targetBps}:${sound?.codec === "eac3" ? "ec-3" : "mp4a"}`, stop: () => {} };
     },
@@ -123,6 +142,17 @@ function world({ webkit = false, negotiate }: { webkit?: boolean; negotiate?: Fl
     video: () => video as unknown as HTMLVideoElement,
     needBps: () => NEED,
     measure: (ms) => {
+      if (opening !== undefined) {
+        const from = Date.now() - ms;
+        const seen = spans.filter((x) => x.to > from);
+        const over = (x: (typeof spans)[number]) => x.to - Math.max(x.from, from);
+        let [receivingMs, end] = [0, from];
+        for (const x of [...seen].sort((a, b) => a.from - b.from)) {
+          receivingMs += Math.max(0, x.to - Math.max(x.from, end));
+          end = Math.max(end, x.to);
+        }
+        return { bytes: seen.reduce((n, x) => n + ((x.bits / 8) * over(x)) / Math.max(1, x.to - x.from), 0), receivingMs } as never;
+      }
       const last = got.filter((g) => Date.now() - g.at <= ms);
       return { bytes: last.reduce((n, g) => n + g.bits / 8, 0), receivingMs: last.length * DT * 1000 } as never;
     },
@@ -147,20 +177,42 @@ function world({ webkit = false, negotiate }: { webkit?: boolean; negotiate?: Fl
     if (light && !light.next && lead < 27) light.next = { left: light.mediaBps * 3, since: Date.now(), done: () => {} };
     const joins = opened.flatMap((s) => s.joins.map((j) => [s, j] as const));
     const original = !light && lead < 30;
-    const flows = joins.length + Number(!!light?.next) + Number(original) + Number(!!staged);
+    if (opening !== undefined) {
+      if (light) chunks = [];
+      else while (original && chunks.length < (held ? 1 : 6)) {
+        if (chunks.length === 0) arrivedAt = Date.now();
+        chunks.push({ left: CHUNK_BITS, since: Date.now(), done: () => {} });
+      }
+    }
+    const reading = opening === undefined ? Number(original) : chunks.length;
+    const flows = joins.length + Number(!!light?.next) + reading + asks.length + Number(!!staged);
     const each = (mbps * 1e6 * DT) / Math.max(1, flows);
     if (flows) got = [...got, { at: Date.now(), bits: each * flows }].slice(-200);
+    const seen = (l: Load, bits: number) => spans.push({ from: l.since, to: Date.now(), bits });
+    for (const chunk of [...chunks])
+      if (load(chunk, each)) {
+        chunks = chunks.filter((c) => c !== chunk);
+        arrivedAt = Date.now();
+        seen(chunk, CHUNK_BITS);
+        lead += CHUNK_BITS / NEED;
+      }
+    for (const ask of [...asks])
+      if (load(ask, each)) {
+        asks = asks.filter((a) => a !== ask);
+        seen(ask, 0.8e6);
+      }
     for (const [session, join] of joins) if (load(join, each)) session.joins = session.joins.filter((j) => j !== join);
     if (light?.next && load(light.next, each)) {
       light.best = Math.max(light.best, (light.mediaBps * 3000) / Math.max(100, Date.now() - light.next.since));
       light.next = null;
       lead += 3;
     }
-    if (original) lead += each / NEED;
+    if (original && opening === undefined) lead += each / NEED;
     if (staged) {
       staged.seconds += each / NEED;
       if (staged.enough(staged.seconds, 0)) staged.done(true);
     }
+    if (lead <= 0) frozen += DT;
     lead = Math.max(0, lead - DT);
     video.currentTime += lead > 0 ? DT : 0;
     await vi.advanceTimersByTimeAsync(DT * 1000);
@@ -173,6 +225,7 @@ function world({ webkit = false, negotiate }: { webkit?: boolean; negotiate?: Fl
     notes,
     video,
     rebuildFails,
+    frozen: () => frozen,
     to: () => passages.map((p) => p.to),
     run: async (seconds: number, link: number) => {
       mbps = link;
@@ -303,6 +356,51 @@ describe("d'une version allégée à l'autre", () => {
     await w.run(9, 0.0001);
     await w.run(10, 8);
     expect(w.asked.slice(before).filter((a) => a.bps < 1_500_000)).toEqual([]);
+    w.fluidSwitch.close();
+  });
+});
+
+describe("une chute juste après l'ouverture : peu d'avance, six morceaux de l'original en route", () => {
+  const fall = async (link: number, seconds = 90) => {
+    const w = world({ opening: 5 });
+    await w.run(4, 30);
+    await w.run(seconds, link);
+    w.fluidSwitch.close();
+    return w;
+  };
+
+  it.each([
+    [0.8, 10],
+    [0.5, 11],
+  ])("à %s Mb/s, moins de %s secondes figées, et le palier que le lien porte", async (link, limit) => {
+    const w = await fall(link);
+    expect(w.frozen()).toBeLessThan(limit);
+    expect(w.passages.length).toBeGreaterThan(0);
+    expect(w.asked.at(-1)!.bps).toBeLessThanOrEqual(600_000);
+  });
+
+  it("un lien qui porte le film ne bascule jamais, même mesuré bas pendant l'ouverture", async () => {
+    for (const link of [26, 45, 60]) {
+      const w = world({ opening: 0 });
+      await w.run(60, link);
+      expect(w.passages).toEqual([]);
+      w.fluidSwitch.close();
+    }
+  });
+
+  it("une panne le film arrêté ne coûte ni une minute, ni la main", async () => {
+    let failing = true;
+    const w = world({
+      opening: 3,
+      negotiate: async (step) => {
+        if (failing) throw new TypeError("Failed to fetch");
+        return { manifestUrl: `${step.targetBps}:ec-3`, stop: () => {} };
+      },
+    });
+    await w.run(20, 0.8);
+    failing = false;
+    expect(w.fluidSwitch.usable).toBe(true);
+    await w.until(() => w.passages.length > 0, 0.8, 15);
     w.fluidSwitch.close();
   });
 });
