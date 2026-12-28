@@ -486,6 +486,7 @@ function reader() {
       return { video: [new Uint8Array(100)], audio: null, subtitles: [], endSeconds: at };
     },
     diagnostics: () => ({ segmentStartSeconds: start, presentationDelaySeconds: delay }),
+    settleDelay: () => {},
     keyframeAfter: (s: number) => (Math.floor(s / 5) + 1) * 5,
     keyframeAtOrBefore: (s: number) => Math.floor(s / 5) * 5,
     abandonReads: () => {},

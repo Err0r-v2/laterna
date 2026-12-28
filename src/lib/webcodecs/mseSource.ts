@@ -908,6 +908,7 @@ export class MseSource {
     // Une zone illisible : le lecteur de fichier est resté devant elle, et il n'y a rien d'autre à lire.
     if (this.destroyed || this.ended || this.changing || this.readingHold || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
     if (this.sourceGone()) return this.announceLoss();
+    this.filled = true;
     // À chaque battement d'horloge aussi, pas seulement après un envoi : une avance bornée par la
     // place du son (`audioRoom`) n'envoie plus rien, et l'arrière qui la bornait ne serait alors
     // retiré qu'une fois l'avance tombée au plancher.
@@ -1924,9 +1925,19 @@ export class MseSource {
   private get canReloadSource(): boolean {
     return (
       !this.destroyed && !this.stuck && !this.changing && this.join === null && !this.networkGaveUp &&
-      !this.zones.zone && this.pendingStart === null && !this.sourceGone() && this.delaySeconds >= 0 && this.appendsTraced > 0
+      !this.zones.zone && !this.sourceGone() && this.delaySeconds >= 0 && (this.appendsTraced > 0 ? this.pendingStart === null : this.opening)
     );
   }
+
+  /**
+   * Ouverte, et rien d'arrivé encore (§210) : un film de 64 Mb/s n'a pas reçu son premier segment en 48 s à 0,5 Mb/s, et tout changement de
+   * source était refusé jusque-là. Ni tampon à vider ni tête à déplacer : l'autre source prend la place, l'ouverture suit son cours.
+   * Pas une source refaite (`reopen`), qui a déjà la sienne.
+   */
+  private get opening(): boolean {
+    return this.filled && this.appendsTraced === 0 && this.detachedAt === null;
+  }
+  private filled = false;
 
   /**
    * Change la source des morceaux sans toucher à ce qui joue (DECISIONS.md §210). La lecture en cours s'arrête, `choose`
@@ -1937,14 +1948,14 @@ export class MseSource {
   async changeSource(choose: (ends: SourceEnds) => SourceJoin | null, hard = false): Promise<boolean> {
     if (hard ? !this.canReloadSource : !this.canChangeSource || this.seekState.pending || this.video.seeking) return false;
     this.changing = true;
-    const { generation } = this;
+    const { generation, opening } = this;
     let join: SourceJoin | null = null;
     try {
       this.remuxer.abandonReads();
       await this.fillTask?.catch(() => {});
       if (this.destroyed || this.sourceGone()) return false;
       // Un saut demandé pendant l'attente repositionne tout lui-même : ce changement n'a plus d'objet.
-      if (!hard && (this.generation !== generation || this.seekState.requested !== null)) return false;
+      if ((!hard || opening) && (this.generation !== generation || this.seekState.requested !== null)) return false;
       join = choose(this.ends);
       if (join) {
         this.join = join;
@@ -1953,7 +1964,7 @@ export class MseSource {
     } finally {
       this.changing = false;
     }
-    if (hard) {
+    if (hard && !opening) {
       if (join) void this.seek(this.seekState.intent?.target ?? this.anchor, "autre source");
       return join !== null;
     }
@@ -2057,7 +2068,8 @@ export class MseSource {
   private inherit(from: MseSource, at: number): void {
     this.detachedAt = performance.now();
     this.pendingStart = at;
-    this.startPaused = from.video.paused;
+    // Un départ encore retenu n'est pas une pause : personne n'a appelé `play()`.
+    this.startPaused = from.startHold?.holding ? from.startPaused : from.video.paused;
     this.delaySeconds = from.delaySeconds;
     this.lastPlayedAt = at;
     // Ce lecteur a déjà joué : une coupure réseau se tient comme en pleine lecture (§97), pas comme à une ouverture.
@@ -2120,6 +2132,8 @@ export class MseSource {
 
   /** La lecture coupée par un changement de source qui n'a pas eu lieu reprend où elle en était, comme après une coupure gardée. */
   private resumeReading(): void {
+    // Rien d'arrivé : il n'y a ni endroit où l'on s'était arrêté, ni rien à retirer. Une reprise repartirait du début du film.
+    if (this.opening) return this.remuxer.seekTo(this.toFileClock(this.anchor));
     this.remuxer.seekTo(this.readUpTo);
     this.trimBeforeNextAppend = true;
   }

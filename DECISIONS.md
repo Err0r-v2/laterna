@@ -12065,6 +12065,25 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Perdue sur une panne, le film presque arrêté, une préparation se redemande après 3 s**, sans compter d'échec.
 - **Une réouverture qui n'a rien joué demande la version allégée après 8 s** (`OPENING_STALLED_S`), et rend la main à l'hôte après 48 s
   de silence comme les autres (`watchForOutage`, §97).
+- **Ouvert sur un lien déjà très faible, le film part en version allégée** (28/12/2026). Il ne démarrait jamais : à 0,5 Mb/s, aucun
+  premier segment en 48 s, puis tout recommençait. Cinq causes, et aucune ne suffisait seule :
+  - tout changement de source était refusé avant le premier segment. Il est permis dès que la lecture a commencé (`MseSource.opening`) :
+    rien à vider, rien à déplacer, et le décalage de l'image, que l'original n'a pas encore donné, est fixé d'avance (`settleDelay`) ;
+  - le départ retenu (`openingHold`, quinze secondes) passait pour une pause, et rien ne se décidait pendant ce temps ;
+  - une version perdue sur une panne laissait redemander 1,5 : le même palier est redemandé (`lost`). Et si presque rien n'est arrivé en
+    huit secondes, le plus bas palier part d'emblée (`stepBps`) ; avant ces huit secondes, le silence d'un serveur qui se réveille ne
+    compte pas (`FluidPolicy.led`) ;
+  - la bascule d'ouverture d'avant (§209) préparait 1,5 en même temps, sur le même lien : film construit, elle laisse la main à
+    celle-ci (`fluidUsable`), et ne garde que son indice ;
+  - l'original mettait six morceaux en file d'un coup.
+- **À l'ouverture, un morceau à la fois tant que le lien n'a rien montré** (`HttpByteSource.openWarily`, `WARY_PIECE`). Un proxy peut
+  accepter d'avance des mégaoctets, et rien de ce que la page coupe ne les en retire. Le premier morceau se demande par bouts de
+  128 Kio ; un bout reçu à 3 Mb/s rend le morceau entier, à 8 Mb/s l'avance entière, et la première image rend tout. Le débit
+  se compte depuis les en-têtes : un disque qui met 1,5 s à répondre passait pour un lien lent. Cela ne dépend
+  d'aucun réglage du proxy. Coût : un aller-retour, et seulement si l'en-tête vient de l'appareil.
+- **Ce qui n'est pas couvert.** Un lien qui s'effondre une seconde après une ouverture rapide : l'avance entière est déjà en file chez le
+  proxy, et le film attend qu'elle passe (plus d'une minute à 0,3 Mb/s). Et une ouverture où rien n'est sur l'appareil : l'en-tête
+  et l'index pèsent 2 Mio, soit 34 s à 0,5 Mb/s, avant que la bascule existe.
 - **À l'arrêt, une version prête que le lien ne porte plus n'est pas rechargée** (`tooHeavyNow`) : choisie juste avant la chute, elle
   pesait 12 Mb/s sur un lien de 0,5. Une fois par préparation.
 - **WebKit ne change pas de codec de son dans un tampon : la source est refaite** (`FluidPort.needsRebuild`, `rebuild`). Sous 1,5, l'AAC
@@ -12142,6 +12161,16 @@ n'y arrive que si la file est courte. Demander la liste et le premier segment en
 (0,35) ne passe pas tout à fait non plus sur un tel lien, et il ne reste rien en dessous.
 WebKit sous Linux n'a rien prouvé : il perd sa source tout seul avant la chute.
 
+**Ouvert sur un lien déjà faible** (film de 20 Mb/s, en-tête sur l'appareil, 28/12/2026), première image :
+
+| Le lien | Avant | Après, Firefox | Après, Chromium |
+|---|---|---|---|
+| 0,5 Mb/s | jamais en 60 s | 11,0 et 13,1 s | 12,6 et 12,7 s |
+| 0,3 Mb/s, derrière un nginx sans tampon (BBR, 16 Mo par connexion) | jamais en 60 s | 13,9 et 13,9 s | 13,7 et 16,7 s |
+| 50 Mb/s, le même nginx, machine chargée | 0,9 à 1,6 s | 0,9 à 1,2 s | 0,9 à 1,2 s |
+
+À 0,3 Mb/s, le film s'arrête ensuite souvent : le plus bas palier ne tient pas sur ce lien.
+
 **Le journal.** Ligne `source` : `lighterMbps`, `fromMbps` (la version d'avant), `rebuilt`. Bilan `fluid` : `b` descentes, `r` retours, `e`
 essais, `a` préparations rendues, `c` rechargements, `p` montées, `k` reconstructions, `s` secondes en allégée, `m` pire raccord (ms).
 
@@ -12166,7 +12195,7 @@ demander à `ManagedSourceBuffer` d'abord : sur iPhone, `SourceBuffer` répond n
 WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
-**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-reconstruction-210` (dont la suspension de l'original) ; simulateur : `tools/bascule-fluide/`.
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-byteSource` (l'ouverture prudente), `webcodecs-mp4Remux` (`settleDelay`), `webcodecs-reconstruction-210` (dont la suspension de l'original) ; simulateur : `tools/bascule-fluide/`.
 
 ## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
 

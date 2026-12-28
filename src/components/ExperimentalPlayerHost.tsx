@@ -1596,7 +1596,7 @@ export function ExperimentalPlayerHost({
 
   /** Réserve et sous-titres en images quand la source change (§210) — posé par `startRemux`, qui les tient. */
   const sourceChangedRef = useRef<(state: FluidState) => void>(() => {});
-  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, fields: fluidFields, step: fluidStep, live: fluidLiveNow } = useFluidSwitch({
+  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, usable: fluidUsable, fields: fluidFields, step: fluidStep, live: fluidLiveNow } = useFluidSwitch({
     itemId,
     info,
     audioTracks: tracks.audio,
@@ -2880,6 +2880,7 @@ export function ExperimentalPlayerHost({
     mountedAtRef,
     offerStutterRef,
     fluidUrgent,
+    fluidUsable,
     movedRef,
     noteMoved,
   });

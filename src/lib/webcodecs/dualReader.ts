@@ -93,6 +93,7 @@ export class DualReader implements SegmentReader {
 
   /** Passe à cette version allégée. `hard` : la position va être rechargée, il n'y a pas d'avance à raccorder. */
   toLight(session: LightSession, ends: SourceEnds, hard = false): SourceJoin | null {
+    this.original.settleDelay();
     const index = hard ? segmentIndexAt(session.segments, Math.max(0, ends.head - this.delay)) : this.joinIndex(session, ends);
     if (index === null) return null;
     this.cancelStage();

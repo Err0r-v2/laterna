@@ -181,10 +181,12 @@ export function useFluidSwitch({
 
   /** Un blocage, ou un saut sans image : vrai si la bascule fluide s'en charge — celle d'avant (§78) n'a rien à faire. */
   const urgent = useCallback(() => fluidRef.current?.urgent() ?? false, []);
+  /** Sait-elle agir sur le film ouvert ? Faux sans elle, ou après deux échecs : celle d'avant reprend la main. */
+  const usable = useCallback(() => fluidRef.current?.usable ?? false, []);
   const fields = useCallback(() => fluidRef.current?.fields() ?? {}, []);
   /** Le palier allégé qui joue, ou `null` : l'original. */
   const step = useCallback(() => fluidRef.current?.step ?? null, []);
   /** Ce que le panneau technique en montre, à l'instant où on le lit. */
   const live = useCallback(() => fluidRef.current?.live() ?? null, []);
-  return { source, opened, closed, urgent, fields, step, live };
+  return { source, opened, closed, urgent, usable, fields, step, live };
 }

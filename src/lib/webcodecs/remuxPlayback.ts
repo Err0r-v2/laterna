@@ -275,6 +275,7 @@ export async function probePlaybackPath(options: RemuxPlaybackOptions): Promise<
   // l'ouverture ne relit alors ni l'en-tête, ni l'index, ni la zone de départ (DECISIONS §200).
   const preparedKey = options.fileVersion ? mediaHeaderKey(options.streamUrl, options.fileVersion) : null;
   const source = await HttpByteSource.open(options.streamUrl, options.knownSize, disk, preparedKey);
+  if (options.fluid) source.openWarily();
   trace(`flux ouvert — ${source.size} octets`);
   try {
     return await probeOpened(source, options, lightCap);
@@ -412,8 +413,8 @@ export interface FluidPort {
   /** L'original se lit un morceau à la fois, et laisse le reste du lien à une autre demande — tout de suite avec `now`. */
   yieldLink(yielded: boolean, now?: boolean): void;
   /**
-   * Suspend l'original, morceau en route compris, ou le reprend où il en était. Rend s'il est suspendu : jamais avant qu'il ait
-   * joué, ni dans un fichier sans index. Passer à une version allégée le remplace.
+   * Suspend l'original, morceau en route compris, ou le reprend où il en était. Rend s'il est suspendu : jamais
+   * dans un fichier sans index. Passer à une version allégée le remplace.
    */
   suspendOriginal(suspended: boolean): boolean;
   /** Depuis combien de temps l'original attend un morceau, ou qu'on le laisse lire. Zéro : il ne demande rien. */

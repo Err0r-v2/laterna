@@ -86,6 +86,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
   const video = { currentTime: 1000, duration: 7200, paused: false, seeking: false };
   const rebuildFails = { on: false };
   const retrying = { on: false };
+  const startHeld = { on: false };
   const go = (how: string, session: Session | null, reload = false) => {
     passages.push({ at: Date.now() / 1000, how, to: session ? `${session.mediaBps / 1e6}` : "original", lead });
     playing = session;
@@ -155,7 +156,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
       if (negotiate) return negotiate(step, at, sound, signal);
       return { manifestUrl: `${step.targetBps}:${sound?.codec === "eac3" ? "ec-3" : "mp4a"}`, stop: () => {} };
     },
-    playback: () => ({ fluid }) as unknown as RemuxPlayback,
+    playback: () => ({ fluid, openingHold: () => (startHeld.on ? Promise.resolve() : null) }) as unknown as RemuxPlayback,
     video: () => video as unknown as HTMLVideoElement,
     needBps: () => NEED,
     measure: (ms) => {
@@ -235,6 +236,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     video,
     rebuildFails,
     retrying,
+    startHeld,
     suspensions,
     frozen: () => frozen,
     empty: () => void (lead = 0),
@@ -517,6 +519,45 @@ describe("une chute juste après l'ouverture : peu d'avance, six morceaux de l'o
     await w.until(() => w.passages.length > 0, 0.8, 15);
     w.fluidSwitch.close();
   });
+});
+
+it("une ouverture qui retient son départ n'est pas une pause : la version allégée se demande après huit secondes", async () => {
+  const w = world({ opening: 0 });
+  w.video.paused = true;
+  await w.run(12, 0.3);
+  expect(w.asked).toEqual([]);
+  w.startHeld.on = true;
+  await w.run(7, 0.3);
+  expect(w.asked).toEqual([]);
+  await w.run(5, 0.3);
+  expect(w.asked.length).toBeGreaterThan(0);
+  w.fluidSwitch.close();
+});
+
+it("rien d'arrivé en huit secondes d'ouverture : la plus légère d'emblée, jamais 1,5 qu'il faudrait redemander", async () => {
+  const w = world({ opening: 0 });
+  await w.run(30, 0);
+  expect(w.asked.map((a) => a.bps)).toEqual([350_000]);
+  w.fluidSwitch.close();
+});
+
+it("la plus légère perdue sur une panne du lien est redemandée telle quelle, pas à 1,5", async () => {
+  // Le film a joué quelques secondes, puis le lien tombe à 0,4 et se tait : la demande à 0,35 échoue, et plus rien ne se mesure.
+  let lost = false;
+  const w = world({
+    opening: 6,
+    negotiate: async (step) => {
+      lost = step.targetBps === 350_000;
+      if (lost) throw new TypeError("Load failed");
+      return { manifestUrl: `${step.targetBps}:mp4a`, stop: () => {} };
+    },
+  });
+  await w.until(() => lost, 0.4, 90);
+  const before = w.asked.length;
+  await w.run(60, 0);
+  expect(w.asked.length).toBeGreaterThan(before);
+  expect(w.asked.slice(before).map((a) => a.bps)).not.toContain(1_500_000);
+  w.fluidSwitch.close();
 });
 
 describe("là où un tampon ne change pas de codec de son (WebKit, E-AC-3 copié)", () => {

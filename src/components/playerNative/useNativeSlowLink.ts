@@ -100,6 +100,7 @@ export function useNativeSlowLink({
   mountedAtRef,
   offerStutterRef,
   fluidUrgent,
+  fluidUsable,
   movedRef,
   noteMoved,
 }: {
@@ -155,6 +156,7 @@ export function useNativeSlowLink({
   offerStutterRef: RefObject<(kind: "long" | "repeated") => void>;
   /** La bascule fluide (§210) s'en charge-t-elle ? */
   fluidUrgent: () => boolean;
+  fluidUsable: () => boolean;
   movedRef: RefObject<boolean>;
   noteMoved: (value: boolean) => void;
 }) {
@@ -252,7 +254,7 @@ export function useNativeSlowLink({
 
   /** Une décision d'ouverture, avec la mesure courante — voir `decideOpening`. */
   const decideAndRun = useCallback(
-    (measure: LinkMeasure | null, elapsedMs: number, at: number) => {
+    (measure: LinkMeasure | null, elapsedMs: number, at: number, fluid = false) => {
       const { advice, action } = decideOpening({
         measure,
         needBps: needBpsRef.current,
@@ -263,6 +265,12 @@ export function useNativeSlowLink({
         currentStep: null,
         giveUpMs: GIVE_UP_AFTER_MS,
       });
+      // Film construit, la bascule fluide a la main (§210) : à deux, elles se partageaient un lien de 0,3 Mb/s, et la version à 1,5 de
+      // celle-ci arrivait la première (28/12/2026). L'indice, lui, reste.
+      if (fluid) {
+        if (runner.status("ouverture") !== "none") runner.drop("la bascule fluide s'en charge");
+        return advice;
+      }
       runner.execute(action, "ouverture", at, advice.recvBps !== null ? advice : action.kind === "screen" ? action.slow : advice);
       return advice;
     },
@@ -348,7 +356,7 @@ export function useNativeSlowLink({
       const elapsed = Math.min(Date.now() - Math.max(openedAt, measureEpoch), GIVE_UP_AFTER_MS - 1);
       const position = built ? intendedPosition() : positionRef.current;
       runner.openingAt(position);
-      const advice = decideAndRun(measure, elapsed, position);
+      const advice = decideAndRun(measure, elapsed, position, built && fluidUsable());
       if (advice.hint !== hinted) {
         slowLog.noteAt(advice.hint ? "indice" : "indice retiré", Date.now() - openedAt, advice.recvBps, advice.needBps);
         hinted = advice.hint;
@@ -356,7 +364,7 @@ export function useNativeSlowLink({
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [moved, startHeld, runtimeError, networkLost, error, openedAt, measureEpoch, slowLog, runner, decideAndRun, intendedPosition, noteMoved, movedRef, openingMeterRef, positionRef, readyRef, videoElRef, setSlowSignal]);
+  }, [moved, startHeld, runtimeError, networkLost, error, openedAt, measureEpoch, slowLog, runner, decideAndRun, fluidUsable, intendedPosition, noteMoved, movedRef, openingMeterRef, positionRef, readyRef, videoElRef, setSlowSignal]);
 
   /** La première image après que la lenteur a fait paraître quelque chose : notée au fil (§78). */
   const pictureNotedRef = useRef(false);

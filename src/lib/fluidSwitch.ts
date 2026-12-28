@@ -331,7 +331,7 @@ export class FluidSwitch {
     const needBps = this.host.needBps();
     if (!fluid || !video || !needBps) return;
     const state = this.preparation?.state;
-    const waiting = !this.playing && !video.paused && (state === "running" || state === "ready");
+    const waiting = !this.playing && !this.paused(video) && (state === "running" || state === "ready");
     let wanted = waiting && this.cut && (this.cutLinkBps() ?? 0) < needBps;
     if (waiting && !this.cut && fluid.leadS <= CUT_LEAD_S) {
       const { bps, quiet } = this.link();
@@ -352,6 +352,8 @@ export class FluidSwitch {
   private stepBps(): number | null {
     const { bps, quiet } = this.link();
     const latest = this.latestBps();
+    // Huit secondes d'ouverture et moins de 64 Ko en quatre : c'est une mesure, sous tous les paliers. À 1,5, il fallait redemander.
+    if (quiet && this.policy?.led === false) return 1;
     return quiet || bps === null ? null : Math.min(bps, latest ?? bps);
   }
 
@@ -375,6 +377,11 @@ export class FluidSwitch {
   private lightLinkBps(): number | null {
     const [measured, best] = [this.linkBps(), this.playing?.session.bestBps ?? null];
     return measured === null || best === null ? (measured ?? best) : Math.max(measured, best);
+  }
+
+  /** Une ouverture retient son départ jusqu'à l'image, quinze secondes au plus : prise pour une pause, elle les perdait (28/12/2026). */
+  private paused(video: HTMLVideoElement): boolean {
+    return video.paused && !this.host.playback()?.openingHold();
   }
 
   private tick(): void {
@@ -401,7 +408,7 @@ export class FluidSwitch {
       // Un saut ne remet rien à zéro : le lien, lui, n'a pas changé de place.
       this.lastHead = video.currentTime;
       // Une version allégée joue : ses échecs à en trouver une plus légère n'interdisent pas le retour à l'original.
-      if (video.paused || (!this.playing && this.failures >= MAX_FAILURES)) return;
+      if (this.paused(video) || (!this.playing && this.failures >= MAX_FAILURES)) return;
       const { preparation } = this;
       const unstable = this.unstable();
       if (unstable && preparation?.raising) return this.dropRaise("le lien se coupe");
@@ -553,8 +560,13 @@ export class FluidSwitch {
   /** Le palier d'en dessous : de ce qui joue, sinon de ce qui est prêt, avec le plancher d'une première version. */
   private lighter(bps: number | null, needBps: number | null, prepared: LighterStep | null, proven = false): LighterStep | null {
     const { playing } = this;
+    // Rien ne se mesure, et une version plus légère vient de se perdre sur ce lien : 1,5 n'y passerait pas mieux.
+    if (!playing && !prepared && bps === null && this.lost) return this.lost;
     return playing ? nextLighter(bps, needBps, prepared ?? playing.step) : firstLighter(bps, needBps, prepared, { proven, starved: this.starved(bps) });
   }
+
+  /** Le palier d'une première version perdue sur une panne du lien. */
+  private lost: LighterStep | null = null;
 
   private failed(preparation: Preparation, why: string, network = false): void {
     if (preparation.cancelled || preparation.state !== "running") return;
@@ -565,6 +577,7 @@ export class FluidSwitch {
     if (preparation.raising) this.policy?.raiseFailed(now);
     else if (network && (this.host.playback()?.fluid?.leadS ?? Infinity) <= NEARLY_STOPPED_S) {
       this.restarted = false;
+      this.lost = preparation.step;
       this.policy?.prepareFailed(now, REST_WHEN_STOPPED_S);
     } else {
       this.failures += 1;
@@ -768,6 +781,7 @@ export class FluidSwitch {
       this.lightSince ??= performance.now();
       this.failures = 0;
       this.restarted = false;
+      this.lost = null;
       this.host.changed("light");
       this.note(rebuild ? "reconstruite" : reload ? "rechargée" : raising ? "montée" : "allégée", opened.step, from, preparation.readyMs, before?.step);
     } catch (error) {

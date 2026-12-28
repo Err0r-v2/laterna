@@ -313,9 +313,16 @@ export class FluidPolicy {
     if (this.heldSince !== null && now - this.heldSince >= SETTLED_FOR_S) this.settledLead = true;
   }
 
+  /** Quelque chose est-il déjà arrivé ? Avant, un serveur qui se réveille ressemble à un lien mort : seule `OPENING_STALLED_S` tranche. */
+  private everLed = false;
+  get led(): boolean {
+    return this.everLed;
+  }
+
   /** L'original joue. */
   original(tick: FluidTick): FluidAction {
     const { now, leadS, prepared, spare, lightBps } = tick;
+    this.everLed ||= leadS > STALLED_LEAD_S;
     this.settle(now, leadS);
     const short = this.settledLead && leadS <= SILENT_LEAD_S;
     const linkBps = short && tick.lowBps !== undefined ? tick.lowBps : tick.linkBps;
@@ -323,7 +330,7 @@ export class FluidPolicy {
     // Une avance pas encore installée se mesure mal, mais un silence (`quiet` : quatre secondes sans rien d'arrivé) ne trompe pas :
     // une chute à quinze secondes du début gardait la moyenne d'avant, et figeait le film trente secondes (28/12/2026).
     this.quietSince = tick.quiet === true ? (this.quietSince ?? now) : null;
-    const dry = this.quietSince !== null && now - this.quietSince >= URGENT_FOR_S && leadS <= SILENT_LEAD_S;
+    const dry = this.everLed && this.quietSince !== null && now - this.quietSince >= URGENT_FOR_S && leadS <= SILENT_LEAD_S;
     const mute = this.quietSince !== null && leadS <= FULL_LEAD_S && now - this.quietSince >= Math.max(SLOW_FOR_S, (SILENCE_SHARE * READAHEAD_BITS) / this.needBps);
     const quiet = (short && tick.quiet === true) || dry || mute;
     // Une avance courte monte et descend sans que le lien faiblisse, et l'ouverture se mesure toujours trop basse : un lien

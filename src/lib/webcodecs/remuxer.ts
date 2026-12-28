@@ -109,6 +109,12 @@ const FALLBACK_FRAME_US = 41_667;
  */
 const DELAY_MARGIN_FRAMES = 3;
 
+/**
+ * Le décalage quand une version allégée joue avant que le fichier ait rendu une image (§210) : cinq images de réordonnancement, plus la
+ * marge. Il ne se mesure plus ensuite — les deux sources partagent une horloge, et la bouger ferait un trou au retour à l'original.
+ */
+const UNMEASURED_DELAY_US = (5 + DELAY_MARGIN_FRAMES) * FALLBACK_FRAME_US;
+
 /** An audio frame's duration when the file gives nothing to measure it from: 1536 samples at 48 kHz. */
 const FALLBACK_AUDIO_FRAME_US = 32_000;
 
@@ -1269,6 +1275,11 @@ export class Remuxer {
     this.source.warm?.(from);
   }
 
+  /** Fixe le décalage s'il n'est pas encore mesuré — voir `UNMEASURED_DELAY_US`. */
+  settleDelay(): void {
+    this.presentationDelayUs ??= UNMEASURED_DELAY_US;
+  }
+
   /** Rien de ce fichier ne sera lu avant un prochain `seekTo` : ses lectures en route sont coupées (§210). */
   abandonReads(): void {
     this.source.abandon?.(this.source.size);
@@ -1673,10 +1684,8 @@ export class Remuxer {
     // Measured once, on the opening group, then fixed for the whole stream. The audio timeline is
     // moved by the same amount at the same moment, which is the only thing keeping the picture on
     // the sound: shifting the video alone is the classic lip-sync error in a remux.
-    if (this.presentationDelayUs === null) {
-      this.frameDurationUs = durations[0] || FALLBACK_FRAME_US;
-      this.presentationDelayUs = ordered.presentationDelay + DELAY_MARGIN_FRAMES * this.frameDurationUs;
-    }
+    this.frameDurationUs ??= durations[0] || FALLBACK_FRAME_US;
+    this.presentationDelayUs ??= ordered.presentationDelay + DELAY_MARGIN_FRAMES * this.frameDurationUs;
     const delay = this.presentationDelayUs;
 
     // Only what the reading has settled, and only a fragment of it at a time.

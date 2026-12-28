@@ -1209,3 +1209,58 @@ describe("un fichier disparu pendant la lecture", () => {
     expect((await readWith([403])).result).toMatchObject({ network: true });
   });
 });
+
+// Un proxy accepte tout ce qu'on lui demande, et rien de ce que la page coupe n'en ressort (DECISIONS §210, 28/12/2026).
+describe("une ouverture prudente", () => {
+  /** Le début est déjà là, comme gardé sur l'appareil ; chaque plage met `bits / bps` à venir, après `serverMs` de réponse. */
+  async function opened(bps: () => number, serverMs = 0) {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit & { headers?: Record<string, string> }) => {
+      const [, from, to] = /bytes=(\d+)-(\d+)/.exec(init?.headers?.Range ?? "")!.map(Number);
+      asked.push([from, to]);
+      await new Promise((r) => setTimeout(r, serverMs));
+      const arrayBuffer = async () => {
+        await new Promise((r) => setTimeout(r, ((to - from + 1) * 8000) / bps()));
+        return Uint8Array.from({ length: to - from + 1 }, (_, i) => (from + i) % 251).buffer;
+      };
+      return { status: 206, headers: { get: () => `bytes ${from}-${to}/${SIZE}` }, arrayBuffer };
+    });
+    const disk = { has: (i: number) => i === 0 || i === 9, read: async () => new Uint8Array(CHUNK), verify: () => true };
+    const source = await HttpByteSource.open("/film.mkv", SIZE, disk as never);
+    source.openWarily();
+    await source.read(0, 4);
+    return source;
+  }
+  afterEach(() => vi.useRealTimers());
+  const total = () => asked.reduce((n, [from, to]) => n + to - from + 1, 0);
+
+  it("lien très faible : jamais plus d'un bout en file, et les bons octets", async () => {
+    const source = await opened(() => 0.5e6);
+    expect(asked).toEqual([]);
+    const read = source.read(CHUNK + 5, 300_000);
+    await vi.advanceTimersByTimeAsync(8000);
+    // Ce qui est arrivé en huit secondes, et un bout de plus.
+    expect(total()).toBeLessThanOrEqual((0.5e6 / 8) * 8 + 128 * 1024);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await read).every((byte, i) => byte === (CHUNK + 5 + i) % 251)).toBe(true);
+    source.close();
+  });
+
+  it.each([0, 1500])("lien rapide, serveur qui répond en %i ms : un bout, puis tout le reste et l'avance entière", async (serverMs) => {
+    const source = await opened(() => 60e6, serverMs);
+    const read = source.read(CHUNK, 1000);
+    await vi.advanceTimersByTimeAsync(200 + 2 * serverMs);
+    await read;
+    expect(asked.slice(0, 2)).toEqual([[CHUNK, CHUNK + 128 * 1024 - 1], [CHUNK + 128 * 1024, 2 * CHUNK - 1]]);
+    expect(asked.length).toBe(8);
+    source.close();
+  });
+
+  it("la première image rend l'avance, quoi qu'ait montré le lien", async () => {
+    const source = await opened(() => 0.5e6);
+    void source.read(CHUNK, 1000).catch(() => {});
+    source.seekSettled();
+    expect(asked.length).toBeGreaterThanOrEqual(6);
+    source.close();
+  });
+});

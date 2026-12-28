@@ -221,6 +221,7 @@ function original() {
     copiedSoundMissing: false,
     openingSettled: () => {},
     seekSettled: () => {},
+    settleDelay: () => {},
     networkSinceSeek: () => null,
     close: vi.fn(),
   };
