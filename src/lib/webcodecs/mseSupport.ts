@@ -45,3 +45,8 @@ export function playabilityOf(plan: RemuxPlan): { ok: true } | { ok: false; reas
   }
   return { ok: true };
 }
+
+/** La famille d'un codec (`mp4a`, `ec-3`, `ac-3`, `flac`…) : ce qu'un tampon de WebKit ne peut pas changer en route. */
+export function codecFamily(mimeType: string | null | undefined): string {
+  return (/codecs="([a-z0-9-]+)/i.exec(mimeType ?? "")?.[1] ?? "").toLowerCase();
+}

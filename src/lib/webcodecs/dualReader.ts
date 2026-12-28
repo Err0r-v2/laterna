@@ -18,6 +18,10 @@ import { trace } from "./trace";
 export const JOIN_MARGIN_S = 1.5;
 /** L'avance sous laquelle un raccord devenu impossible devient un rechargement de la position. */
 export const RELOAD_LEAD_S = 2;
+/** Ce qui doit être déjà chargé devant la tête avant de lui retirer sa source : la suite arrive pendant qu'il se joue. */
+export const REOPEN_LEAD_S = 1;
+/** À quel rythme on regarde si la tête est arrivée à l'original préparé. */
+const HEAD_POLL_MS = 50;
 /**
  * Une trame de son au plus (AC-3 : 32 ms). Les deux sons ne découpent pas aux mêmes instants : reprendre à la première
  * trame entière laissait un trou de 15 ms ; la norme, elle, accepte un recouvrement et coupe la trame d'avant.
@@ -92,6 +96,8 @@ export class DualReader implements SegmentReader {
     if (index === null) return null;
     this.cancelStage();
     this.light = session;
+    // Les restes d'un retour à l'original pas encore consommés : ils passeraient pour une préparation du prochain.
+    this.staged = [];
     this.index = index;
     this.moves += 1;
     this.lightStopAt = null;
@@ -115,6 +121,10 @@ export class DualReader implements SegmentReader {
     this.cancelStage();
     const key = this.original.keyframeAfter(from);
     if (key === null || !this.light) return false;
+    return this.readAside(key, enough);
+  }
+
+  private async readAside(key: number, enough: (seconds: number, bytes: number) => boolean): Promise<boolean> {
     const run = this.stageRun;
     this.original.seekTo(key);
     let bytes = 0;
@@ -151,12 +161,7 @@ export class DualReader implements SegmentReader {
   toOriginal(ends: SourceEnds): SourceJoin | null {
     const at = this.stagedAt;
     if (at === null || !this.light || !this.originalFits(ends)) return null;
-    this.light.abandon();
-    this.light = null;
-    this.moves += 1;
-    // La lecture préparée est finie : ses morceaux deviennent les prochains, et l'original continue derrière eux.
-    this.stageRun += 1;
-    this.mark(at, "original");
+    this.leaveLight(at);
     const lane = readInit(this.plan.videoInit).video;
     if (!lane) throw new Error("en-tête de l'original sans image");
     return {
@@ -164,6 +169,80 @@ export class DualReader implements SegmentReader {
       video: { mime: this.plan.videoMimeType, init: this.plan.videoInit, lane },
       audio: this.plan.audioInit && this.plan.audioMimeType ? { mime: this.plan.audioMimeType, init: this.plan.audioInit } : null,
     };
+  }
+
+  // ——— refaire la source (`MseSource.reopen`) ———
+
+  /**
+   * Charge ce que la source refaite posera en premier, pendant que celle-ci joue encore : le segment sous la tête, et le
+   * suivant si elle en est au bout. La tête avance pendant ce temps : on regarde de nouveau à l'arrivée.
+   */
+  async loadLight(session: LightSession, head: () => number, stopped: () => boolean): Promise<boolean> {
+    const { segments } = session;
+    const at = () => Math.max(0, head() - this.delay);
+    while (!stopped()) {
+      let index = segmentIndexAt(segments, at());
+      const end = () => (index >= segments.length - 1 ? Infinity : segments[index].at + segments[index].duration);
+      await session.bytes(index);
+      if (at() + REOPEN_LEAD_S > end()) await session.bytes((index += 1));
+      if (!stopped() && at() + REOPEN_LEAD_S <= end()) return true;
+    }
+    return false;
+  }
+
+  /**
+   * De même pour l'original. Préparé par `stage`, il commence devant la tête : on attend qu'elle y arrive, et ce qui a été
+   * lu sert. Sinon, son groupe d'images sous la tête est lu à côté.
+   */
+  async loadOriginal(head: () => number, stopped: () => boolean): Promise<boolean> {
+    if (!this.light) return false;
+    const at = () => Math.max(0, head() - this.delay);
+    if (this.stagedAt !== null) {
+      // Effacé en chemin (un saut, un abandon) : la préparation est perdue, à l'appelant de recommencer.
+      while (!stopped() && this.stagedAt !== null && at() < this.stagedAt) await new Promise((resolve) => setTimeout(resolve, HEAD_POLL_MS));
+      return !stopped() && this.stagedIndex(at()) !== null;
+    }
+    this.cancelStage();
+    const key = this.original.keyframeAtOrBefore(at());
+    if (key === null || !(await this.readAside(key, (seconds) => stopped() || this.staged[0].startS + seconds >= at() + REOPEN_LEAD_S))) return false;
+    return !stopped() && this.stagedIndex(at()) !== null;
+  }
+
+  /**
+   * Où reprendre l'original préparé pour montrer cet instant : le premier morceau de son groupe d'images. Un groupe en fait
+   * plusieurs, qui disent tous le même début ; partir de celui qui porte l'instant donnait des images sans leur image clé.
+   */
+  private stagedIndex(seconds: number): number | null {
+    const group = this.staged.findLast((s) => s.startS <= seconds);
+    if (!group || seconds >= this.staged[this.staged.length - 1].segment.endSeconds) return null;
+    return this.staged.findIndex((s) => s.startS === group.startS);
+  }
+
+  /**
+   * Place la lecture à cet instant (horloge du lecteur) sur cette version, ou sur l'original préparé (`null`), et rend le
+   * plan de la source à ouvrir. `null` : ce qui était chargé ne porte plus cet instant, rien n'a changé.
+   */
+  reopenAt(session: LightSession | null, head: number): RemuxPlan | null {
+    if (!session) {
+      const index = this.light ? this.stagedIndex(Math.max(0, head - this.delay)) : null;
+      if (index === null) return null;
+      this.staged.splice(0, index);
+      this.leaveLight(this.staged[0].startS);
+      return this.plan;
+    }
+    const join = this.toLight(session, { head, image: head, sound: null }, true);
+    if (!join) return null;
+    const { video, audio } = join;
+    return { ...this.plan, videoMimeType: video.mime, videoInit: video.init, audioMimeType: audio?.mime ?? null, audioInit: audio?.init ?? null };
+  }
+
+  private leaveLight(at: number): void {
+    this.light?.abandon();
+    this.light = null;
+    this.moves += 1;
+    // La lecture préparée est finie : ses morceaux deviennent les prochains, et l'original continue derrière eux.
+    this.stageRun += 1;
+    this.mark(at, "original");
   }
 
   /** Tout ce qui suit cet instant vient désormais de cette source : le reste est retiré, ou va être relu. */
