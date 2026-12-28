@@ -1,7 +1,6 @@
 /**
- * L'essai de la bascule fluide dans le vrai lecteur (DECISIONS.md §210), allumé depuis `/labo`, dans cet onglet, deux heures.
- * `minuterie` : le lecteur change de source à intervalles réguliers, pour voir et entendre les raccords là où un simulateur ne
- * prouve rien — Safari. `faible` : le lien est bridé dans la page, et c'est la vraie règle qui décide.
+ * L'essai de la bascule fluide dans le vrai lecteur (DECISIONS.md §210), allumé depuis `/labo`, dans cet onglet, deux heures :
+ * le lien est bridé dans la page, et c'est la vraie règle qui décide.
  */
 import { armLinkSimulator, disarmLinkSimulator, setSimulatedLink } from "@/lib/linkSimulator";
 import type { LighterStep } from "@/lib/slowLinkPolicy";
@@ -13,7 +12,8 @@ const LASTS_MS = 2 * 3600_000;
 /** L'essai allumé ou éteint, et ce que le lien bridé montre. */
 const listeners = new Set<() => void>();
 
-export type FluidTrialMode = "minuterie" | "faible";
+/** Le nom de l'essai au journal du lecteur. */
+export type FluidTrialMode = "faible";
 
 /** Les liens à essayer : un débit fixe, une chute à 0,5 qui remonte, ou le scénario complet (baisse, retour, coupure). */
 export const WEAK_LINKS = ["0.8", "0.5", "0.3", "remontee", "scenario"] as const;
@@ -23,7 +23,8 @@ function readTrial(now: number): { mode: FluidTrialMode; link: WeakLinkChoice } 
   try {
     const [since, mode, link] = (sessionStorage.getItem(KEY) ?? "").split(":");
     if (!(Number(since) > 0 && now - Number(since) < LASTS_MS)) return null;
-    return { mode: mode === "faible" ? "faible" : "minuterie", link: WEAK_LINKS.find((l) => l === link) ?? "scenario" };
+    if (mode !== "faible") return null;
+    return { mode, link: WEAK_LINKS.find((l) => l === link) ?? "scenario" };
   } catch {
     return null;
   }
@@ -34,7 +35,7 @@ export const weakLinkChoice = (now = Date.now()): WeakLinkChoice => readTrial(no
 
 export function setFluidTrial(mode: FluidTrialMode | null, link: WeakLinkChoice = "scenario"): void {
   try {
-    if (mode) sessionStorage.setItem(KEY, `${Date.now()}:${mode}${mode === "faible" ? `:${link}` : ""}`);
+    if (mode) sessionStorage.setItem(KEY, `${Date.now()}:${mode}:${link}`);
     else sessionStorage.removeItem(KEY);
   } catch {
     // Sans stockage, pas d'essai : le lecteur reste celui de tous les jours.

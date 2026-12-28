@@ -11881,6 +11881,9 @@ inscrite par `/api/lab/switch`. La négociation y est toujours marquée `prewarm
 **Ce que le banc ne peut pas dire.** Le WebKit de Playwright ne lit pas le HLS natif : les segments que Safari redemande après
 le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
 
+**À retirer.** Ce que ce labo, « Sans recharger » et l'essai à heure fixe touchent hors de leurs dossiers porte la même mention,
+« Labo à retirer (§207) » ; `TrialPolicy` et `FluidHost.trial` (§210) en sont aussi.
+
 **Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
 
 ## 208. Les sous-titres en images des Blu-ray et des DVD (27/12/2026, pour tous le 28/12/2026)
@@ -12086,7 +12089,7 @@ essais, `a` préparations rendues, `c` rechargements, `p` montées, `k` reconstr
 **Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
 celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
 
-**L'essai du labo** (`/labo`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
+**L'essai du labo** (`/labo`, `labTimedTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
 lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
 Second mode, `faible` (`WeakLink`) : la connexion est bridée dans la page (`linkSimulator.ts`) et la vraie `FluidPolicy` décide.
 Le lien baisse, revient, se tait, baisse encore, revient ; chaque étape attend que le passage se soit vu, avec un plafond. Le
@@ -12102,7 +12105,7 @@ reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'
 **Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
 
-**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
 
 ## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
 

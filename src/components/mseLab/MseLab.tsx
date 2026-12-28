@@ -51,7 +51,7 @@ export function MseLab({ playMs }: { playMs?: number }) {
           <p className="font-medium">{doing && t(`mseLab.m_${doing.mode}`)}</p>
           <p className="text-sm text-muted">{doing?.to ? t(`mseLab.to_${doing.to}`) : t("mseLab.opening")}</p>
           <button type="button" className="btn btn-ghost" onClick={() => run.current?.stop()}>
-            {t("switchLab.stop")}
+            {t("mseLab.stop")}
           </button>
         </section>
       ) : (
@@ -89,7 +89,7 @@ function ModeCard({ result }: { result: ModeResult }) {
             {t(`mseLab.to_${s.to}`)} {t("mseLab.cut", { n: ((s.cutMs ?? 0) / 1000).toFixed(2) })}
           </p>
         ))}
-      {result.error && <p className="text-warning">{t("switchLab.failed", { why: why(result.error) })}</p>}
+      {result.error && <p className="text-warning">{t("mseLab.failed", { why: why(result.error) })}</p>}
     </li>
   );
 }

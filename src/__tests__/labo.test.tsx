@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { setFluidTrial, fluidTrialMode, holdWeakLink, resumeWeakLink, runWeakLink, weakLinkChoice, weakLinkView, WeakLink, type WeakLook } from "@/lib/fluidTrial";
+import { timedTrialMode } from "@/lib/labTimedTrial";
 import { labTabOf } from "@/lib/labTabs";
 import { simulatedLink } from "@/lib/linkSimulator";
 
@@ -116,8 +117,8 @@ describe("la page", () => {
     expect(screen.queryByText("lab.restore")).toBeNull();
     Object.assign(look, { light: true, step: { targetBps: 350_000, tier: 4 } });
     wait(13);
-    expect(screen.getByText("0,3 switchLab.mbps")).toBeTruthy();
-    expect(screen.getByText("0,35 switchLab.mbps · 240p")).toBeTruthy();
+    expect(screen.getByText("0,3 lab.mbps")).toBeTruthy();
+    expect(screen.getByText("0,35 lab.mbps · 240p")).toBeTruthy();
     fireEvent.click(screen.getByText("lab.restore"));
     expect(simulatedLink().active).toBe(false);
     expect(screen.getByText("lab.realLink")).toBeTruthy();
@@ -146,8 +147,28 @@ describe("la page", () => {
     // Un autre lien choisi vaut aussitôt pour le film suivant.
     fireEvent.click(screen.getByText("lab.link_0_8"));
     expect(weakLinkChoice()).toBe("0.8");
-    fireEvent.click(screen.getByText("mseLab.live_stop"));
+    fireEvent.click(screen.getByText("lab.stopTrial"));
     expect(fluidTrialMode()).toBeNull();
+  });
+});
+
+// Labo à retirer (§207).
+describe("l'essai à heure fixe", () => {
+  it("s'allume à la place du lien bridé, s'éteint avec le film, et cède au lien choisi ensuite", async () => {
+    const { Lab } = await import("@/components/lab/Lab");
+    const view = render(<Lab first="faible" />);
+    fireEvent.click(screen.getByText("lab.link_minuterie"));
+    fireEvent.click(screen.getByText("lab.launch"));
+    expect([timedTrialMode(), fluidTrialMode()]).toEqual(["minuterie", null]);
+    playback.session = { itemId: item };
+    view.rerender(<Lab first="faible" />);
+    playback.session = null;
+    view.rerender(<Lab first="faible" />);
+    expect(timedTrialMode()).toBeNull();
+    fireEvent.click(screen.getByText("lab.everywhereStart"));
+    expect([timedTrialMode(), screen.queryByText("lab.stopTrial") !== null]).toEqual(["minuterie", true]);
+    fireEvent.click(screen.getByText("lab.link_0_8"));
+    expect([timedTrialMode(), fluidTrialMode(), weakLinkChoice()]).toEqual([null, "faible", "0.8"]);
   });
 });
 

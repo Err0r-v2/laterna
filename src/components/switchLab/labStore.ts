@@ -1,4 +1,5 @@
-import { leaveNative, playNative, playServer, stopLabStream, type LabStream } from "@/components/switchLab/phases";
+import { leaveNative, playNative, playServer, stopLabStream } from "@/components/switchLab/phases";
+import type { LabStream } from "@/components/lab/labStream";
 import { cancelPrewarm } from "@/lib/lighterPrewarm";
 import { reloadPage } from "@/lib/serverReload";
 import { parsePlan, seriesOrder, type LabPlan, type LabResult, type Variant } from "@/lib/switchLab/plan";

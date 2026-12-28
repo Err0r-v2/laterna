@@ -7,6 +7,7 @@ import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/n
 import { negotiateLight } from "@/lib/fluidNegotiation";
 import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
 import { fluidTrialMode, runWeakLink } from "@/lib/fluidTrial";
+import { timedTrialMode } from "@/lib/labTimedTrial"; // Labo à retirer (§207)
 import { networkUnstable } from "@/lib/networkTrouble";
 import type { SlowLog } from "@/lib/slowLinkPolicy";
 import { ExternalSubtitleTrack, isExternalTrack } from "@/lib/webcodecs/externalSubtitles";
@@ -63,25 +64,25 @@ export function useFluidSwitch({
   const announce = useCallback(
     (to: unknown, at: number) => {
       if (announceRef.current) clearInterval(announceRef.current);
-      const name = t(to === "light" ? "mseLab.live_light" : "mseLab.live_original");
+      const name = t(to === "light" ? "lab.light" : "lab.original");
       let warned = false;
       announceRef.current = setInterval(() => {
         const left = at - (videoElRef.current?.currentTime ?? 0);
         if (left > 3.2 && left < 90) return;
         if (left > 0 && !warned) {
           warned = true;
-          notice(t("mseLab.live_soon", { to: name }));
+          notice(t("lab.soon", { to: name }));
         }
         if (left > 0 && left < 90) return;
         if (announceRef.current) clearInterval(announceRef.current);
         announceRef.current = null;
-        if (left <= 0) notice(t("mseLab.live_now", { to: name }));
+        if (left <= 0) notice(t("lab.now", { to: name }));
       }, 100);
     },
     [t, videoElRef, notice]
   );
   useEffect(() => () => void (announceRef.current && clearInterval(announceRef.current)), []);
-  const tell = useCallback((key: string, mbps: number) => notice(t(`mseLab.${key}`, { n: mbps })), [notice, t]);
+  const tell = useCallback((key: string, mbps: number) => notice(t(`lab.${key}`, { n: mbps })), [notice, t]);
   const latest = useRef({ info, audioTracks, blocked, report, onSource, announce, tell });
   useEffect(() => {
     latest.current = { info, audioTracks, blocked, report, onSource, announce, tell };
@@ -95,10 +96,10 @@ export function useFluidSwitch({
       fluidRef.current = null;
       setSource("original");
       if (!playback.fluid) return;
-      const mode = fluidTrialMode();
-      const trial = mode === "minuterie";
+      const timed = timedTrialMode(); // Labo à retirer (§207)
+      const mode = timed ?? fluidTrialMode();
       const fluid = new FluidSwitch({
-        trial,
+        trial: timed !== null, // Labo à retirer (§207)
         playback: () => (remuxRef.current === playback ? playback : null),
         video: () => videoElRef.current,
         needBps: () => needBpsRef.current,

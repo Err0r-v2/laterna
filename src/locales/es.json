@@ -4719,15 +4719,6 @@
     }
   },
   "mseLab": {
-    "weak_slow": "Conexión simulada: débil, {n} Mb/s",
-    "weak_good": "Conexión simulada: restablecida, {n} Mb/s",
-    "weak_cut": "Conexión simulada: cortada",
-    "weak_done": "Prueba terminada: vuelve su conexión real.",
-    "live_stop": "Desactivar",
-    "live_light": "vídeo ligero",
-    "live_original": "calidad original",
-    "live_soon": "En 3 segundos: {to}",
-    "live_now": "Ahora: {to}",
     "intro": "La película pasa a un vídeo más ligero, luego a otro aún más ligero y después vuelve al original, sin que la página se recargue. Se prueban tres formas seguidas. No se guarda nada en su cuenta.",
     "how": "Menos de 3 minutos, con sonido. Mantenga la pantalla encendida y la página delante; las medidas se guardan solas.",
     "run": "Iniciar la prueba",
@@ -4743,20 +4734,17 @@
     "e_timeout": "sin imagen a tiempo",
     "e_direct": "esta película no necesita una versión ligera",
     "e_hidden": "la página no permaneció en pantalla",
-    "e_stop": "detenido"
+    "e_stop": "detenido",
+    "stop": "Detener",
+    "failed": "Error: {why}"
   },
   "switchLab": {
-    "back": "Volver",
     "intro": "Cuando la conexión es demasiado lenta, el iPhone pasa a un vídeo aligerado y la página se recarga. Este laboratorio repite ese paso de cuatro maneras, con una película real, y mide la espera. No se anota nada en su cuenta: ni posición ni película vista.",
     "notSafari": "Estas pruebas solo valen en un iPhone, un iPad o Safari en Mac. Aquí, el vídeo aligerado sigue otro camino.",
     "how1": "Elija una película y un punto lejos del principio.",
     "how2": "Toque «Comparar las cuatro». Calcule unos 3 minutos; la página se recarga sola varias veces, sin sonido.",
     "how3": "Mantenga la pantalla encendida y la página a la vista. Repita dos o tres veces: el orden cambia en cada serie.",
-    "search": "Buscar una película",
-    "film": "Película",
-    "position": "Punto de la película: {time}",
     "quality": "Vídeo aligerado",
-    "mbps": "{n} Mb/s",
     "prewarm": "Preparar el vídeo aligerado por adelantado",
     "prewarmHint": "Como hace la aplicación cuando tiene tiempo. Conviene probar también sin ello.",
     "runAll": "Comparar las cuatro",
@@ -4828,6 +4816,20 @@
     "cutLink": "cortada",
     "otherPlayer": "reproductor de reserva",
     "restore": "Restablecer",
-    "weaken": "Debilitar"
+    "weaken": "Debilitar",
+    "back": "Volver",
+    "search": "Buscar una película",
+    "film": "Película",
+    "position": "Punto de la película: {time}",
+    "mbps": "{n} Mb/s",
+    "stopTrial": "Desactivar",
+    "original": "calidad original",
+    "light": "vídeo ligero",
+    "soon": "En 3 segundos: {to}",
+    "now": "Ahora: {to}",
+    "weak_slow": "Conexión simulada: débil, {n} Mb/s",
+    "weak_good": "Conexión simulada: restablecida, {n} Mb/s",
+    "weak_cut": "Conexión simulada: cortada",
+    "weak_done": "Prueba terminada: vuelve su conexión real."
   }
 }

@@ -62,8 +62,8 @@ export function LabFilmPicker({ film }: { film: ReturnType<typeof useLabFilm> })
   const { itemId, at, maxAt, listed, search, setSearch, choose } = film;
   return (
     <div className="flex flex-col gap-3">
-      <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("switchLab.search")} aria-label={t("switchLab.search")} />
-      <select className="select" value={itemId} onChange={(e) => choose({ itemId: e.target.value })} aria-label={t("switchLab.film")}>
+      <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("lab.search")} aria-label={t("lab.search")} />
+      <select className="select" value={itemId} onChange={(e) => choose({ itemId: e.target.value })} aria-label={t("lab.film")}>
         {listed.map((m) => (
           <option key={m.jellyfinItemId} value={m.jellyfinItemId ?? ""}>
             {m.title}
@@ -71,7 +71,7 @@ export function LabFilmPicker({ film }: { film: ReturnType<typeof useLabFilm> })
         ))}
       </select>
       <label className="flex flex-col gap-1 text-sm">
-        {t("switchLab.position", { time: formatTime(at) })}
+        {t("lab.position", { time: formatTime(at) })}
         <input type="range" min={60} max={maxAt} step={1} value={at} onChange={(e) => choose({ itemId, at: Number(e.target.value) })} />
       </label>
     </div>
