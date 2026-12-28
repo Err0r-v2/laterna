@@ -399,10 +399,8 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
     // hls.js part du segment préchauffé.
     expect((fake.config as Record<string, unknown>).startPosition).toBe(0);
     expect(errors()).toHaveLength(0);
-    // Le message bref de la bascule.
-    expect(document.querySelector("[data-lighter-switch-notice]")?.textContent).toBe("player.slowLink.switched");
-    await act(async () => void (await vi.advanceTimersByTimeAsync(5_500)));
-    expect(document.querySelector("[data-lighter-switch-notice]")).toBeNull();
+    // La bascule ne s'annonce plus.
+    expect(document.body.textContent).not.toContain("player.slowLink.switched");
   });
 
   it("dégressif : la version allégée en cours bloque encore — palier suivant ; au plancher, l'écran final (Réessayer · Quitter)", async () => {
@@ -1024,7 +1022,6 @@ describe("les messages brefs de la version allégée et les écrans qui prennent
     render(<PlayerHost />);
     for (let i = 0; i < 50; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(document.body.textContent).toContain("Lecture impossible pour le moment.");
-    expect(document.querySelector("[data-lighter-switch-notice]")).toBeNull();
   });
 });
 

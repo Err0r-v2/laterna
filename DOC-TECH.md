@@ -2167,7 +2167,7 @@ rebuild — `fallToStable` natively, a renegotiation on the server player).
 |---|---|---|
 | Opening | ≥ 5 s of reception, < 50 % of the stream's need | « Connexion lente… » under the loading line |
 | Opening | same, from 8 s | the lighter version is **pre-warmed** in the background (negotiation + first segment) |
-| Opening | < 25 % with proofs (10 s, 256 KiB) from 10 s, or 25–50 % at 20 s, still no picture | **switch** to the lighter version, reusing the pre-warmed transcode; brief notice « Passage en vidéo allégée en raison d'une connexion lente. » |
+| Opening | < 25 % with proofs (10 s, 256 KiB) from 10 s, or 25–50 % at 20 s, still no picture | **switch** to the lighter version, reusing the pre-warmed transcode, without a notice |
 | Seek | no picture 10 s after a seek made while playing (never one made while paused; the timer runs only while a seek waits) | the opening rules, timed from the seek |
 | Playback | the 2nd network wait > 1 s | pre-warm at the current position, never a switch; dropped (Jellyfin transcode stopped) if no switch follows within 60 s (`EARLY_PREWARM_MS`) |
 | Playback | a network wait > 5 s, or the 3rd > 1 s within 3 min, measured link under the need | switch, at the position of that moment, reusing the pre-warm (made then if none is ready) |

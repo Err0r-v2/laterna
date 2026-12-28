@@ -45,8 +45,6 @@ dom à 10 s
     h1 "Film"
     p "player.stillLoading"
     button "common.close"
-    div[role=status] "player.slowLink.switched"
-    p "player.slowLink.switched"
     button "common.close"
     button "player.minimize"
     button "player.castConfirm.confirm" inert

@@ -718,12 +718,6 @@ function ActivePlayer({
   const assuredRef = useRef<AssuredSession | null>(null);
   const repairLighterRef = useRef<(code: number | null) => boolean>(() => false);
   const lighterRepairs = useRef(new LighterRepairs());
-  /** « Passage en vidéo allégée en raison d'une connexion lente. » — bref, en bas à gauche. */
-  const [switchNotice, setSwitchNotice] = useState(
-    () =>
-      (takeoverFor(takeover, session)?.lighter !== undefined && takeoverFor(takeover, session)?.switchedAt !== undefined) ||
-      (session.reloadCarry?.direct !== undefined && session.reloadCarry.lighter !== undefined && session.reloadCarry.switchedAt !== undefined)
-  );
   /**
    * Pendant une lecture allégée, la capacité du lien comparée au besoin du fichier d'origine (§78) :
    * rétablie, la mémoire des deux minutes s'efface. Le besoin d'origine vient de la négociation.
@@ -2058,11 +2052,6 @@ function ActivePlayer({
     const id = setTimeout(() => setImageSubtitleNotice(false), 6000);
     return () => clearTimeout(id);
   }, [imageSubtitleNotice]);
-  useEffect(() => {
-    if (!switchNotice) return;
-    const id = setTimeout(() => setSwitchNotice(false), 5000);
-    return () => clearTimeout(id);
-  }, [switchNotice]);
 
   // Always toggles the native <track> elements rendered from externalSubtitleTracks below —
   // regardless of PlayMethod, since subtitles are now uniformly external VTT (see startPlayback).
@@ -2527,7 +2516,6 @@ function ActivePlayer({
         // retour en pleine qualité restait acquis et la lecture suivante repartait sur le lien lent (24/12/2026).
         recoveryRef.current = new LinkRecovery();
         lighterClearedRef.current = false;
-        setSwitchNotice(true);
         startPlayback({
           ...lastPlaybackOpts.current,
           resumeAt,
@@ -2967,8 +2955,8 @@ function ActivePlayer({
       {/* Jamais sur l'écran d'erreur ni sur celui de la reconnexion : une négociation allégée refusée
           laissait « Passage en vidéo allégée… » posé sur « Quitter · Réessayer », et « Touchez Lecture »
           y désignait un bouton que l'écran venait de cacher (chasse aux défauts du 13/10/2026). */}
-      {!isMini && !error && !needsReauth && (switchNotice || subtitleGenNotice || imageSubtitleNotice || awaitingTap) && (
-        <LighterNotices awaitingTap={awaitingTap} switchNotice={switchNotice} subtitleGenNotice={subtitleGenNotice} imageSubtitleNotice={imageSubtitleNotice} chromeEdges={chromeEdges} />
+      {!isMini && !error && !needsReauth && (subtitleGenNotice || imageSubtitleNotice || awaitingTap) && (
+        <LighterNotices awaitingTap={awaitingTap} subtitleGenNotice={subtitleGenNotice} imageSubtitleNotice={imageSubtitleNotice} chromeEdges={chromeEdges} />
       )}
       {!isMini && (
         <PlayerControls
@@ -2991,7 +2979,7 @@ function ActivePlayer({
           hidden={!!error || needsReauth}
           loading={loading}
           openingQuiet={introCovering}
-          onChromeEdges={switchNotice || subtitleGenNotice || imageSubtitleNotice || awaitingTap || dualSubtitles.active ? setChromeEdges : undefined}
+          onChromeEdges={subtitleGenNotice || imageSubtitleNotice || awaitingTap || dualSubtitles.active ? setChromeEdges : undefined}
           introSkip={introSkip}
           recapSkip={recapSkip}
           creditsStart={creditsStart}

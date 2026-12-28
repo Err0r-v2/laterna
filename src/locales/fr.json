@@ -2170,7 +2170,6 @@
       "failed": "Lecture impossible : la connexion est trop lente.",
       "unstable": "Connexion perdue ou instable…",
       "subtitlesGenerating": "Sous-titres en cours de génération : indisponibles dans la version allégée. Ils le seront une fois la génération terminée.",
-      "switched": "Passage en vidéo allégée en raison d'une connexion lente.",
       "tapToResume": "Version allégée prête. Touchez Lecture pour reprendre."
     },
     "unsupportedBrowser": "Ce navigateur ne peut pas lire ce flux.",

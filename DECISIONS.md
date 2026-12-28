@@ -4335,9 +4335,9 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   sous la roue d'une attente visible ; ni indice, ni préchauffage, ni bascule ; le renoncement attend leur
   issue. Toutes épuisées : l'écran « connexion perdue » (Réessayer, Fermer). hls.js : « Reconnexion… »
   devient ce même message ; Safari inchangé.
-- *Message de bascule* « Passage en vidéo allégée en raison d'une connexion lente. » — bref (5 s), en bas
-  à gauche au-dessus des commandes (`onChromeEdges`), verre des menus ; une génération de sous-titres en
-  cours au passage est dite de même, brièvement.
+- *Aucun message de bascule* (28/12/2026) : la qualité monte et descend seule, aucun des deux lecteurs ne l'annonce ; le panneau
+  technique dit la version qui joue. Restent ceux qui expliquent un film arrêté (« Connexion lente… » sous la roue, connexion perdue),
+  un toucher attendu par Safari, et une génération de sous-titres qui ne suit pas (en bas à gauche, `onChromeEdges`).
 - *Arrière-plan, mini-lecteur* — page cachée : aucune mesure ne vaut ; une ouverture revenue au premier
   plan repart de zéro (natif `measureEpoch` ; serveur : compteur et chien de garde réarmés). Les blocages
   page cachée ne comptent pas.
