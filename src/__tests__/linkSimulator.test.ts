@@ -70,9 +70,26 @@ describe("simulatedLink, instantané stable", () => {
 // « À 1 Mbit/s tout se lit » (Victor, 12/10/2026) : bridées requête par requête, les lectures en
 // parallèle cumulaient leur débit. Un seul lien : deux réponses simultanées se partagent le débit.
 describe("un seul lien pour toutes les requêtes", () => {
+  it("le débit change pendant un transfert : la suite va au nouveau débit, ceux de la file aussi", async () => {
+    vi.useFakeTimers();
+    armLinkSimulator();
+    setSimulatedLink({ mbps: 0.3 });
+    const done: number[] = [];
+    const from = performance.now();
+    for (let i = 0; i < 2; i++) void simulateTransfer(375_000, from).then(() => done.push(performance.now() - from));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(done).toEqual([]);
+    // Il reste 4,5 Mbit : 0,45 s à 10 Mb/s, contre 15 s de plus au débit d'avant.
+    setSimulatedLink({ mbps: 10 });
+    await vi.advanceTimersByTimeAsync(700);
+    expect(done).toHaveLength(2);
+    expect(done[1]).toBeGreaterThanOrEqual(5_440);
+  });
+
   it("deux transferts lancés ensemble prennent le temps de deux, pas d'un", async () => {
     vi.useFakeTimers();
     const sim = await import("@/lib/linkSimulator");
+    sim.armLinkSimulator();
     sim.setSimulatedLink({ mbps: 8 }); // 1 Mo/s
     const now = performance.now();
     let done = 0;

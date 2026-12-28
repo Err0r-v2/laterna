@@ -3057,8 +3057,7 @@
       "x-beyond-end": "Seek past the end",
       "x-reopen": "Close and reopen at once"
     },
-    "depthExtreme": "Extreme",
-    "prepareShort": "Playback test bench"
+    "depthExtreme": "Extreme"
   },
   "report": {
     "zones": {

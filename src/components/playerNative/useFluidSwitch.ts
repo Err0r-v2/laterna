@@ -135,6 +135,7 @@ export function useFluidSwitch({
             playing: !!videoElRef.current && !videoElRef.current.paused && videoElRef.current.currentTime > 0,
             light: fluidRef.current?.state === "light",
             leadS: remuxRef.current?.fluid?.leadS ?? 0,
+            step: fluidRef.current?.live().shown?.step ?? null,
           }),
           (phase, mbps) => {
             slowLog.note(`essai : lien ${phase}${mbps > 0 ? ` à ${mbps} Mb/s` : ""}`);

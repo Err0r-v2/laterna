@@ -3057,8 +3057,7 @@
       "x-beyond-end": "Salto más allá del final",
       "x-reopen": "Cerrar y reabrir al instante"
     },
-    "depthExtreme": "Extrema",
-    "prepareShort": "Banco de pruebas de reproducción"
+    "depthExtreme": "Extrema"
   },
   "report": {
     "zones": {
