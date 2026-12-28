@@ -6,9 +6,31 @@ import { SlowLog } from "@/lib/slowLinkPolicy";
 
 const AAC = { mime: 'audio/mp4; codecs="mp4a.40.2"', codec: "mp4a.40.2" };
 
+/** Ses segments restent en route tant que c'est vrai. */
+const lien = { hang: false };
+/** Comme la vraie : le signal donné à l'ouverture la coupe pour toute sa vie. */
 vi.mock("@/lib/webcodecs/lightSession", () => ({
   LightSession: {
-    open: async (url: string) => ({ url, segments: [{ at: 0, duration: 3 }], video: { mime: "video/mp4", codec: "avc1" }, audio: AAC, mediaBps: null, bestBps: null, silentMs: 0, landed: [], bytes: async () => new Uint8Array(1), abandon: () => {}, close: () => {} }),
+    open: async (url: string, _at: number, { signal }: { signal?: AbortSignal } = {}) => {
+      const abort = new AbortController();
+      signal?.addEventListener("abort", () => abort.abort(), { once: true });
+      const { hang } = lien;
+      const bytes = () =>
+        new Promise((resolve, reject) => {
+          const cut = () => reject(new DOMException("coupée", "AbortError"));
+          if (abort.signal.aborted) return cut();
+          if (!hang) return resolve(new Uint8Array(1));
+          abort.signal.addEventListener("abort", cut);
+        });
+      return {
+        get dead() {
+          return abort.signal.aborted;
+        },
+        url, bytes, segments: [{ at: 0, duration: 3 }], video: { mime: "video/mp4", codec: "avc1" }, audio: AAC, mediaBps: null, bestBps: null, silentMs: 0, landed: [],
+        abandon: () => {},
+        close: () => abort.abort(),
+      };
+    },
   },
 }));
 
@@ -16,7 +38,7 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
 async function bench({ ask }: { ask?: (track: number) => Promise<void> } = {}) {
   const [asked, stopped]: [{ track: number; mbps: number; codec?: string; copied?: boolean; at: number }[], number[]] = [[], []];
   const [suspended, reports]: [boolean[], Record<string, unknown>[]] = [[], []];
-  const state = { track: 2, wanted: 2, mbps: 5, lead: 14, accept: true, blocked: false };
+  const state = { track: 2, wanted: 2, mbps: 5, lead: 14, accept: true, blocked: false, mute: false };
   const fluid = {
     get leadS() {
       return state.lead;
@@ -48,10 +70,10 @@ async function bench({ ask }: { ask?: (track: number) => Promise<void> } = {}) {
       fluid.joins += 1;
       return true;
     },
-    rebuild: vi.fn(async (_: unknown, track?: number) => {
+    rebuild: vi.fn(async (_: unknown, more?: { track?: number }): Promise<boolean> => {
       if (!state.accept) return false;
       fluid.joins += 1;
-      if (track !== undefined) state.track = track;
+      if (more?.track !== undefined) state.track = more.track;
       return true;
     }),
   };
@@ -66,7 +88,7 @@ async function bench({ ask }: { ask?: (track: number) => Promise<void> } = {}) {
     playback: () => ({ fluid, openingHold: () => null }) as unknown as RemuxPlayback,
     video: () => video as unknown as HTMLVideoElement,
     needBps: () => 20e6,
-    measure: (ms) => ({ bytes: (state.mbps * 1e6 * ms) / 8000, receivingMs: ms }) as never,
+    measure: (ms) => (state.mute ? null : { bytes: (state.mbps * 1e6 * ms) / 8000, receivingMs: ms }) as never,
     allowed: () => true,
     blocked: () => state.blocked,
     unstable: () => false,
@@ -105,6 +127,7 @@ function gate() {
 describe("changer de piste pendant une version allégée", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    lien.hang = false;
     vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
   });
   afterEach(() => {
@@ -119,7 +142,7 @@ describe("changer de piste pendant une version allégée", () => {
     await b.run(1);
     expect(await done).toBe("done");
     expect(b.asked.at(-1)).toEqual({ track: 3, mbps, codec: "eac3", copied: true, at: 100 });
-    expect(b.fluid.rebuild).toHaveBeenCalledWith(expect.anything(), 3);
+    expect(b.fluid.rebuild).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ track: 3 }));
     expect(b.suspended).toEqual([true]);
     expect(b.stopped).toEqual([2]);
     expect([b.sw.state, b.sw.step!.targetBps / 1e6, b.sw.counts.rebuilt]).toEqual(["light", mbps, 1]);
@@ -252,5 +275,120 @@ describe("changer de piste pendant une version allégée", () => {
   it("l'original joue : à l'hôte de reconstruire", async () => {
     const sw = new FluidSwitch({ playback: () => ({ fluid: { cancelStage: () => {} } }), log: () => new SlowLog() } as unknown as FluidHost);
     expect(await sw.changeTrack(3)).toBe("original");
+  });
+
+  const playingOf = (sw: unknown) => (sw as { playing: { session: { url: string; dead: boolean } } }).playing.session;
+
+  it("remplacé pendant le chargement du premier segment : l'encodage doit être arrêté", async () => {
+    const b = await bench();
+    b.fluid.rebuild.mockImplementation(async (s: unknown, more?: { track?: number }) => { await (s as { bytes: (i: number) => Promise<unknown> }).bytes(0); b.fluid.joins += 1; b.state.track = more!.track!; return true; });
+    lien.hang = true;
+    const first = b.change(3);
+    await b.run(1);
+    lien.hang = false;
+    const second = b.change(4);
+    await b.run(1);
+    expect(await Promise.all([first, second])).toEqual(["replaced", "done"]);
+    expect(b.stopped.sort()).toEqual([2, 3]);
+    b.sw.close();
+  });
+
+  it("trente secondes passées pendant le premier segment : l'encodage doit être arrêté", async () => {
+    const b = await bench();
+    b.fluid.rebuild.mockImplementation(async (s: unknown) => { await (s as { bytes: (i: number) => Promise<unknown> }).bytes(0); return true; });
+    lien.hang = true;
+    const first = b.change(3);
+    await b.run(35);
+    lien.hang = false;
+    expect(await first).toBe("failed");
+    expect(b.stopped).toEqual([3]);
+    b.sw.close();
+  });
+
+  it("acceptée, pas encore posée, puis la même piste redemandée : la version qui joue doit rester vivante", async () => {
+    const b = await bench();
+    b.fluid.rebuild.mockImplementation(async (_: unknown, more?: { track?: number }) => { b.state.track = more!.track!; return true; });
+    const first = b.change(3);
+    await b.run(0.5);
+    const mid = b.change(2);
+    const back = b.change(3);
+    await b.run(1);
+    expect(await Promise.all([first, mid, back])).toEqual(["replaced", "replaced", "unchanged"]);
+    expect(playingOf(b.sw).dead).toBe(false);
+    b.sw.close();
+  });
+
+  it("les trente secondes tombent entre l'acceptation et la pose", async () => {
+    const hold = gate();
+    const b = await bench({ ask: (track) => (track === 2 ? Promise.resolve() : hold.wait()) });
+    b.fluid.rebuild.mockImplementation(async (_: unknown, more?: { track?: number }) => { b.state.track = more!.track!; setTimeout(() => (b.fluid.joins += 1), 1500); return true; });
+    const done = b.change(3);
+    await b.run(29);
+    hold.open();
+    await b.run(4);
+    expect(await done).toBe("done");
+    expect(playingOf(b.sw).dead).toBe(false);
+    b.sw.close();
+  });
+
+  it("hors ligne, une demande abandonnée ne doit plus rien demander", async () => {
+    let off = false;
+    const b = await bench({ ask: () => (off ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve()) });
+    off = true;
+    b.state.mute = true;
+    const first = b.change(3);
+    await b.run(2);
+    const back = b.change(2);
+    await b.run(1);
+    expect(await Promise.all([first, back])).toEqual(["replaced", "unchanged"]);
+    const n = b.asked.length;
+    b.state.blocked = true;
+    await b.run(10);
+   
+    expect(b.asked.length - n).toBe(0);
+    b.sw.close();
+  });
+
+  it("descente en train d'être acceptée quand la piste change, puis retour : la version qui joue doit rester vivante", async () => {
+    const b = await bench();
+    let go = () => {};
+    b.fluid.toLight = ((_: unknown, _reload: boolean, cancelled: () => boolean) =>
+      new Promise<boolean>((ok) => {
+        go = () => {
+          if (cancelled()) return ok(false);
+          b.fluid.joins += 1;
+          ok(true);
+        };
+      })) as never;
+    const inner = b.sw as unknown as { busy: boolean; preparation: unknown; prepare: (l: number, n: number, s: unknown) => void; goLight: (r: boolean) => Promise<void>; step: { targetBps: number } };
+    b.state.lead = 14;
+    inner.preparation = null;
+    inner.prepare(1e6, 20e6, { ...inner.step, targetBps: 1.5e6 });
+    for (let i = 0; i < 20 && (inner.preparation as { state: string } | null)?.state !== "ready"; i++) await Promise.resolve();
+   
+    if (!inner.busy) void inner.goLight(true);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(inner.busy).toBe(true);
+    const first = b.change(3); const back = b.change(2);
+    go();
+    await b.run(1);
+    expect(await Promise.all([first, back])).toEqual(["replaced", "unchanged"]);
+    expect(playingOf(b.sw).dead).toBe(false);
+    b.sw.close();
+  });
+
+  it("recliquer la piste déjà entendue ne doit pas défaire la descente en préparation", async () => {
+    const b = await bench();
+    const inner = b.sw as unknown as { preparation: { state: string } | null; prepare: (l: number, n: number, s: unknown) => void; step: { targetBps: number } };
+    const hold = gate();
+    (b.sw as unknown as { host: { negotiate: unknown } }).host.negotiate = () => hold.wait().then(() => ({ manifestUrl: "x", stop: () => {} }));
+    inner.prepare(1e6, 20e6, { ...inner.step, targetBps: 1.5e6 });
+    expect(inner.preparation?.state).toBe("running");
+    const same = b.change(2);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await same).toBe("unchanged");
+    expect(inner.preparation).not.toBeNull();
+    b.sw.close();
   });
 });

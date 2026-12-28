@@ -412,6 +412,13 @@ function cueKey(cue: TrackedCue): string {
  * Changer la source du film sans changer de lecteur (DECISIONS.md §210) — ce que `FluidSwitch` voit de cette lecture.
  * Absent d'une lecture ouverte sans `fluid` : le lecteur est alors, octet pour octet, celui d'avant.
  */
+export interface RebuildMore {
+  /** La version porte cette autre piste du fichier. L'original la suivra à son prochain essai (`stage`), qui l'ouvre alors. */
+  track?: number;
+  /** Voir `FluidPort.toLight`. */
+  cancelled?: () => boolean;
+}
+
 export interface FluidPort {
   /** L'avance sous la tête, et où une version allégée commencerait (horloge du fichier). */
   readonly leadS: number;
@@ -441,7 +448,8 @@ export interface FluidPort {
   joinIndex(session: LightSession): number | null;
   /** Charge d'avance ce qu'un rechargement de la position demandera. */
   warmReload(session: LightSession): void;
-  toLight(session: LightSession, reload: boolean): Promise<boolean>;
+  /** `cancelled` : relu au dernier instant, la lecture en cours arrêtée ; vrai, rien ne change. */
+  toLight(session: LightSession, reload: boolean, cancelled?: () => boolean): Promise<boolean>;
   stage(enough: (seconds: number, bytes: number) => boolean): Promise<boolean>;
   cancelStage(): void;
   toOriginal(): Promise<boolean>;
@@ -456,9 +464,9 @@ export interface FluidPort {
    * par `stage`. `false` ou une erreur : l'ancienne source joue toujours. Une fois accepté, un échec passe par `onError`, sans
    * `lost` : l'hôte prend le lecteur serveur.
    *
-   * `track` : la version porte cette autre piste du fichier. L'original la suivra à son prochain essai (`stage`), qui l'ouvre alors.
+   * Voir `RebuildMore`.
    */
-  rebuild(session: LightSession | null, track?: number): Promise<boolean>;
+  rebuild(session: LightSession | null, more?: RebuildMore): Promise<boolean>;
   /** Où le film en est, ou va être après un saut (horloge du fichier). */
   readonly headS: number;
   /** Le son que l'original donnerait de cette piste ; `null` : pas une piste de ce fichier. */
@@ -708,7 +716,7 @@ export class RemuxPlayback {
   }
 
   /** Voir `FluidPort.rebuild`. */
-  private async rebuildOn(session: LightSession | null, track?: number): Promise<boolean> {
+  private async rebuildOn(session: LightSession | null, { track, cancelled }: RebuildMore = {}): Promise<boolean> {
     const { mse, dual } = this;
     if (!mse || !dual || this.rebuilding || this.reopening) return false;
     this.rebuilding = true;
@@ -724,7 +732,7 @@ export class RemuxPlayback {
       if (!loaded || stopped()) return false;
       done = await mse.reopen(
         (at) => {
-          const plan = dual.reopenAt(session, at);
+          const plan = cancelled?.() ? null : dual.reopenAt(session, at);
           if (plan) this.buffered = plan;
           return plan;
         },
@@ -805,10 +813,10 @@ export class RemuxPlayback {
       suspendOriginal: (suspended) => (self.dual?.active === "original" && self.mse?.holdReading(suspended)) || false,
       joinIndex: (session) => self.dual?.joinIndex(session, ends()) ?? null,
       warmReload: (session) => self.dual?.warmReload(session, ends()),
-      toLight: async (session, reload) => {
+      toLight: async (session, reload, cancelled) => {
         const { mse, dual } = self;
         if (!mse || !dual) return false;
-        const done = await mse.changeSource((at) => dual.toLight(session, at, reload), reload);
+        const done = await mse.changeSource((at) => (cancelled?.() ? null : dual.toLight(session, at, reload)), reload);
         // Ce que l'original téléchargeait d'avance prendrait le lien que la version allégée attend.
         if (done) self.source.holdReadahead?.(true);
         return done;
@@ -832,7 +840,7 @@ export class RemuxPlayback {
         // Un son absent d'un côté n'est pas un codec qui change : c'est à qui choisit la version de la refuser.
         return isWebKit() && now !== "" && next !== "" && now !== next;
       },
-      rebuild: (session, track) => self.rebuildOn(session, track),
+      rebuild: (session, more) => self.rebuildOn(session, more),
       get headS() {
         return Math.max(0, (self.mse?.wantedHead ?? 0) - delay());
       },

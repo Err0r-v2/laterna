@@ -549,7 +549,7 @@ describe("changer de piste pendant une version allégée", () => {
     const { video, playback, fluid, remuxer, onError } = await onLight();
     video.advance(103.4);
     const { asked } = remuxer;
-    expect(await fluid.rebuild(light(5000).session, OTHER.number)).toBe(true);
+    expect(await fluid.rebuild(light(5000).session, { track: OTHER.number })).toBe(true);
     await until(() => fluid.joins === 2, "posée");
     expect(video.currentTime).toBe(103.4);
     expect(labels()).toEqual([5034, 5034]);
@@ -561,7 +561,7 @@ describe("changer de piste pendant une version allégée", () => {
   it("l'original revient avec cette piste, sur le décalage déjà dans le tampon, et l'ancien est fermé", async () => {
     const { next, opening } = reopened();
     const { video, fluid, remuxer } = await onLight();
-    await fluid.rebuild(light(5000).session, OTHER.number);
+    await fluid.rebuild(light(5000).session, { track: OTHER.number });
     await until(() => fluid.leadS > 12, "l'avance se refait");
     expect(fluid.needsRebuild(null)).toBe(true);
     expect(await fluid.stage((seconds) => seconds >= 8)).toBe(true);
@@ -582,9 +582,9 @@ describe("changer de piste pendant une version allégée", () => {
   it("revenue à la première piste avant tout essai : l'original n'a rien à rouvrir", async () => {
     const { opening } = reopened();
     const { fluid } = await onLight();
-    await fluid.rebuild(light(5000).session, OTHER.number);
+    await fluid.rebuild(light(5000).session, { track: OTHER.number });
     await until(() => fluid.leadS > 12, "l'avance se refait");
-    await fluid.rebuild(light(6000).session, SOUND.number);
+    await fluid.rebuild(light(6000).session, { track: SOUND.number });
     await until(() => fluid.leadS > 12, "l'avance se refait encore");
     expect(await fluid.stage((seconds) => seconds >= 8)).toBe(true);
     expect(opening).not.toHaveBeenCalled();
@@ -592,7 +592,7 @@ describe("changer de piste pendant une version allégée", () => {
 
   it("l'ouverture de l'original coupée par le réseau se retentera ; une piste refusée passe la main", async () => {
     const { fluid, onError } = await onLight();
-    await fluid.rebuild(light(5000).session, OTHER.number);
+    await fluid.rebuild(light(5000).session, { track: OTHER.number });
     await until(() => fluid.leadS > 12, "l'avance se refait");
     const opening = vi.spyOn(paths, "choosePlaybackPath").mockRejectedValueOnce(new ReadAbandoned());
     expect(await fluid.stage(() => true)).toBe(false);
@@ -605,15 +605,29 @@ describe("changer de piste pendant une version allégée", () => {
   it("la piste change encore pendant que l'original s'ouvre : ce qui s'ouvrait est fermé", async () => {
     const { next, opening } = reopened();
     const { fluid } = await onLight();
-    await fluid.rebuild(light(5000).session, OTHER.number);
+    await fluid.rebuild(light(5000).session, { track: OTHER.number });
     await until(() => fluid.leadS > 12, "l'avance se refait");
     let go = () => {};
     opening.mockImplementation(() => new Promise((resolve) => (go = () => resolve({ path: "remux", remuxer: next, plan: PLAN } as unknown as ChosenPath))));
     const staged = fluid.stage(() => true);
-    await fluid.rebuild(light(6000).session, SOUND.number);
+    await fluid.rebuild(light(6000).session, { track: SOUND.number });
     go();
     expect(await staged).toBe(false);
     expect(next.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("rendue pendant que la lecture en cours s'arrête : elle ne prend pas la place, celle qui joue continue", async () => {
+    const { fluid, video, onError } = await onLight();
+    const before = fluid.onScreen;
+    expect(await fluid.rebuild(light(5000).session, { track: OTHER.number, cancelled: () => true })).toBe(false);
+    expect(await fluid.toLight(light(6000).session, true, () => true)).toBe(false);
+    for (let at = 101; at < 110; at += 1) {
+      video.advance(at);
+      await pause(2);
+    }
+    await until(() => fluid.leadS > 12, "l'avance se refait");
+    expect([fluid.onScreen, fluid.track]).toEqual([before, SOUND.number]);
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it("suspendue, la version qui joue ne demande plus rien ; reprise, elle continue sans trou", async () => {

@@ -34,7 +34,7 @@ import { NetworkUnavailable } from "@/lib/webcodecs/byteSource";
 import { RELOAD_LEAD_S } from "@/lib/webcodecs/dualReader";
 import { segmentIndexAt } from "@/lib/webcodecs/lightSegments";
 import { LightSession } from "@/lib/webcodecs/lightSession";
-import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
+import type { RebuildMore, RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 
 /**
  * La bascule fluide (DECISIONS.md §210) : pendant que le film joue, elle prépare une version allégée quand l'avance fond,
@@ -288,7 +288,7 @@ export class FluidSwitch {
   /** L'original est suspendu, morceau en route compris — voir `clearTheWay`. */
   private cut = false;
   /** Le changement de piste en cours. Le suivant l'interrompt ; rien d'autre ne se décide pendant ce temps. */
-  private change: AbortController | null = null;
+  private change: { track: number; abort: AbortController; done: Promise<TrackChange> } | null = null;
   private lightSince: number | null = null;
   private lightMs = 0;
   worstJoinMs = 0;
@@ -811,7 +811,9 @@ export class FluidSwitch {
         if (instead) return;
         if (this.closed || preparation.cancelled || this.host.playback()?.fluid !== fluid) return;
       }
-      const change = rebuild ? () => rebuildOn(fluid, opened.session) : () => fluid.toLight(opened.session, reload);
+      // Rendue pendant que la lecture en cours s'arrête (la piste change) : sa séance est déjà fermée, elle ne doit plus prendre la place.
+      const cancelled = () => preparation.cancelled;
+      const change = rebuild ? () => rebuildOn(fluid, opened.session, { cancelled }) : () => fluid.toLight(opened.session, reload, cancelled);
       const joined = await this.joined(fluid, change, () => {
         this.playing = opened;
         this.cut = false;
@@ -1009,10 +1011,17 @@ export class FluidSwitch {
    * est refaite dessus. L'image reste jusque-là, sur ce qui est déjà chargé. Avant, le film passait au lecteur serveur : sur iPhone, la
    * page se rechargeait, vingt secondes sans image (28/12/2026). L'original, lui, prendra cette piste à l'essai du retour.
    */
-  async changeTrack(track: number): Promise<TrackChange> {
-    this.change?.abort();
-    const own = (this.change = new AbortController());
-    const replaced = () => this.closed || this.change !== own;
+  changeTrack(track: number): Promise<TrackChange> {
+    // La piste déjà cochée, ou déjà demandée : rien à défaire de ce qui se prépare.
+    if (this.change?.track === track) return this.change.done;
+    if (!this.change && this.playing && this.host.playback()?.fluid?.track === track) return Promise.resolve("unchanged");
+    this.change?.abort.abort();
+    const own = { track, abort: new AbortController(), done: Promise.resolve<TrackChange>("replaced") };
+    this.change = own;
+    return (own.done = this.runChange(track, own.abort.signal, () => this.closed || this.change !== own));
+  }
+
+  private async runChange(track: number, asked: AbortSignal, replaced: () => boolean): Promise<TrackChange> {
     /** Le lien est tombé et une plus légère se préparait : autant demander celle-là. */
     const lower = this.preparation && !this.preparation.raising ? this.preparation.step : null;
     this.cancel("la piste change");
@@ -1032,18 +1041,27 @@ export class FluidSwitch {
       this.busy = mine = true;
       const from = fluid.leadS;
       const began = performance.now();
-      const preparation: Preparation = { step: lower ?? before.step, state: "running", opened: null, startedAt: began, readyMs: null, cancelled: false, abort: own, raising: false, track };
+      const preparation: Preparation = { step: lower ?? before.step, state: "running", opened: null, startedAt: began, readyMs: null, cancelled: false, abort: new AbortController(), raising: false, track };
+      const { signal } = preparation.abort;
+      // Acceptée, elle joue : la demande suivante ne la coupe plus, elle la remplacera comme n'importe quelle version.
+      const abandon = () => {
+        if (accepted) return;
+        preparation.cancelled = true;
+        preparation.abort.abort();
+      };
+      asked.addEventListener("abort", abandon, { once: true });
       fluid.suspendLight(true);
       this.host.log().note(`piste ${track} demandée à ${Math.round(fluid.headS)} s : ${mbps(preparation.step.targetBps)} Mb/s, ${from.toFixed(1)} s d'avance`);
       const limit = this.trackLimit(preparation);
       try {
-        const opened = await unlessAborted(this.insist(preparation), own.signal, (late) => late.stop());
+        const opened = await unlessAborted(this.insist(preparation), signal, (late) => late.stop());
         preparation.opened = opened;
         preparation.readyMs = Math.round(performance.now() - began);
-        while (!accepted && !own.signal.aborted && !replaced()) {
-          const change = () => rebuildOn(fluid, opened.session, track);
+        while (!accepted && !signal.aborted && !replaced()) {
+          const change = () => rebuildOn(fluid, opened.session, { track, cancelled: () => signal.aborted });
           await this.joined(fluid, change, () => {
             accepted = true;
+            clearInterval(limit);
             this.playing = opened;
             this.segments.begin(opened, null);
             // Le tampon a désormais le son de celle-ci : c'est lui que les suivantes garderont (`soundAsked`).
@@ -1053,7 +1071,6 @@ export class FluidSwitch {
           });
           if (!accepted) await pause(200);
         }
-        if (!accepted) opened.stop();
         if (replaced()) return "replaced";
         if (!accepted) return "failed";
         this.known.set(opened.session, { step: opened.step, at: fluid.lastJoin?.joinAt ?? null });
@@ -1064,6 +1081,7 @@ export class FluidSwitch {
         return "done";
       } finally {
         clearInterval(limit);
+        if (!accepted) preparation.opened?.stop();
       }
     } catch (error) {
       if (replaced()) return "replaced";
@@ -1071,7 +1089,7 @@ export class FluidSwitch {
       return "failed";
     } finally {
       if (mine) this.busy = false;
-      if (this.change === own) {
+      if (!replaced()) {
         this.change = null;
         // Renoncé, ou revenu à la piste qui joue : elle reprend où elle en était.
         if (!accepted && this.playing) this.host.playback()?.fluid?.suspendLight(false);
@@ -1141,7 +1159,7 @@ export class FluidSwitch {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    this.change?.abort();
+    this.change?.abort.abort();
     this.change = null;
     if (this.cut) this.host.playback()?.fluid?.suspendOriginal(false);
     this.cut = false;
@@ -1187,9 +1205,9 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal, late: (value: T
 const networkError = (error: unknown) => error instanceof NetworkUnavailable || error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError");
 
 /** Une source qui n'a pas pu être refaite ne le sera pas mieux dans une minute : l'autre bascule a la main. */
-async function rebuildOn(fluid: NonNullable<RemuxPlayback["fluid"]>, session: LightSession | null, track?: number): Promise<boolean> {
+async function rebuildOn(fluid: NonNullable<RemuxPlayback["fluid"]>, session: LightSession | null, more?: RebuildMore): Promise<boolean> {
   try {
-    return await fluid.rebuild(session, track);
+    return await fluid.rebuild(session, more);
   } catch (error) {
     throw new LightUnfit(`reconstruction : ${error instanceof Error ? error.message : String(error)}`);
   }
