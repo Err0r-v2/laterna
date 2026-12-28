@@ -209,7 +209,8 @@ export class FluidSwitch {
     const fluid = this.host.playback()?.fluid;
     // La lecture en avance se tait le temps de la négociation : elle tenait les six connexions d'un serveur en HTTP/1.1,
     // et la demande n'est jamais partie (mesuré le 28/12/2026). L'original continue, un morceau à la fois.
-    if (!this.playing) fluid?.yieldLink(true);
+    // Pendant une coupure, elle est même coupée : au retour, ses six morceaux prenaient le lien à chaque étape de la demande.
+    if (!this.playing) fluid?.yieldLink(true, this.silent());
     void this.insist(preparation)
       .then((opened) => {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
