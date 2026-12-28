@@ -280,6 +280,8 @@ describe("d'une version allégée à l'autre", () => {
     // Après un saut, l'encodeur repart : le premier segment l'attend, lui.
     expect(runningLate({ ...flow([], 1, 8), restarting: true })).toBe(false);
     expect(runningLate({ ...flow([], 1, 12.5), restarting: true })).toBe(true);
+    // Le film presque arrêté : quatre secondes suffisent.
+    expect([runningLate(flow([2], 1, 4.5), 4), runningLate(flow([2], 1, 4.5), 5), runningLate(flow([2], 1, 4), 0)]).toEqual([true, false, false]);
   });
 
   it("descend sur la lecture honnête, même quand la meilleure mesure dit que tout va bien", () => {
@@ -303,6 +305,28 @@ describe("d'une version allégée à l'autre", () => {
     expect(recentBps(flow([]), 12e6)).toBeNull();
     expect(sustainedBps(flow([1, 1]))).toBeNull();
     expect(sustainedBps({ waitS: 0, arrivals: [2, 90, 3].map((m) => ({ durationS: 3, tookS: 1, bps: 1, receivingBps: m * 1e6 })) })).toBe(3e6);
+    // Le segment en route tarde déjà : les trois d'avant ne disent plus rien.
+    expect([sustainedBps(flow([1, 1, 1], 1, 2.5)), sustainedBps(flow([1, 1, 1], 1, 3.5))]).toEqual([2e6, null]);
+  });
+
+  it("ni montée ni essai de l'original pendant que le segment en route tarde, quoi que disent les précédents", () => {
+    const at = (waitS: number, over: Partial<FluidTick> = {}) => started().light(playing({ now: MIN_STAY_S, linkBps: 60e6, lightBps: 0.35e6, flow: flow([1, 1, 1], 1, waitS), ...over }));
+    expect([at(1), at(4)]).toEqual(["stage", "none"]);
+    expect([at(1, { linkBps: 1e6 }), at(4, { linkBps: 1e6 })]).toEqual(["raise", "none"]);
+  });
+
+  it("un silence plus long que six morceaux au débit du film prépare avant quinze secondes d'avance ; un film léger attend davantage", () => {
+    const asked = (needBps: number) => {
+      const policy = new FluidPolicy(needBps);
+      for (let now = 0; now < 40; now += 0.5) {
+        const [linkBps, leadS] = [60e6, Math.max(0, 28 - now)];
+        if (policy.original({ now, leadS, linkBps, lowBps: linkBps, quiet: true, prepared: "none", lightBps: null }) === "prepare") return leadS;
+      }
+      return null;
+    };
+    expect(asked(20e6)).toBeGreaterThanOrEqual(24);
+    // 5 Mb/s : six morceaux font dix secondes de film, et autant d'attente.
+    expect(asked(5e6)).toBeLessThanOrEqual(15);
   });
 
   it("monte vingt secondes après le dernier changement, avec de l'avance, et seulement si le lien porte nettement mieux", () => {

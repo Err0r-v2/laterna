@@ -232,6 +232,7 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     video,
     rebuildFails,
     frozen: () => frozen,
+    empty: () => void (lead = 0),
     to: () => passages.map((p) => p.to),
     run: async (seconds: number, link: number) => {
       mbps = link;
@@ -362,6 +363,31 @@ describe("d'une version allégée à l'autre", () => {
     await w.run(9, 0.0001);
     await w.run(10, 8);
     expect(w.asked.slice(before).filter((a) => a.bps < 1_500_000)).toEqual([]);
+    w.fluidSwitch.close();
+  });
+});
+
+describe("une version trop lourde sur un lien effondré", () => {
+  it("elle joue : la suivante descend encore pendant sa préparation, dès que le lien se mesure", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.state === "light", 12);
+    expect(w.to()).toEqual(["6"]);
+    await w.run(90, 0.5);
+    // 1,5 demandé sur ce que le segment en route laissait croire, puis repris plus bas sans avoir joué.
+    expect(w.asked.map((a) => a.bps).slice(1, 3)).toEqual([1_500_000, 600_000]);
+    expect(w.to()).toEqual(["6", "0.6", "0.35"]);
+    expect(w.frozen()).toBeLessThan(10);
+    w.fluidSwitch.close();
+  });
+
+  it("prête, le film arrêté : elle cède sans avoir joué si son premier segment ne passe pas", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.live().next?.kind === "ready", 12);
+    expect(w.asked[0].bps).toBe(6_000_000);
+    w.empty();
+    await w.run(30, 0.4);
+    expect(w.to()).not.toContain("6");
+    expect(w.passages.length).toBeGreaterThan(0);
     w.fluidSwitch.close();
   });
 });

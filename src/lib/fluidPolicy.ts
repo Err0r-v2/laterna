@@ -31,6 +31,13 @@ export const STALLED_LEAD_S = 0.6;
  */
 export const SILENT_LEAD_S = 15;
 /**
+ * Avec plus d'avance, un silence ne presse qu'une fois plus long que ce que six morceaux d'un Mio mettent à venir au débit du film :
+ * un film léger en reçoit six d'un coup, puis rien pendant dix secondes. Attendre quinze secondes d'avance laissait passer
+ * vingt-cinq secondes après une chute à 0,8, et l'arrêtait avec un tampon plein au départ (28/12/2026).
+ */
+const READAHEAD_BITS = 6 * 1024 * 1024 * 8;
+const SILENCE_SHARE = 1.3;
+/**
  * Un film très lourd ne garde que 7 à 8 s d'avance sur iPhone (le tampon est plein) : trois secondes d'attente en mangent la
  * moitié. Quand tout sera vide dans moins de `URGENT_EMPTY_IN_S`, une seconde suffit (64 Mb/s sur un lien tombé à 5, 28/12/2026).
  */
@@ -299,7 +306,8 @@ export class FluidPolicy {
     // une chute à quinze secondes du début gardait la moyenne d'avant, et figeait le film trente secondes (28/12/2026).
     this.quietSince = tick.quiet === true ? (this.quietSince ?? now) : null;
     const dry = this.quietSince !== null && now - this.quietSince >= URGENT_FOR_S && leadS <= SILENT_LEAD_S;
-    const quiet = (short && tick.quiet === true) || dry;
+    const mute = this.quietSince !== null && leadS <= FULL_LEAD_S && now - this.quietSince >= Math.max(SLOW_FOR_S, (SILENCE_SHARE * READAHEAD_BITS) / this.needBps);
+    const quiet = (short && tick.quiet === true) || dry || mute;
     // Une avance courte monte et descend sans que le lien faiblisse, et l'ouverture se mesure toujours trop basse : un lien
     // qui porte largement le film à cet instant retient la bascule (45 Mb/s pour 20 passait en allégée, 28/12/2026).
     const ample = !quiet && linkBps !== null && linkBps >= STAGE_RATIO * this.needBps;
@@ -322,9 +330,9 @@ export class FluidPolicy {
     if (this.askAgain && now >= this.restUntil && this.slowOrSilent(now, linkBps)) return "prepare";
     this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;
     if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
-      const waitS = dry ? 0 : short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
+      const waitS = dry || mute ? 0 : short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
       const melting = leadS > STALLED_LEAD_S ? falling : dry;
-      if (melting && leadS <= SILENT_LEAD_S && now - this.silentSince >= waitS) return "prepare";
+      if (melting && (mute || leadS <= SILENT_LEAD_S) && now - this.silentSince >= waitS) return "prepare";
     }
     if (linkBps === null) return "none";
     if (linkBps >= this.needBps) {

@@ -5,7 +5,6 @@ import {
   TrialPolicy,
   STAGE_ABORT_LEAD_S,
   STALLED_LEAD_S,
-  STARVED_BPS,
   STAGE_LIMIT_S,
   STAGE_NEAR,
   STAGE_MAX_BYTES,
@@ -145,8 +144,6 @@ interface Preparation {
   alone: boolean;
   /** Plus lourde que celle qui joue : rien ne presse, et son échec ne coûte rien. */
   raising: boolean;
-  /** Le segment de la version qui joue, trop lourd, lui a déjà laissé le lien (`freeLink`). */
-  freed?: boolean;
 }
 
 /** Une version dépassée avant d'avoir servi : le débit lu, et ce qui la remplace. */
@@ -470,7 +467,6 @@ export class FluidSwitch {
         fluid.yieldLink(true, true);
         preparation.alone = true;
       }
-      this.freeLink();
     }, ASK_AGAIN_MS);
     void this.insist(preparation)
       .then((opened) => {
@@ -507,21 +503,6 @@ export class FluidSwitch {
   private dropSpare(): void {
     this.spare?.opened?.stop();
     this.spare = null;
-  }
-
-  /**
-   * Le film est arrêté, et le segment qui tarde est trop lourd pour arriver bientôt : il laisse le lien à la version qui se prépare.
-   * Il en prenait la moitié pour rien, et elle mettait vingt secondes à venir (28/12/2026). Une fois par préparation : si elle
-   * échoue, le chien de garde du lecteur relit d'ici.
-   */
-  private freeLink(): void {
-    const { playing, preparation } = this;
-    if (!playing || !preparation || preparation.raising || preparation.freed || (this.host.playback()?.fluid?.leadS ?? Infinity) > STALLED_LEAD_S || this.host.unstable()) return;
-    const { waitS } = this.segments.flow;
-    const bits = (playing.session.mediaBps ?? playing.step.targetBps) * SEGMENT_S;
-    if (waitS < CROWDED_MS / 1000 || bits / STARVED_BPS <= waitS) return;
-    preparation.freed = true;
-    playing.session.abandon();
   }
 
   /** Le palier d'en dessous : de ce qui joue, sinon de ce qui est prêt, avec le plancher d'une première version. */
