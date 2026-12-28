@@ -124,6 +124,7 @@ export const SETTINGS: readonly SettingDef[] = [
   // ── L'application ──
   { key: "PLAYER_ENABLED", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
   { key: "PLAYER_SERVER_FALLBACK", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  { key: "FLUID_SWITCH", group: "playback", kind: "audience", need: "optional", fallback: "admins", inApp: true },
   // Le téléchargement hors ligne dans l'application (bêta, 19/10/2026) : Jellyfin prépare une version
   // légère, l'appareil la garde. Ouvert à tous les comptes ; coupé ici pour toute l'installation.
   { key: "OFFLINE_DOWNLOADS", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },

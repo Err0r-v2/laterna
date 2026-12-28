@@ -3531,6 +3531,7 @@
       "COOKIE_SECURE": "Über HTTPS ausgeliefert (sichere Cookies)",
       "PLAYER_ENABLED": "Integrierter Player",
       "PLAYER_SERVER_FALLBACK": "Dateien, die der Browser nicht abspielt, an Jellyfin übergeben",
+      "FLUID_SWITCH": "Langsame Verbindung: ohne Unterbrechung des Films zu einer leichteren Version und zurück wechseln (Beta)",
       "OFFLINE_DOWNLOADS": "Offline-Downloads in der App",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Offline-Downloads für alle Konten (sonst nur Administratoren)",
       "BOOKS_ENABLED": "Bücher: die EPUB-Dateien von Jellyfin und ein Lesemodus in der App (Beta)",
