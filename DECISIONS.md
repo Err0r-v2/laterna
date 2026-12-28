@@ -11969,7 +11969,7 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 **Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
 celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
 
-**L'essai du labo** (`/labo-bascule`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
+**L'essai du labo** (`/labo-mse`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
 lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
