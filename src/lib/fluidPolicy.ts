@@ -5,6 +5,8 @@
  * La règle des blocages (`decidePlayback`, §78) attend qu'un arrêt se voie. Celle-ci regarde l'avance fondre.
  */
 
+import { MIN_RECEIVED_BYTES, type LinkMeasure } from "@/lib/slowLink";
+
 /** Trois secondes de suite sous le besoin : une seule mesure basse est un creux, pas une lenteur. */
 export const SLOW_FOR_S = 3;
 /** L'avance sera vide dans moins de ceci : c'est le temps de préparer (négociation et encodage : 3 à 13 s mesurées). */
@@ -27,6 +29,12 @@ export const STALLED_LEAD_S = 0.6;
  * première à passer ; sans elle, 25 s de coupure puis 3 Mb/s laissaient le film figé 26 s, le temps de mesurer (28/12/2026).
  */
 export const SILENT_LEAD_S = 15;
+/**
+ * Un film très lourd ne garde que 7 à 8 s d'avance sur iPhone (le tampon est plein) : trois secondes d'attente en mangent la
+ * moitié. Quand tout sera vide dans moins de `URGENT_EMPTY_IN_S`, une seconde suffit (64 Mb/s sur un lien tombé à 5, 28/12/2026).
+ */
+export const URGENT_EMPTY_IN_S = 10;
+export const URGENT_FOR_S = 1;
 /** Le lien s'est remis : la préparation ne sert plus. */
 export const CANCEL_AFTER_S = 30;
 /** Préparation ratée : l'original continue, et on ne redemande pas tout de suite. */
@@ -59,6 +67,8 @@ export interface FluidTick {
   leadS: number;
   /** Débit pendant la réception ; `null` : trop peu reçu pour le dire. */
   linkBps: number | null;
+  /** Presque rien n'est arrivé ces dernières secondes, quoi que dise la moyenne (`readLink`). */
+  quiet?: boolean;
   prepared: Prepared;
   /** Une version prête attend derrière celle, plus légère, qui se prépare. */
   spare?: boolean;
@@ -67,6 +77,23 @@ export interface FluidTick {
 }
 
 export type FluidAction = "none" | "prepare" | "cancel" | "switch" | "reload" | "lower" | "spare" | "stage";
+
+export interface LinkReading {
+  bps: number | null;
+  quiet: boolean;
+}
+
+/**
+ * Le lien, d'après sa moyenne et ses toutes dernières secondes : la plus basse des deux. Après une chute nette, la moyenne
+ * disait encore 34 Mb/s sur un lien de 5 : la version choisie ne passait pas (28/12/2026). Une réception trop brève pour être
+ * mesurée est un lien rapide, pas un silence.
+ */
+export function readLink(average: LinkMeasure | null, recent: LinkMeasure | null): LinkReading {
+  const rate = (m: LinkMeasure | null, minMs: number) => (m && m.receivingMs >= minMs && m.bytes >= MIN_RECEIVED_BYTES ? (m.bytes * 8) / (m.receivingMs / 1000) : null);
+  const [slow, fast] = [rate(average, 1000), rate(recent, 200)];
+  const bps = slow === null || fast === null ? slow : Math.min(slow, fast);
+  return { bps, quiet: recent !== null && recent.bytes < MIN_RECEIVED_BYTES };
+}
 
 /** Dans combien de temps l'avance est vide, à ce débit. */
 export function emptyInS(leadS: number, linkBps: number, needBps: number): number {
@@ -102,8 +129,10 @@ export class FluidPolicy {
   }
 
   /** L'original joue. */
-  original({ now, leadS, linkBps, prepared, spare, lightBps }: FluidTick): FluidAction {
+  original({ now, leadS, linkBps, quiet = false, prepared, spare, lightBps }: FluidTick): FluidAction {
     const falling = this.falling(now, leadS);
+    // Une avance toujours courte monte et descend sans que le lien faiblisse : seul un lien bon depuis un moment la contredit.
+    const steady = !quiet && linkBps !== null && linkBps >= this.needBps && this.goodSince !== null && now - this.goodSince >= SLOW_FOR_S;
     if (prepared === "none") this.preparedAt = now;
     this.fullSince = leadS >= FULL_LEAD_S ? (this.fullSince ?? now) : null;
     if (prepared === "ready") {
@@ -111,7 +140,7 @@ export class FluidPolicy {
       if (leadS <= STALLED_LEAD_S && this.slowOrSilent(now, linkBps)) return "reload";
       // Prête, et l'avance touche au seuil en baissant : une mesure haute au milieu d'une chute retenait la bascule jusqu'à
       // deux secondes d'avance (28/12/2026).
-      if (falling && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+      if (falling && !steady && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
       // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
       if (this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
         this.restUntil = now + CANCEL_AFTER_S;
@@ -119,12 +148,12 @@ export class FluidPolicy {
       }
     }
     if (prepared === "running" && spare && falling && leadS <= SPARE_LEAD_S) return "spare";
-    if (linkBps === null) {
-      this.silentSince ??= now;
-      const silent = falling && leadS <= SILENT_LEAD_S && leadS > STALLED_LEAD_S && now - this.silentSince >= SLOW_FOR_S;
-      return silent && prepared === "none" && now >= this.restUntil ? "prepare" : "none";
+    this.silentSince = linkBps === null || quiet ? (this.silentSince ?? now) : null;
+    if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
+      const waitS = leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
+      if (falling && leadS <= SILENT_LEAD_S && leadS > STALLED_LEAD_S && now - this.silentSince >= waitS) return "prepare";
     }
-    this.silentSince = null;
+    if (linkBps === null) return "none";
     if (linkBps >= this.needBps) {
       this.goodSince ??= now;
       if (now - this.goodSince >= SLOW_FOR_S) this.slowSince = null;
@@ -132,10 +161,12 @@ export class FluidPolicy {
     }
     this.goodSince = null;
     this.slowSince ??= now;
-    if (now - this.slowSince < SLOW_FOR_S) return "none";
+    const emptyS = emptyInS(leadS, linkBps, this.needBps);
+    const urgent = falling && leadS > STALLED_LEAD_S && emptyS < URGENT_EMPTY_IN_S;
+    if (now - this.slowSince < (urgent ? URGENT_FOR_S : SLOW_FOR_S)) return "none";
     // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
     if (prepared === "ready") return !spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps) ? "lower" : "none";
-    return prepared === "none" && now >= this.restUntil && emptyInS(leadS, linkBps, this.needBps) < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
+    return prepared === "none" && now >= this.restUntil && emptyS < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
   }
 
   /** À l'arrêt : le lien est lent, ou se tait. Un saut sur un bon lien passe aussi par zéro d'avance. */

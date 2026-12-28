@@ -1,6 +1,6 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
-import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, readLink, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
 import { WeakLink } from "@/lib/fluidTrial";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
@@ -143,6 +143,42 @@ describe("quand passer en allégée (FluidPolicy)", () => {
     expect(silent((t) => 30 - t)).toBe(15);
     expect(silent(() => 0)).toBeNull();
     expect(silent(() => 30)).toBeNull();
+  });
+
+  it("une avance toujours courte et un lien qui s'effondre : préparée en une seconde ; un creux n'y suffit pas", () => {
+    const policy = new FluidPolicy(64e6);
+    const at = (now: number, leadS: number, linkBps: number, quiet = false) => policy.original({ now, leadS, linkBps, quiet, prepared: "none", lightBps: null });
+    // Le tampon plein monte et descend : rien.
+    for (let t = 0; t < 10; t += 0.5) expect(at(t, t % 2 === 0 ? 8 : 7, 90e6)).toBe("none");
+    expect(at(10, 7, 5e6)).toBe("none");
+    expect(at(10.5, 6.5, 5e6)).toBe("none");
+    expect(at(11, 6, 5e6)).toBe("prepare");
+    // Assez pour tenir : la règle des trois secondes demeure.
+    const mild = new FluidPolicy(64e6);
+    const seen = [0, 1, 2, 3].map((now) => mild.original({ now, leadS: 8 - now * 0.4, linkBps: 40e6, prepared: "none", lightBps: null }));
+    expect(seen).toEqual(["none", "none", "none", "prepare"]);
+  });
+
+  it("plus rien n'arrive alors que la moyenne est encore haute : préparée quand l'avance courte fond", () => {
+    const policy = new FluidPolicy(64e6);
+    const seen = [0, 0.5, 1].map((now) => policy.original({ now, leadS: 7 - now, linkBps: 90e6, quiet: true, prepared: "none", lightBps: null }));
+    expect(seen).toEqual(["none", "none", "prepare"]);
+  });
+
+  it("une version prête n'est pas prise sur une avance courte qui respire, si le lien est bon", () => {
+    const policy = new FluidPolicy(64e6);
+    const seen = Array.from({ length: 20 }, (_, i) => policy.original({ now: i / 2, leadS: 8 - (i % 4) / 2, linkBps: 90e6, prepared: "ready", lightBps: LIGHT }));
+    expect(seen.slice(7)).not.toContain("switch");
+  });
+
+  it("le lien se lit au plus bas de sa moyenne et de ses dernières secondes", () => {
+    const m = (mbps: number, receivingMs: number) => ({ bytes: (mbps * 1e6 * receivingMs) / 8000, receivingMs });
+    expect(readLink(m(34, 9000), m(5, 4000)).bps).toBeCloseTo(5e6);
+    expect(readLink(m(5, 9000), m(60, 4000)).bps).toBeCloseTo(5e6);
+    // Reçu en un éclair : un lien rapide, pas un silence.
+    expect(readLink(m(400, 2400), m(400, 100))).toEqual({ bps: 400e6, quiet: false });
+    expect(readLink(m(34, 9000), m(0, 0))).toEqual({ bps: 34e6, quiet: true });
+    expect(readLink(null, null)).toEqual({ bps: null, quiet: false });
   });
 
   it("les calculs : l'avance qui fond, et le temps du premier segment", () => {

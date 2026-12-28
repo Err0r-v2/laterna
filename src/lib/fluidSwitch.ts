@@ -8,11 +8,14 @@ import {
   STAGE_LIMIT_S,
   STAGE_MAX_BYTES,
   STAGE_SECONDS,
+  URGENT_EMPTY_IN_S,
+  readLink,
   type FluidAction,
+  type LinkReading,
   type Prepared,
 } from "@/lib/fluidPolicy";
 import { mbps, nextLighter, type LighterStep, type SlowLog } from "@/lib/slowLinkPolicy";
-import { MIN_RECEIVED_BYTES, type LinkMeasure } from "@/lib/slowLink";
+import type { LinkMeasure } from "@/lib/slowLink";
 import { NetworkUnavailable } from "@/lib/webcodecs/byteSource";
 import { LightSession } from "@/lib/webcodecs/lightSession";
 import type { RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
@@ -28,6 +31,9 @@ import { isWebKit } from "@/lib/webkitEngine";
 
 const TICK_MS = 500;
 const MEASURE_MS = 15_000;
+const RECENT_MS = 4_000;
+/** Au-dessus, la moyenne suffit : un creux de quatre secondes ne presse rien. */
+const SHORT_LEAD_S = 15;
 /** La négociation et le premier segment : au-delà, la préparation est perdue. */
 const PREPARE_LIMIT_MS = 45_000;
 /** Un lien muet ne dit rien de la demande : elle est refaite, sans compter ce temps ni l'échec. */
@@ -119,9 +125,15 @@ export class FluidSwitch {
   }
 
   private linkBps(): number | null {
-    const measure = this.host.measure(MEASURE_MS);
-    if (!measure || measure.receivingMs < 1000 || measure.bytes < MIN_RECEIVED_BYTES) return null;
-    return (measure.bytes * 8) / (measure.receivingMs / 1000);
+    return readLink(this.host.measure(MEASURE_MS), null).bps;
+  }
+  private link(): LinkReading {
+    return readLink(this.host.measure(MEASURE_MS), this.host.measure(RECENT_MS));
+  }
+  /** Le débit sur lequel choisir une version : rien d'arrivé, rien de promis, donc la plus légère. */
+  private stepBps(): number | null {
+    const { bps, quiet } = this.link();
+    return quiet ? null : bps;
   }
 
   /** Pendant une version allégée : ce que ses segments ont montré, s'ils ont montré mieux. */
@@ -156,10 +168,14 @@ export class FluidSwitch {
         this.preparation = null;
         this.backToSpare();
       }
+      const link = this.link();
+      // L'original est chargé jusqu'au bout : l'avance fond parce que le film finit.
+      if (!this.playing && video.duration - video.currentTime - fluid.leadS < 1) return;
       const tick = {
         now: performance.now() / 1000,
         leadS: fluid.leadS,
-        linkBps: this.playing ? this.lightLinkBps() : this.linkBps(),
+        linkBps: this.playing ? this.lightLinkBps() : fluid.leadS <= SHORT_LEAD_S ? link.bps : this.linkBps(),
+        quiet: link.quiet,
         prepared: this.preparation?.state ?? ("none" as const),
         spare: this.spare !== null,
         lightBps: (this.preparation?.step ?? this.playing?.step)?.targetBps ?? null,
@@ -171,7 +187,7 @@ export class FluidSwitch {
       switch (action) {
         case "prepare":
         case "lower":
-          return this.prepare(host.trial ? needBps / 2 : tick.linkBps, needBps);
+          return this.prepare(host.trial ? needBps / 2 : this.playing ? tick.linkBps : this.stepBps(), needBps);
         case "spare":
           this.backToSpare();
           return void this.goLight(false);
@@ -210,7 +226,8 @@ export class FluidSwitch {
     // La lecture en avance se tait le temps de la négociation : elle tenait les six connexions d'un serveur en HTTP/1.1,
     // et la demande n'est jamais partie (mesuré le 28/12/2026). L'original continue, un morceau à la fois.
     // Pendant une coupure, elle est même coupée : au retour, ses six morceaux prenaient le lien à chaque étape de la demande.
-    if (!this.playing) fluid?.yieldLink(true, this.silent());
+    // Avance courte : de même, elle serait vide avant que ces morceaux servent.
+    if (!this.playing) fluid?.yieldLink(true, this.silent() || (fluid.leadS <= URGENT_EMPTY_IN_S && linkBps !== null && linkBps < needBps) || linkBps === null);
     void this.insist(preparation)
       .then((opened) => {
         if (preparation.cancelled || this.closed || preparation.state === "failed") return opened.stop();
@@ -322,7 +339,7 @@ export class FluidSwitch {
     const needBps = this.host.needBps();
     if (!needBps) return false;
     // Rien de prêt : la préparation part maintenant, et le tour qui la trouve prête sans avance recharge la position.
-    this.prepare(this.linkBps(), needBps);
+    this.prepare(this.stepBps(), needBps);
     return this.preparation !== null;
   }
 
