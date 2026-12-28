@@ -33,6 +33,16 @@ vi.mock("@/lib/usePlayerEnabled", () => ({ usePlayerServerFallback: () => true }
 const reported: { kind: string; fields: Record<string, unknown> }[] = [];
 vi.mock("@/lib/reportPlayback", () => ({ reportPlayback: (kind: string, fields: Record<string, unknown>) => void reported.push({ kind, fields }) }));
 vi.mock("@/lib/swr", () => ({ refreshAfterPlayback: async () => {} }));
+/** Le début de l'original, lu d'avance : prêt aussitôt, sauf quand un test le retient. */
+const warm = vi.hoisted(() => ({ hold: false, signals: [] as AbortSignal[], handed: [] as (number | null)[] }));
+vi.mock("@/lib/nativeWarmup", () => ({
+  NATIVE_ZONE_S: 8,
+  prepareNative: (_id: string, aim: () => number, signal: AbortSignal) => {
+    warm.signals.push(signal);
+    aim();
+    return warm.hold ? new Promise(() => {}) : Promise.resolve({ hand: (index: number | null) => (warm.handed.push(index), 12) });
+  },
+}));
 vi.mock("@/lib/codecSupport", () => ({ detectCodecSupport: async () => ({}) }));
 let nativeHls = false;
 vi.mock("@/lib/webkitEngine", () => ({ playsHlsNatively: () => nativeHls }));
@@ -95,6 +105,10 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
   starts.length = 0;
   probes = [];
+  playingNow = false;
+  warm.hold = false;
+  warm.signals = [];
+  warm.handed = [];
   linkBps = 60_000_000;
   reported.length = 0;
   reloads.mockClear();
@@ -144,11 +158,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const seconds = (n: number) => act(async () => void (await vi.advanceTimersByTimeAsync(n * 1000)));
+/** Le film avance avec l'horloge tant qu'il joue : le retour se fait à une position, plus à un instant. */
+const seconds = async (n: number) => {
+  for (let i = 0; i < n; i++) {
+    const video = document.querySelector("video");
+    if (video && playingNow && !video.paused) {
+      video.currentTime += 1;
+      await act(async () => void fireEvent(video, new Event("timeupdate")));
+    }
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+  }
+};
+let playingNow = false;
 const onNative = () => document.querySelector("[data-testid=natif]") !== null;
 
 /** Le natif cède, puis le lecteur serveur joue à `at`, avec trente secondes d'avance. */
 async function handedOver(takeover: Record<string, unknown> | undefined, reason = "connexion trop lente", at = 1234.5) {
+  playingNow = false;
   await act(async () => native!.onFallback(reason, takeover, "journal-1"));
   await seconds(4);
   await playing(at);
@@ -164,6 +190,8 @@ async function playing(at: number) {
   Object.defineProperty(video, "currentTime", { value: at, writable: true, configurable: true });
   await act(async () => void fireEvent(video, new Event("playing")));
   await act(async () => void fireEvent(video, new Event("timeupdate")));
+  Object.defineProperty(video, "buffered", { value: { length: 1, start: () => 0, end: () => video.currentTime + 30 }, configurable: true });
+  playingNow = true;
 }
 const lighter = (over: Record<string, unknown> = {}) => ({ resumeAt: 1200, audioStreamIndex: 2, subtitleStreamIndex: 7, lighter: STEP, owner: playback.session, ...over });
 
@@ -178,18 +206,25 @@ describe("le lien porte de nouveau l'original", () => {
     expect(starts).toHaveLength(1);
     await seconds(55);
     expect(probes).toHaveLength(0);
-    await seconds(30);
+    let at = 0;
+    for (let t = 0; t < 40 && !onNative(); t++) {
+      at = document.querySelector("video")!.currentTime + 1;
+      await seconds(1);
+    }
     expect(probes).toEqual(Array(2).fill("/api/jellyfin/stream/film/stream.mkv?static=true&mediaSourceId=source"));
     expect(onNative()).toBe(true);
-    expect(native!.session).toMatchObject({ itemId: "film", openId: 1, resumeAt: 1234.5, initialAudioStreamIndex: 2, reloadCarry: { subtitleStreamIndex: 7 } });
+    expect(native!.session).toMatchObject({ itemId: "film", openId: 1, resumeAt: at, initialAudioStreamIndex: 2, nativeAudioTrack: 12, reloadCarry: { subtitleStreamIndex: 7 } });
     expect(native!.session.lighter).toBeUndefined();
+    // La préparation est remise au natif, pour la piste écoutée : ni refermée, ni refaite.
+    expect(warm.handed).toEqual([2]);
+    expect(warm.signals.map((signal) => signal.aborted)).toEqual([false]);
     expect(reloads).not.toHaveBeenCalled();
     expect(starts).toHaveLength(1);
     // Un seul bilan, qui raconte les sondes et le retour ; et la lecture suivante ne repart pas en allégée.
     const stops = reported.filter((r) => r.kind === "stop");
     expect(stops).toHaveLength(1);
-    expect(stops[0].fields).toMatchObject({ why: "unmount", at: 1235, lighterCleared: true });
-    expect(stops[0].fields.slowLink).toContain("retour au lecteur natif à 1235 s");
+    expect(stops[0].fields).toMatchObject({ why: "unmount", at: Math.round(at), lighterCleared: true });
+    expect(stops[0].fields.slowLink).toContain(`retour au lecteur natif à ${Math.round(at)} s`);
     expect((stops[0].fields.diag as Record<string, unknown>).climbProbes).toMatch(/^2 : /);
     expect(carriedLighter()).toBeNull();
   });
@@ -199,7 +234,7 @@ describe("le lien porte de nouveau l'original", () => {
     nativeHls = true;
     render(<PlayerHost />);
     await handedOver(lighter());
-    await seconds(85);
+    await seconds(95);
     expect(onNative()).toBe(true);
     await act(async () => native!.onFallback("connexion trop lente", lighter({ owner: undefined })));
     expect(reloads).toHaveBeenCalledTimes(1);
@@ -208,7 +243,7 @@ describe("le lien porte de nouveau l'original", () => {
   it("une rechute après le retour revient au lecteur serveur, et attend deux fois plus", async () => {
     render(<PlayerHost />);
     await handedOver(lighter());
-    await seconds(85);
+    await seconds(95);
     expect(onNative()).toBe(true);
     await handedOver({ resumeAt: 1300, audioStreamIndex: 1, subtitleStreamIndex: null, lighter: STEP }, "connexion trop lente", 1310);
     expect(onNative()).toBe(false);
@@ -216,7 +251,7 @@ describe("le lien porte de nouveau l'original", () => {
     probes = [];
     await seconds(100);
     expect(probes).toHaveLength(0);
-    await seconds(50);
+    await seconds(60);
     expect(onNative()).toBe(true);
     // Les sous-titres éteints entre-temps le restent.
     expect(native!.session.reloadCarry).toEqual({ subtitleStreamIndex: null });
@@ -227,7 +262,7 @@ describe("le lien porte de nouveau l'original", () => {
     render(<PlayerHost />);
     await seconds(1);
     await playing(300);
-    await seconds(90);
+    await seconds(100);
     expect(onNative()).toBe(true);
     await act(async () => native!.onFallback("codec refusé"));
     await seconds(4);
@@ -237,6 +272,16 @@ describe("le lien porte de nouveau l'original", () => {
 });
 
 describe("jamais de retour", () => {
+  it("fermé pendant la préparation : elle est refermée avec lui", async () => {
+    warm.hold = true;
+    render(<PlayerHost />);
+    await handedOver(lighter());
+    await seconds(80);
+    expect(warm.signals.map((signal) => signal.aborted)).toEqual([false]);
+    cleanup();
+    expect(warm.signals[0].aborted).toBe(true);
+  });
+
   const stays = async (setup: () => Promise<void> | void) => {
     render(<PlayerHost />);
     await handedOver(lighter());

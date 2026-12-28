@@ -53,7 +53,8 @@ import {
 import { cancelPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFields, prewarmFits, takeOrdinaryPrewarm, takePrewarm, warmSegmentAt, type Prewarm } from "@/lib/lighterPrewarm";
 import { directReloadIntent, reloadLighterOf, reloadPage, shouldReloadDirect } from "@/lib/serverReload";
 import { SlowLinkRunner, type SeekSignal, type SlowLinkHost } from "@/lib/slowLinkRunner";
-import { LinkClimb, nativeLeftForLink, sessionBackToNative, type ClimbHost } from "@/lib/linkClimb";
+import { LinkClimb, nativeLeftForLink, sessionBackToNative, type ClimbHost, type ReturnTracks } from "@/lib/linkClimb";
+import { prepareNative } from "@/lib/nativeWarmup";
 import { forgetLighterCarry, readPlaybackQuality, usePlaybackQuality } from "@/lib/playbackQuality";
 import { livePosition } from "@/lib/hlsRecovery";
 import { noteSeriesLanguage } from "@/lib/noteSeriesLanguage";
@@ -272,7 +273,7 @@ export function PlayerHost() {
   );
 
   const handLinkBack = useCallback(
-    (at: number, tracks: { audioStreamIndex: number | null; subtitleStreamIndex: number | null }) => {
+    (at: number, tracks: ReturnTracks) => {
       if (!opened || !session) return;
       // Un relais, pas une reprise : à la seconde même, sans le recul de cinq secondes (voir `handCastBack`).
       if (!isSceneNow(session)) noteWatching(session.itemId);
@@ -403,7 +404,7 @@ function ActivePlayer({
   /** `paused` : la diffusion s'est arrêtée d'elle-même — voir `returnsPaused`. */
   onCastEnded?: (resumeAt: number, paused?: boolean) => void;
   /** Le lien porte de nouveau l'original : le film retourne au natif. Absent quand le natif l'a refusé pour autre chose. */
-  onLinkBack?: (at: number, tracks: { audioStreamIndex: number | null; subtitleStreamIndex: number | null }) => void;
+  onLinkBack?: (at: number, tracks: ReturnTracks) => void;
 }) {
   const playback = usePlayback();
   const t = useT();
@@ -2683,8 +2684,10 @@ function ActivePlayer({
       mayStep: () => hlsRef.current !== null && !lastPlaybackOpts.current?.videoH264Only && !lastPlaybackOpts.current?.forceAudioTranscode && learnedExclusions.current.length === 0,
       audioStreamIndex: () => lastPlaybackOpts.current?.audioStreamIndex,
       note: noteSlow,
-      returnToNative: () => {
+      prepareReturn: (aim, signal) => prepareNative(itemId, aim, signal),
+      returnToNative: (ready) => {
         const at = positionNow();
+        const nativeAudioTrack = ready.hand(audioNowRef.current);
         // La lecture suivante aussi repart au natif, et cet arrêt ne retient pas le palier.
         lighterClearedRef.current = true;
         forgetLighterCarry();
@@ -2696,7 +2699,7 @@ function ActivePlayer({
         } catch {
           // Déjà démonté : il n'y a plus rien à arrêter.
         }
-        onLinkBack?.(at, { audioStreamIndex: audioNowRef.current, subtitleStreamIndex: currentSubtitleRef.current });
+        onLinkBack?.(at, { audioStreamIndex: audioNowRef.current, nativeAudioTrack, subtitleStreamIndex: currentSubtitleRef.current });
       },
       climbTo: (step, at, capacityBps) => {
         // L'origine de la version allégée ne change pas : une montée n'est pas une bascule, un palier hérité le reste.

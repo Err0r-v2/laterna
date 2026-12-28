@@ -4402,7 +4402,7 @@ rangé avec les connexions lentes, jamais contre le fichier.
 `nextLighter`, `lighterMaxWidth`, `LinkRecovery`, `SlowLog`), `slowLinkRunner.ts` (§79), `lighterPrewarm.ts`
 (`prewarmStatusOf`), `networkTrouble.ts`, `unsentPosition.ts`, `transcodePolicy.ts`, `prewarmSessions.ts`,
 `playbackQuality.ts` (`carriedLighter`), `serverReload.ts` (`shouldReloadDirect`, `directReloadIntent`,
-`reloadedLighter`), `linkSimulator.ts`, `slowLinkMonitor.ts`, `linkClimb.ts`. **Appelants.** `ExperimentalPlayerHost`, `PlayerHost` / `ActivePlayer`,
+`reloadedLighter`), `linkSimulator.ts`, `slowLinkMonitor.ts`, `linkClimb.ts`, `nativeWarmup.ts`. **Appelants.** `ExperimentalPlayerHost`, `PlayerHost` / `ActivePlayer`,
 `PlaybackProvider`, `PlayerControls` (Qualité), `usePlaybackSession`, `HttpByteSource`, routes `direct`,
 `playback/start`, `playback/stop`. **Tests.** `slowLinkPolicy.test.ts`, `lighterPrewarm.test.ts`,
 `linkSimulator.test.ts`, `ExperimentalPlayerHost.test.tsx` (« §78 », « les saccades »),
@@ -4523,16 +4523,26 @@ lecteur natif quand le lien porte de nouveau l'original. D'après la remontée p
   Jellyfin) et sans rien de ce qui la tenait au lecteur serveur. `PlayerHost` la substitue à celle du fournisseur tant
   que celle-ci n'a pas changé (`backToNative`) : l'ancien relais n'est plus le sien, une nouvelle bascule l'est. Vitesse,
   volume et plein écran de la page ne tiennent pas au lecteur. Le palier retenu deux minutes est effacé.
+- *Le natif préparé d'avance* (`prepareNative`, `nativeWarmup.ts`) — au premier essai réel (Chromium, film à 14 Mbit/s),
+  le passage laissait 7,5 s sans image. Au journal : 0,4 s pour le lecteur lui-même, 3,7 s à attendre les octets du son à la
+  position de reprise, 3,3 s ceux de l'image. Une fois le lien prouvé, l'en-tête, l'index et les huit secondes qui suivent le
+  point de passage se lisent donc pendant que le lecteur serveur joue encore ; le film passe à cette position, l'ouverture
+  reprend ces octets (`closePrepared`, §200). L'avance se calcule sur le débit mesuré, de 5 à 25 s ; 24 Mo au plus, deux
+  morceaux à la fois pour laisser des connexions au film. Ni second `<video>` ni décodeur : le chemin est le même sur Safari.
+  Une pause, un saut, l'avance qui fond, une nouvelle bascule ou la fermeture arrêtent les requêtes et jettent les octets ;
+  jamais prête, ou en échec, l'essai suivant s'éloigne comme après une sonde décevante.
+- *Ouvert sur la bonne piste* — `nativeAudioTrack` porte la piste écoutée en numéro du fichier : le natif ouvrait sur celle
+  du compte, puis se reconstruisait, une seconde coupure.
 - *Un meilleur palier, à défaut* — l'original ne passe pas, mais `nextHeavier` trouve nettement mieux : hls.js
   seulement, après trois fois l'attente (trois minutes au moins), préparé 15 s plus loin et pris à cet endroit ; une
   préparation qui ne sert pas est refermée. Sans elle, un film trop lourd pour le lien restait en 240p sur un lien de
   8 Mbit/s. **Jamais sur Safari** : il faudrait recharger la page pour un gain partiel.
 
-*Journal* : `slowLink` (« retour au lecteur natif à … », « montée préparée… », « montée abandonnée (…) »),
+*Journal* : `slowLink` (« retour préparé (…) », « retour abandonné (…) », « retour au lecteur natif à … », « montée préparée… », « montée abandonnée (…) »),
 `diag.climbProbes` au bilan (nombre de sondes, puis les huit dernières en Mb/s), `start` `why: "lighter"` avec
 « montée, palier … ». **Différent exprès** : la bascule fluide (§210) remonte dans le lecteur natif, sans coupure ; ici
-chaque passage en est une. **Non vérifié** : sur un vrai navigateur, la durée de la coupure et la relance du son par
-Safari. **Tests** : `linkClimb.test.ts`, `PlayerHost-retour-natif.test.tsx`, `PlayerHost-connexion-lente.test.tsx`
+chaque passage en est une. **Non vérifié** : la coupure une fois le natif préparé, et la relance du son par
+Safari. **Tests** : `linkClimb.test.ts`, `nativeWarmup.test.ts`, `PlayerHost-retour-natif.test.tsx`, `PlayerHost-connexion-lente.test.tsx`
 (« la descente entière… »).
 
 ## 79. La connexion lente s'exécute à un seul endroit pour les deux lecteurs

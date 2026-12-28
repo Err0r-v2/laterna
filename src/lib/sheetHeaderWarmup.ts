@@ -75,6 +75,22 @@ export function scheduleSheetHeaderWarmup(itemId: string): () => void {
   };
 }
 
+/**
+ * Lit cette plage du fichier morceau par morceau, `lanes` à la fois, et rend leur nombre. Un morceau avant : le son
+ * s'amorce une grappe plus tôt que l'image. Bornée : un groupe d'images très long ne fait pas télécharger des dizaines
+ * de mégaoctets.
+ */
+export async function readZone(source: HttpByteSource, zone: { from: number; to: number }, maxChunks: number, lanes = maxChunks): Promise<number> {
+  const first = Math.max(0, Math.floor(zone.from / CHUNK_SIZE) - 1);
+  const last = Math.min(Math.floor(Math.min(zone.to, source.size - 1) / CHUNK_SIZE), first + maxChunks - 1);
+  let next = first;
+  const lane = async () => {
+    while (next <= last) await source.read(next++ * CHUNK_SIZE, 1);
+  };
+  await Promise.all(Array.from({ length: Math.min(lanes, last - first + 1) }, lane));
+  return last - first + 1;
+}
+
 /** Exportée pour les tests ; ailleurs, passer par `scheduleSheetHeaderWarmup`. */
 export async function warmSheetHeader(itemId: string, controller: AbortController): Promise<void> {
   current?.abort();
@@ -122,12 +138,7 @@ export async function warmSheetHeader(itemId: string, controller: AbortControlle
         if (resume > RESUME_FROM_SECONDS) {
           const zone = keptRangeAt(parsed, resume, parsed.tracks.find((t) => t.type === "video")?.number, 0);
           if (zone) {
-            // Un morceau avant : le son s'amorce une grappe plus tôt que l'image. Bornée : un groupe
-            // d'images très long ne fait pas télécharger des dizaines de mégaoctets depuis une fiche.
-            const first = Math.max(0, Math.floor(zone.from / CHUNK_SIZE) - 1);
-            const last = Math.min(Math.floor(Math.min(zone.to, source.size - 1) / CHUNK_SIZE), first + RESUME_ZONE_CHUNKS - 1);
-            zoneChunks = last - first + 1;
-            await Promise.all(Array.from({ length: zoneChunks }, (_, i) => source.read((first + i) * CHUNK_SIZE, 1)));
+            zoneChunks = await readZone(source, zone, RESUME_ZONE_CHUNKS);
             if (signal.aborted) return;
           }
         }

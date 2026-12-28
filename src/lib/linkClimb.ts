@@ -4,7 +4,7 @@
 // lui-même au lecteur natif, sur le fichier d'origine. Jusque-là, un creux de deux minutes laissait le reste du film
 // en 480p : seule la lecture suivante remontait. À défaut, avec hls.js seulement, un meilleur palier.
 //
-//   lecture tranquille → sonde courte sur le vrai fichier → seconde sonde → retour (ou palier préparé plus loin)
+//   lecture tranquille → sonde courte sur le vrai fichier → seconde sonde → retour (ou palier) préparé plus loin
 //
 // La sonde est nécessaire : un palier de 350 kbit/s arrive par petites rafales qui disent mal ce que le lien porterait,
 // et Safari en HLS natif ne laisse rien mesurer du tout. Chaque passage est ici une coupure visible : d'où deux mesures
@@ -13,6 +13,7 @@
 import type { PlaybackSession } from "@/components/PlaybackProvider";
 import { cancelPrewarm, prewarmGone, startPrewarm, type Prewarm } from "@/lib/lighterPrewarm";
 import { simulateRequestGate, simulateTransfer, simulatorActive } from "@/lib/linkSimulator";
+import { NATIVE_ZONE_S, type NativeReady } from "@/lib/nativeWarmup";
 import { isSlowLinkReason } from "@/lib/slowLink";
 import { mbps, nextHeavier, type LighterStep } from "@/lib/slowLinkPolicy";
 import type { StableTakeover } from "@/lib/useStableFallback";
@@ -39,6 +40,13 @@ export const PROBE_YIELD_S = 6;
 const MIN_REMAINING_S = 120;
 /** L'avance donnée à la préparation d'un palier, en secondes de film. */
 export const CLIMB_LEAD_S = 15;
+/** Celle du retour se calcule : le temps de lire le début de l'original au débit mesuré, dans ces bornes. */
+const RETURN_LEAD_MIN_S = 5;
+const RETURN_LEAD_MAX_S = 25;
+/** L'en-tête et l'index d'abord ; au-delà, le lien n'est plus celui qu'on a mesuré. */
+const HEADER_TIMEOUT_MS = 20_000;
+/** Ce que le passage peut attendre sa préparation après la position visée : elle porte huit secondes de film. */
+const RETURN_LATE_S = 4;
 
 const PROBE_MS = 3_000;
 const PROBE_TIMEOUT_MS = 6_000;
@@ -66,6 +74,13 @@ export function nativeLeftForLink(input: {
   return !input.carriedReason || isSlowLinkReason(input.carriedReason) || input.carriedReason === AUDIO_WHILE_LIGHTER;
 }
 
+/** Ce que le spectateur entend et lit au moment du retour ; `nativeAudioTrack` : la même piste, en numéro du fichier. */
+export interface ReturnTracks {
+  audioStreamIndex: number | null;
+  nativeAudioTrack?: number;
+  subtitleStreamIndex: number | null;
+}
+
 /**
  * La même lecture, rendue au lecteur natif : à la seconde où elle en est, sur ses pistes, et sans rien de ce qui la
  * tenait au lecteur serveur. Le budget de rechargement repart aussi : sur WebKit, une rechute doit pouvoir recharger la
@@ -74,7 +89,7 @@ export function nativeLeftForLink(input: {
 export function sessionBackToNative(
   session: PlaybackSession,
   at: number,
-  tracks: { audioStreamIndex: number | null; subtitleStreamIndex: number | null }
+  tracks: ReturnTracks
 ): PlaybackSession {
   return {
     ...session,
@@ -85,6 +100,7 @@ export function sessionBackToNative(
     reloadAttempt: undefined,
     startPaused: undefined,
     initialAudioStreamIndex: tracks.audioStreamIndex ?? undefined,
+    nativeAudioTrack: tracks.nativeAudioTrack,
     reloadCarry: { subtitleStreamIndex: tracks.subtitleStreamIndex },
   };
 }
@@ -159,7 +175,9 @@ export interface ClimbHost {
   mayStep(): boolean;
   audioStreamIndex(): number | undefined;
   note(what: string): void;
-  returnToNative(capacityBps: number): void;
+  /** Le début de l'original lu d'avance (`prepareNative`) ; `aim` fixe la position du passage, l'index une fois lu. */
+  prepareReturn(aim: () => number, signal: AbortSignal): Promise<NativeReady | null>;
+  returnToNative(ready: NativeReady): void;
   climbTo(step: LighterStep, at: number, capacityBps: number): void;
 }
 
@@ -197,6 +215,9 @@ export function __forgetLinkClimb(all = true): void {
   memory = null;
 }
 
+/** Un retour qui se prépare : où il aura lieu, et de quoi le refermer. */
+type Return = { abort: AbortController; since: number; lead: number; at: number | null; ready: NativeReady | null };
+
 type Target = { kind: "original" } | { kind: "step"; step: LighterStep };
 
 /** Assez pour tout porter : sert à savoir s'il y a seulement quelque chose à gagner. */
@@ -212,6 +233,7 @@ export class LinkClimb {
   private proof: { bps: number; at: number } | null = null;
   private probing: AbortController | null = null;
   private prepared: { prewarm: Prewarm; step: LighterStep; bps: number } | null = null;
+  private returning: Return | null = null;
   private count = 0;
   private readings: string[] = [];
 
@@ -240,8 +262,10 @@ export class LinkClimb {
     this.readings = [];
   }
 
-  /** Ce qui se prépare ne servira pas : la sonde s'arrête, la préparation est refermée chez Jellyfin. */
+  /** Ce qui se prépare ne servira pas : la sonde et la lecture d'avance s'arrêtent, le palier est refermé chez Jellyfin. */
   drop(): void {
+    this.returning?.abort.abort();
+    this.returning = null;
     this.probing?.abort();
     this.probing = null;
     this.proof = null;
@@ -257,6 +281,7 @@ export class LinkClimb {
       if (!current) return this.drop();
       if (!this.opened) this.open(host.itemId, now);
       if (this.prepared) return this.follow(host, now);
+      if (this.returning) return this.followReturn(host, this.returning, now);
       if (this.probing) {
         if (host.ready() && host.ahead() >= PROBE_YIELD_S) return;
         this.drop();
@@ -301,6 +326,11 @@ export class LinkClimb {
     this.nextAt = now + this.wait;
   }
 
+  private backOff(now: number): void {
+    this.nextAt = now + this.gap;
+    this.gap = Math.min(PROBE_GAP_MAX_MS, this.gap * 2);
+  }
+
   /** Ce qu'un lien de ce débit porterait de mieux, ou `null` : rien qui vaille la coupure. */
   private target(host: ClimbHost, current: LighterStep, bps: number, now: number): Target | null {
     const sourceBps = host.sourceBps();
@@ -320,8 +350,7 @@ export class LinkClimb {
       const target = sure === null || host.currentStep() !== current ? null : this.target(host, current, sure, now);
       if (sure === null || bps === null || !target) {
         this.proof = null;
-        this.nextAt = now + this.gap;
-        this.gap = Math.min(PROBE_GAP_MAX_MS, this.gap * 2);
+        this.backOff(now);
         return;
       }
       if (!earlier) {
@@ -336,10 +365,7 @@ export class LinkClimb {
         return;
       }
       if (target.kind === "original") {
-        remember({ itemId: host.itemId, at: now, wait: this.wait });
-        this.rest(now);
-        host.note(`retour au lecteur natif à ${Math.round(host.position())} s (${mbps(sure)}/${mbps(host.sourceBps())})`);
-        host.returnToNative(sure);
+        this.prepareReturn(host, sure, now);
         return;
       }
       const startSeconds = host.position() + CLIMB_LEAD_S;
@@ -349,6 +375,45 @@ export class LinkClimb {
     } catch {
       /* rien */
     }
+  }
+
+  /** Le natif ouvert à froid laissait 7,5 s sans image : le début de l'original se lit d'abord, pendant que ceci joue. */
+  private prepareReturn(host: ClimbHost, sure: number, now: number): void {
+    // Un groupe d'images d'avance (quatre secondes environ) en plus de la zone, un tiers de marge, et le temps de décider.
+    const reading = ((NATIVE_ZONE_S + 4) * (host.sourceBps() ?? sure) * 1.3) / sure;
+    const lead = Math.min(RETURN_LEAD_MAX_S, Math.max(RETURN_LEAD_MIN_S, Math.ceil(reading) + 3));
+    const plan: Return = { abort: new AbortController(), since: now, lead, at: null, ready: null };
+    this.returning = plan;
+    host.note(`retour préparé (${mbps(sure)}/${mbps(host.sourceBps())})`);
+    void host
+      .prepareReturn(() => (plan.at = host.position() + lead), plan.abort.signal)
+      .catch(() => null)
+      .then((ready) => {
+        if (this.returning !== plan) return;
+        if (ready) plan.ready = ready;
+        else this.abandonReturn(host, "lecture impossible");
+      });
+  }
+
+  private abandonReturn(host: ClimbHost, why: string): void {
+    this.drop();
+    // Chaque essai a lu jusqu'à 24 Mo : comme une sonde décevante, le suivant s'éloigne.
+    this.backOff(this.clock());
+    host.note(`retour abandonné (${why})`);
+  }
+
+  private followReturn(host: ClimbHost, plan: Return, now: number): void {
+    if (!host.ready() || !host.mayReturn()) return this.abandonReturn(host, "lecture interrompue");
+    if (host.ahead() < PROBE_YIELD_S) return this.abandonReturn(host, "avance courte");
+    if (plan.at === null) return now - plan.since > HEADER_TIMEOUT_MS ? this.abandonReturn(host, "en-tête trop long") : undefined;
+    const left = plan.at - host.position();
+    if (left > plan.lead + 2 || left < -RETURN_LATE_S) return this.abandonReturn(host, plan.ready || left > 0 ? "saut ailleurs" : "pas prêt à temps");
+    if (left > 0.5 || !plan.ready) return;
+    this.returning = null;
+    remember({ itemId: host.itemId, at: now, wait: this.wait });
+    this.rest(now);
+    host.note(`retour au lecteur natif à ${Math.round(host.position())} s`);
+    host.returnToNative(plan.ready);
   }
 
   private follow(host: ClimbHost, now: number): void {

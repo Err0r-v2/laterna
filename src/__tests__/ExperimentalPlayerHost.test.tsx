@@ -357,7 +357,7 @@ import type { PlaybackSession } from "@/components/PlaybackProvider";
 
 const onFallback = vi.fn();
 
-function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "reloadCarry"> }> = {}) {
+function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "nativeAudioTrack" | "reloadCarry"> }> = {}) {
   return (
     <ExperimentalPlayerHost
       session={
@@ -399,7 +399,7 @@ async function untilSettled(check: () => void, turns = 200): Promise<void> {
   check();
 }
 
-function mount(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "reloadCarry"> }> = {}) {
+function mount(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "nativeAudioTrack" | "reloadCarry"> }> = {}) {
   return render(player(over));
 }
 
@@ -1408,6 +1408,17 @@ describe("les préférences du compte Jellyfin", () => {
     await waitFor(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
     if (shown === null) expect(rebuilt.selectSubtitleTrack).not.toHaveBeenCalledWith(5);
     else expect(rebuilt.selectSubtitleTrack).toHaveBeenCalledWith(shown);
+  });
+
+  it("rendu avec sa piste en numéro du fichier : ouvert dessus d'emblée, une seule ouverture", async () => {
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }], embeddedSubtitleIndexes: [3] }), error: undefined };
+    viewerState = { resumeSeconds: 0, preferences };
+    remux = fakeRemux({ currentAudioTrack: 2 });
+    mount({ carried: { initialAudioStreamIndex: 2, nativeAudioTrack: 2, reloadCarry: { subtitleStreamIndex: null } } });
+    await waitFor(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
+    expect(probes).toHaveLength(1);
+    expect(probes[0]).toMatchObject({ audioTrackNumber: 2 });
+    expect(remux.requestAudioTrack).not.toHaveBeenCalled();
   });
 
   it("se passe très bien de préférences quand le serveur n'en donne pas", async () => {

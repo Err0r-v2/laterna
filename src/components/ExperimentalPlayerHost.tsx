@@ -2581,7 +2581,8 @@ export function ExperimentalPlayerHost({
       audioPreferences: playbackState?.preferences ?? null,
       // Ce que le spectateur a choisi, si ce pipeline en remplace un : on ouvre dessus, au lieu
       // d'ouvrir ailleurs puis d'y basculer. Voir `openingAudio`.
-      audioTrackNumber: wantedAudioRef.current,
+      // Et la piste du lecteur serveur qui rend le film, connue d'avance (§78).
+      audioTrackNumber: wantedAudioRef.current ?? session.nativeAudioTrack ?? null,
       // « Améliorer les dialogues », lu à cette ouverture — absent tant qu'il est désactivé.
       ...(openedDialogue !== "off" ? { dialogue: openedDialogue } : {}),
       ...(imageFeed ? { imageBlocks: imageFeed.push } : {}),
@@ -2795,8 +2796,8 @@ export function ExperimentalPlayerHost({
   // ils ne dépendent que de `ref`, de `slowLog` et de `itemId`.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  // Les deux pistes rendues par le lecteur serveur (§78) : des nombres, fixés eux aussi pour la vie de ce lecteur.
-  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent, session.initialAudioStreamIndex, session.reloadCarry?.subtitleStreamIndex]);
+  // Les pistes rendues par le lecteur serveur (§78) : des nombres, fixés eux aussi pour la vie de ce lecteur.
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent, session.initialAudioStreamIndex, session.nativeAudioTrack, session.reloadCarry?.subtitleStreamIndex]);
 
   useNativeRecovery({
     path,

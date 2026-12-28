@@ -88,6 +88,9 @@ function player(over: Partial<ClimbHost> = {}) {
   const state = { ready: true, ahead: 25, position: 600, step: { targetBps: 1_500_000, tier: 1 } as { targetBps: number; tier: number } | null };
   const notes: string[] = [];
   const returned: number[] = [];
+  /** Chaque préparation du natif : sa position visée, de quoi la dire prête, son abandon. */
+  const readying: { at: number; done: (ok?: boolean) => void; signal: AbortSignal }[] = [];
+  const auto = { ready: true };
   const climbs: { targetBps: number; at: number }[] = [];
   const host: ClimbHost = {
     itemId: "film",
@@ -102,7 +105,13 @@ function player(over: Partial<ClimbHost> = {}) {
     mayStep: () => false,
     audioStreamIndex: () => 1,
     note: (what) => void notes.push(what),
-    returnToNative: (bps) => void returned.push(bps),
+    prepareReturn: (aim, signal) =>
+      new Promise((resolve) => {
+        const done = (ok = true) => resolve(ok ? { hand: () => 1 } : null);
+        readying.push({ at: aim(), done, signal });
+        if (auto.ready) done();
+      }),
+    returnToNative: () => void returned.push(state.position),
     climbTo: (step, at) => {
       climbs.push({ targetBps: step.targetBps, at });
       state.step = step;
@@ -126,7 +135,7 @@ function player(over: Partial<ClimbHost> = {}) {
     }
     return most;
   };
-  return { state, notes, returned, climbs, host, climb, run, untilPrepared };
+  return { state, notes, returned, readying, auto, climbs, host, climb, run, untilPrepared };
 }
 
 const WAIT_S = CLIMB_WAIT_MS / 1000;
@@ -139,10 +148,11 @@ describe("le retour au lecteur natif", () => {
     await p.run(6);
     expect(ranges).toHaveLength(1);
     expect(p.returned).toHaveLength(0);
-    await p.run(PROOF_GAP_MS / 1000 + 5);
+    await p.run(PROOF_GAP_MS / 1000 + 15);
     expect(ranges).toHaveLength(2);
     expect(p.returned).toHaveLength(1);
-    expect(p.notes[0]).toMatch(/^retour au lecteur natif à \d+ s \(\d+\/16\)$/);
+    expect(p.notes[0]).toMatch(/^retour préparé \(\d+\/16\)$/);
+    expect(p.notes[1]).toMatch(/^retour au lecteur natif à \d+ s$/);
     expect(p.climb.summary()).toMatch(/^2 : /);
   });
 
@@ -200,19 +210,84 @@ describe("le retour au lecteur natif", () => {
 
   it("une rechute après un retour double l'attente, même dans la page rechargée ; un autre film n'en paie rien", async () => {
     const first = player();
-    await first.run(WAIT_S + 20);
+    await first.run(WAIT_S + 30);
     expect(first.returned).toHaveLength(1);
     __forgetLinkClimb(false);
     ranges = [];
     const second = player();
     await second.run(WAIT_S + 20);
     expect(ranges).toHaveLength(0);
-    await second.run(WAIT_S);
+    await second.run(WAIT_S + 10);
     expect(second.returned).toHaveLength(1);
     ranges = [];
     const other = player({ itemId: "autre" });
     await other.run(WAIT_S + 5);
     expect(ranges).toHaveLength(1);
+  });
+});
+
+describe("le natif préparé avant le passage", () => {
+  const preparing = async (over: Partial<ClimbHost> = {}, linkMbps = 50) => {
+    link = linkMbps * MB;
+    const p = player(over);
+    p.auto.ready = false;
+    for (let t = 0; t < 120 && p.readying.length === 0; t++) await p.run(1);
+    expect(p.readying).toHaveLength(1);
+    return p;
+  };
+
+  it("le film passe à la position préparée, pas avant, et seulement une fois prête", async () => {
+    const p = await preparing();
+    const { at, done } = p.readying[0];
+    done();
+    while (p.state.position < at - 1) await p.run(1);
+    expect(p.returned).toHaveLength(0);
+    await p.run(2);
+    expect(p.returned).toEqual([at]);
+  });
+
+  it("l'avance se règle sur le lien : un lien juste suffisant en demande plus", async () => {
+    const fast = await preparing();
+    const near = fast.readying[0].at - fast.state.position;
+    __forgetLinkClimb();
+    const slow = await preparing({}, 22);
+    const far = slow.readying[0].at - slow.state.position;
+    expect(near).toBeLessThanOrEqual(10);
+    expect(far).toBeGreaterThan(near + 4);
+    expect(far).toBeLessThanOrEqual(25);
+  });
+
+  it.each<[string, (p: ReturnType<typeof player>) => void]>([
+    ["une pause", (p) => void (p.state.ready = false)],
+    ["un saut", (p) => void (p.state.position += 300)],
+    ["l'avance qui fond, lien retombé", (p) => void (p.state.ahead = 4)],
+    ["la fermeture", (p) => p.climb.reset()],
+    ["une nouvelle bascule", (p) => p.climb.descended()],
+  ])("%s : la préparation est refermée, le film reste où il est", async (_name, act) => {
+    const p = await preparing();
+    act(p);
+    await p.run(1);
+    expect(p.readying[0].signal.aborted).toBe(true);
+    // Une réponse arrivée après coup ne fait rien passer, et n'accuse pas la lecture.
+    p.readying[0].done(false);
+    await p.run(20);
+    expect(p.notes).not.toContain("retour abandonné (lecture impossible)");
+    expect(p.returned).toHaveLength(0);
+  });
+
+  it("jamais prête, ou en échec : abandonnée, et l'essai suivant s'éloigne", async () => {
+    for (const fails of [true, false]) {
+      __forgetLinkClimb();
+      const p = await preparing();
+      if (fails) p.readying[0].done(false);
+      await p.run(20);
+      expect(p.returned).toHaveLength(0);
+      expect(p.readying[0].signal.aborted).toBe(true);
+      expect(p.notes.at(-1)).toBe(fails ? "retour abandonné (lecture impossible)" : "retour abandonné (pas prêt à temps)");
+      const before = ranges.length;
+      await p.run(30);
+      expect(ranges).toHaveLength(before);
+    }
   });
 });
 
