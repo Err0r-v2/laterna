@@ -1,4 +1,5 @@
 import { firstVariantUrl, laneChunk, laneInit, readInit, readPlaylist, segmentIndexAt, type LaneChunk, type LaneInit, type PlaylistSegment } from "@/lib/webcodecs/lightSegments";
+import { simulateRequestGate, simulateSilence, simulateTransfer, simulatorActive } from "@/lib/linkSimulator";
 import { NetworkUnavailable, ReadAbandoned } from "@/lib/webcodecs/byteSource";
 import { diagRequest, diagRequestFailed } from "@/lib/webcodecs/playbackDiagnosis";
 
@@ -146,6 +147,11 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
     const late = new AbortController();
     const limit = setTimeout(() => late.abort(), ATTEMPT_LIMIT_MS);
     try {
+      // Le lien bridé des labos (§78, §210) tient aussi la version allégée ; ailleurs, rien n'est pris ici.
+      if (simulatorActive()) {
+        simulateRequestGate();
+        await simulateSilence(AbortSignal.any([signal, late.signal]));
+      }
       const res = await fetch(url, { signal: AbortSignal.any([signal, late.signal]) });
       const headersAt = performance.now();
       if (res.ok && headersOnly) {
@@ -154,6 +160,7 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
       }
       if (res.ok) {
         const bytes = new Uint8Array(await res.arrayBuffer());
+        if (simulatorActive()) await simulateTransfer(bytes.byteLength, headersAt, AbortSignal.any([signal, late.signal]));
         // Comptée comme une lecture du fichier : la mesure du lien ne connaît qu'un lien. Le temps de l'encodeur
         // tombe avant les en-têtes, donc hors du débit.
         const endAt = performance.now();

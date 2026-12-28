@@ -6,7 +6,7 @@ import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
 import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
 import { negotiateLight } from "@/lib/fluidNegotiation";
 import { FluidSwitch, type FluidState } from "@/lib/fluidSwitch";
-import { fluidTrialActive } from "@/lib/fluidTrial";
+import { fluidTrialMode, runWeakLink } from "@/lib/fluidTrial";
 import { networkUnstable } from "@/lib/networkTrouble";
 import type { SlowLog } from "@/lib/slowLinkPolicy";
 import { ExternalSubtitleTrack, isExternalTrack } from "@/lib/webcodecs/externalSubtitles";
@@ -55,6 +55,9 @@ export function useFluidSwitch({
   const t = useT();
   const [source, setSource] = useState<FluidState>("original");
   const fluidRef = useRef<FluidSwitch | null>(null);
+  /** Le lien bridé du labo : un scénario par film, que les reconstructions du lecteur ne recommencent pas. */
+  const weakRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => weakRef.current?.(), []);
   /** Pendant l'essai du labo : dire le passage trois secondes avant qu'il se voie, et quand il se voit. */
   const announceRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const announce = useCallback(
@@ -78,10 +81,11 @@ export function useFluidSwitch({
     [t, videoElRef, notice]
   );
   useEffect(() => () => void (announceRef.current && clearInterval(announceRef.current)), []);
-  const latest = useRef({ info, audioTracks, blocked, report, onSource, announce });
+  const tell = useCallback((key: string, mbps: number) => notice(t(`mseLab.${key}`, { n: mbps })), [notice, t]);
+  const latest = useRef({ info, audioTracks, blocked, report, onSource, announce, tell });
   useEffect(() => {
-    latest.current = { info, audioTracks, blocked, report, onSource, announce };
-  }, [info, audioTracks, blocked, report, onSource, announce]);
+    latest.current = { info, audioTracks, blocked, report, onSource, announce, tell };
+  }, [info, audioTracks, blocked, report, onSource, announce, tell]);
 
   /** Un lecteur vient de s'ouvrir : la bascule fluide repart de l'original avec lui. */
   const opened = useCallback(
@@ -91,7 +95,8 @@ export function useFluidSwitch({
       fluidRef.current = null;
       setSource("original");
       if (!playback.fluid) return;
-      const trial = fluidTrialActive();
+      const mode = fluidTrialMode();
+      const trial = mode === "minuterie";
       const fluid = new FluidSwitch({
         trial,
         playback: () => (remuxRef.current === playback ? playback : null),
@@ -110,8 +115,8 @@ export function useFluidSwitch({
         log: () => slowLog,
         trace,
         report: (fields) => {
-          latest.current.report(fields);
-          if (trial && typeof fields.at === "number") latest.current.announce(fields.to, fields.at);
+          latest.current.report(mode ? { ...fields, trial: mode } : fields);
+          if (mode && typeof fields.at === "number") latest.current.announce(fields.to, fields.at);
         },
         changed: (state) => {
           setSource(state);
@@ -122,6 +127,21 @@ export function useFluidSwitch({
       if (before) Object.assign(fluid.counts, before.counts);
       fluidRef.current = fluid;
       fluid.start();
+      const needBps = needBpsRef.current;
+      if (mode === "faible" && needBps && !weakRef.current) {
+        weakRef.current = runWeakLink(
+          needBps,
+          () => ({
+            playing: !!videoElRef.current && !videoElRef.current.paused && videoElRef.current.currentTime > 0,
+            light: fluidRef.current?.state === "light",
+            leadS: remuxRef.current?.fluid?.leadS ?? 0,
+          }),
+          (phase, mbps) => {
+            slowLog.note(`essai : lien ${phase}${mbps > 0 ? ` à ${mbps} Mb/s` : ""}`);
+            latest.current.tell(phase === "fini" ? "weak_done" : phase === "coupe" ? "weak_cut" : phase === "retabli" ? "weak_good" : "weak_slow", mbps);
+          }
+        );
+      }
     },
     [itemId, slowLog, remuxRef, videoElRef, needBpsRef, autoLighterRef, wantedAudioRef]
   );

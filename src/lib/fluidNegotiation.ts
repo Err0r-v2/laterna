@@ -1,5 +1,6 @@
 import { detectCodecSupport } from "@/lib/codecSupport";
 import { touchHintHeaders } from "@/lib/deviceLabel";
+import { simulateRequestGate, simulateSilence, simulatorActive } from "@/lib/linkSimulator";
 import type { FluidHost, Negotiated } from "@/lib/fluidSwitch";
 
 /** La version allégée de la bascule fluide (DECISIONS.md §210), demandée par la route de lecture ordinaire. */
@@ -9,6 +10,10 @@ export async function negotiateLight(
   ...[step, at, sound, signal]: Parameters<FluidHost["negotiate"]>
 ): Promise<Negotiated> {
   const support = await detectCodecSupport();
+  if (simulatorActive()) {
+    simulateRequestGate();
+    await simulateSilence(signal);
+  }
   const res = await fetch("/api/jellyfin/playback/start", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...touchHintHeaders() },

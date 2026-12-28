@@ -1,6 +1,7 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
 import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, emptyInS, switchLeadS, type FluidAction, type Prepared } from "@/lib/fluidPolicy";
+import { WeakLink } from "@/lib/fluidTrial";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
 import { DualReader } from "@/lib/webcodecs/dualReader";
@@ -165,6 +166,20 @@ it("l'essai du labo passe et revient à l'heure dite, quel que soit le lien", ()
   policy.switchedToOriginal(99);
   expect(policy.original({ ...tick, now: 170 })).toBe("none");
   expect(policy.original({ ...tick, now: 175 })).toBe("prepare");
+});
+
+it("le lien bridé du labo attend que chaque passage se soit vu, et finit toujours", () => {
+  const seen = (light: (phase: string) => boolean) => {
+    const link = new WeakLink(10.6e6);
+    const steps: [string, number, number][] = [];
+    for (let t = 0; t < 1200; t += 0.5) if (link.tick(0.5, light(link.phase), 20)) steps.push([link.phase, link.mbps, t]);
+    return steps;
+  };
+  const steps = seen((phase) => phase.startsWith("faible"));
+  expect(steps.map(([phase, mbps]) => [phase, mbps])).toEqual([["faible", 4.2], ["retabli", 19], ["coupe", 0], ["faible2", 4.2], ["fini", 19]]);
+  expect(steps.at(-1)![2]).toBeLessThan(140);
+  // Le lecteur ne bascule jamais : chaque étape a son plafond.
+  expect(seen(() => false).at(-1)![0]).toBe("fini");
 });
 
 it("le son demandé garde le codec du tampon, et n'est dit copié que s'il l'est", () => {
