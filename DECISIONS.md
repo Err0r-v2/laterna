@@ -11808,7 +11808,7 @@ simulations du lab dans WebKit.
 ## 207. Le labo de bascule : partir au bon endroit, et ne pas attendre (27/12/2026)
 
 **Règle.** Deux idées pour raccourcir le passage en version allégée sur iPhone (§78) ne se jugent que dans le labo
-(`/labo-bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
+(`/labo?essai=bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
 - **A** : `EXT-X-START:TIME-OFFSET=…,PRECISE=YES` dans la liste maître (`withStartTag`) au lieu de `#t=`. Le saut exact au
   `loadeddata` **reste** : une reprise atterrit à la seconde.
 - **B** : pas d'attente de 3 s dans la page rechargée. Cette attente a été écrite pour une page qui quittait un **HLS
@@ -11996,12 +11996,15 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 **Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
 celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
 
-**L'essai du labo** (`/labo-mse`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
+**L'essai du labo** (`/labo`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
 lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
 Second mode, `faible` (`WeakLink`) : la connexion est bridée dans la page (`linkSimulator.ts`) et la vraie `FluidPolicy` décide.
 Le lien baisse, revient, se tait, baisse encore, revient ; chaque étape attend que le passage se soit vu, avec un plafond. Le
 bridage tient le fichier, la réserve, la négociation et les segments allégés ; il est rendu à la fin, ou à la fermeture du film.
-Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile. Au journal, `trial` vaut `minuterie` ou `faible`.
+Autres liens au choix (28/12/2026), pour les paliers sous 1,5 : 0,8, 0,5 ou 0,3 Mb/s fixes, ou 0,5 puis 8 puis la vraie connexion.
+Tous commencent bons : ouvert sur un lien déjà faible, le film partirait au lecteur serveur avant sa première image. Lancé depuis
+`/labo`, le film s'ouvre par-dessus la page, qui tient le lien d'un lecteur à l'autre et montre le palier à l'écran.
+Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile, et le HLS natif de Safari, que rien ne bride dans la page. Au journal, `trial` vaut `minuterie` ou `faible`.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
 reprend le reste tel quel. Une correction de la politique ou du raccord va des deux côtés.

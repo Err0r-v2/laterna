@@ -1,13 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import useSWR from "swr";
-import { ArrowLeft } from "lucide-react";
-import type { CinemaMoviesPayload } from "@/app/api/cinema/movies/route";
 import { useT } from "@/components/TranslationProvider";
+import { LabFilmPicker, useLabFilm } from "@/components/lab/LabFilmPicker";
 import { clearLab, emptyLabView, labView, launchLab, resumeLab, stopLab, subscribeLab } from "@/components/switchLab/labStore";
-import { catalogueTitles, cinemaFetcher } from "@/lib/cinemaPayload";
-import { MOVIES_CATALOGUE_KEY } from "@/lib/catalogueKeys";
 import { formatTime } from "@/lib/playerClock";
 import { summarize, VARIANTS, type LabResult, type Variant } from "@/lib/switchLab/plan";
 import { playsHlsNatively } from "@/lib/webkitEngine";
@@ -18,13 +14,10 @@ import { playsHlsNatively } from "@/lib/webkitEngine";
  */
 
 const RATES = [1.5, 2.5, 5];
-const LIST_MAX = 60;
 
 const seconds = (ms: number | null | undefined) => (typeof ms === "number" ? (ms / 1000).toFixed(1) : null);
 
 interface Draft {
-  itemId: string;
-  at: number;
   mbps: number;
   prewarm: boolean;
 }
@@ -34,8 +27,6 @@ export function SwitchLab() {
   const video = useRef<HTMLVideoElement>(null);
   const view = useSyncExternalStore(subscribeLab, labView, emptyLabView);
   const running = view.step !== "idle";
-  const { data } = useSWR<CinemaMoviesPayload>(MOVIES_CATALOGUE_KEY, cinemaFetcher);
-  const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<Partial<Draft>>({});
   const [blocked, setBlocked] = useState(false);
 
@@ -44,40 +35,23 @@ export function SwitchLab() {
     if (video.current) resumeLab(video.current);
   }, []);
 
-  const movies = (data ? catalogueTitles(data) : []).filter((m) => m.jellyfinItemId);
-  const wanted = search.trim().toLocaleLowerCase();
-  const matching = movies.filter((m) => m.title.toLocaleLowerCase().includes(wanted)).sort((a, b) => a.title.localeCompare(b.title));
   // Après un rechargement le formulaire repart des réglages du dernier essai : on recommence d'un seul geste.
   const last = view.results.at(-1);
-  const kept = draft.itemId ?? last?.itemId;
-  const chosen = matching.find((m) => m.jellyfinItemId === kept) ?? matching[0];
-  // Le film choisi reste dans la liste même au-delà de la coupe : sinon le menu montrerait un autre titre que celui joué.
-  const listed = matching.filter((m, i) => i < LIST_MAX || m === chosen);
-  const itemId = chosen?.jellyfinItemId ?? "";
-  const lengthS = (chosen?.runtimeMinutes || 90) * 60;
-  const maxAt = Math.max(120, lengthS - 300);
-  const at = Math.min(maxAt, draft.at ?? last?.at ?? Math.round(lengthS / 120) * 60);
+  const film = useLabFilm(last);
   const mbps = draft.mbps ?? last?.mbps ?? 2.5;
   const prewarm = draft.prewarm ?? last?.prewarm ?? true;
 
   const launch = (only?: Variant) => {
-    if (!video.current || !chosen || !itemId) return;
-    setBlocked(!launchLab(video.current, { itemId, title: chosen.title, at, mbps, prewarm }, only));
+    if (!video.current || !film.itemId) return;
+    setBlocked(!launchLab(video.current, { itemId: film.itemId, title: film.title, at: film.at, mbps, prewarm }, only));
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))]">
-      {/* Navigation pleine : la page suivante repart d'un document neuf, sans rien de l'essai. */}
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/" className="btn btn-ghost btn-sm self-start">
-        <ArrowLeft size={16} />
-        {t("switchLab.back")}
-      </a>
-      <header className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold">{t("switchLab.title")}</h1>
+    <section className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
         <p className="text-sm text-muted">{t("switchLab.intro")}</p>
         {!playsHlsNatively() && <p className="text-sm text-warning">{t("switchLab.notSafari")}</p>}
-      </header>
+      </div>
 
       <div className="relative">
         <video ref={video} muted playsInline className="aspect-video w-full rounded-lg bg-black" />
@@ -105,18 +79,7 @@ export function SwitchLab() {
             <li>{t("switchLab.how2")}</li>
             <li>{t("switchLab.how3")}</li>
           </ol>
-          <input className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("switchLab.search")} aria-label={t("switchLab.search")} />
-          <select className="select" value={itemId} onChange={(e) => setDraft((d) => ({ ...d, itemId: e.target.value, at: undefined }))} aria-label={t("switchLab.film")}>
-            {listed.map((m) => (
-              <option key={m.jellyfinItemId} value={m.jellyfinItemId ?? ""}>
-                {m.title}
-              </option>
-            ))}
-          </select>
-          <label className="flex flex-col gap-1 text-sm">
-            {t("switchLab.position", { time: formatTime(at) })}
-            <input type="range" min={60} max={maxAt} step={1} value={at} onChange={(e) => setDraft((d) => ({ ...d, at: Number(e.target.value) }))} />
-          </label>
+          <LabFilmPicker film={film} />
           <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={t("switchLab.quality")}>
             <span>{t("switchLab.quality")}</span>
             {RATES.map((n) => (
@@ -133,13 +96,13 @@ export function SwitchLab() {
             </span>
           </label>
           {blocked && <p className="text-sm text-warning">{t("switchLab.storage")}</p>}
-          <button type="button" className="btn btn-primary" disabled={!itemId} onClick={() => launch()}>
+          <button type="button" className="btn btn-primary" disabled={!film.itemId} onClick={() => launch()}>
             {t("switchLab.runAll")}
           </button>
           <div className="flex flex-col gap-2">
             <span className="text-sm text-muted">{t("switchLab.runOne")}</span>
             {VARIANTS.map((v) => (
-              <button key={v} type="button" className="btn btn-ghost btn-sm justify-start" disabled={!itemId} onClick={() => launch(v)}>
+              <button key={v} type="button" className="btn btn-ghost btn-sm justify-start" disabled={!film.itemId} onClick={() => launch(v)}>
                 {t(`switchLab.v_${v}`)}
               </button>
             ))}
@@ -148,7 +111,7 @@ export function SwitchLab() {
       )}
 
       {view.results.length > 0 && <Results results={view.results} canClear={!running} />}
-    </main>
+    </section>
   );
 }
 

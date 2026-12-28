@@ -2556,8 +2556,8 @@
         "continueHero": "Mostrar lo que estoy viendo en el banner del inicio",
         "continueHeroHint": "Lo que estás viendo encabeza el inicio; si hay poco, los títulos destacados completan."
       },
-      "lab": "Lab",
-      "labHint": "El banco de pruebas de reproducción abre películas reales en este dispositivo y las prueba como un espectador (mantén la ventana visible). Las pruebas varias comparan gestos, materiales y animaciones."
+      "lab": "Laboratorio",
+      "labHint": "El reproductor con una conexión débil, el cambio de calidad, el banco de pruebas y otras pruebas."
     },
     "browse": {
       "seeAll": "Ver todo",
@@ -4719,15 +4719,8 @@
     }
   },
   "mseLab": {
-    "live_title": "En el reproductor real",
-    "live_how": "Una vez activado, cada película que abra cambia de versión sola, cada 75 segundos más o menos, incluso con buena conexión. Un aviso aparece tres segundos antes de cada cambio, para saber cuándo mirar y escuchar.",
-    "live_on": "Activado durante dos horas, en esta pestaña. Toque Volver, inicie una película y déjela al menos 5 minutos.",
-    "live_start": "Activar el temporizador",
-    "weak_start": "Simular una conexión débil",
-    "weak_how": "Conexión débil simulada: la película se abre con normalidad, luego la conexión baja, vuelve, se corta y vuelve otra vez. La regla real del reproductor decide cuándo pasar al vídeo ligero. Un aviso anuncia cada etapa. Calcule de 5 a 8 minutos sin tocar la película.",
-    "weak_on": "Conexión débil activada durante dos horas, en esta pestaña. Toque Volver, inicie una película y déjela hasta el mensaje final.",
     "weak_slow": "Conexión simulada: débil, {n} Mb/s",
-    "weak_good": "Conexión simulada: restablecida",
+    "weak_good": "Conexión simulada: restablecida, {n} Mb/s",
     "weak_cut": "Conexión simulada: cortada",
     "weak_done": "Prueba terminada: vuelve su conexión real.",
     "live_stop": "Desactivar",
@@ -4735,7 +4728,6 @@
     "live_original": "calidad original",
     "live_soon": "En 3 segundos: {to}",
     "live_now": "Ahora: {to}",
-    "title": "Laboratorio: cambiar de calidad sin recargar",
     "intro": "La película pasa a un vídeo más ligero, luego a otro aún más ligero y después vuelve al original, sin que la página se recargue. Se prueban tres formas seguidas. No se guarda nada en su cuenta.",
     "how": "Menos de 3 minutos, con sonido. Mantenga la pantalla encendida y la página delante; las medidas se guardan solas.",
     "run": "Iniciar la prueba",
@@ -4754,9 +4746,7 @@
     "e_stop": "detenido"
   },
   "switchLab": {
-    "open": "Laboratorio de cambio",
     "back": "Volver",
-    "title": "Laboratorio: pasar al vídeo aligerado",
     "intro": "Cuando la conexión es demasiado lenta, el iPhone pasa a un vídeo aligerado y la página se recarga. Este laboratorio repite ese paso de cuatro maneras, con una película real, y mide la espera. No se anota nada en su cuenta: ni posición ni película vista.",
     "notSafari": "Estas pruebas solo valen en un iPhone, un iPad o Safari en Mac. Aquí, el vídeo aligerado sigue otro camino.",
     "how1": "Elija una película y un punto lejos del principio.",
@@ -4804,5 +4794,40 @@
     "e_frozen": "la imagen llegó, pero la película no continuó",
     "e_media": "Safari rechazó el vídeo ({code})",
     "e_direct": "esta película no necesita versión aligerada"
+  },
+  "lab": {
+    "open": "Abrir el laboratorio",
+    "title": "Laboratorio",
+    "tests": "Pruebas",
+    "tab_faible": "Conexión débil",
+    "tab_source": "Sin recargar",
+    "tab_bascule": "Con recarga",
+    "tab_autres": "Otras pruebas",
+    "weakIntro": "Una película real, en el reproductor real, con una conexión ralentizada. Durante la reproducción, un panel muestra la conexión y la calidad en pantalla, con un botón para restablecerla.",
+    "link": "Conexión",
+    "link_0_8": "0,8 Mb/s",
+    "link_0_5": "0,5 Mb/s",
+    "link_0_3": "0,3 Mb/s",
+    "link_remontee": "0,5, luego 8, luego normal",
+    "link_scenario": "Bajada, corte, regreso",
+    "link_minuterie": "Cambio cada minuto",
+    "how_fixed": "La película se abre con normalidad. A los 12 segundos, la conexión cae y sigue débil hasta que usted la restablezca.",
+    "how_remontee": "A los 12 segundos, la conexión cae a 0,5 Mb/s. Sube a 8 cuando el vídeo ligero lleva un minuto y medio en pantalla y vuelve a ser normal dos minutos después. Calcule 6 minutos.",
+    "how_scenario": "La conexión baja, vuelve, se corta y vuelve otra vez. Un aviso anuncia cada etapa. Calcule de 5 a 8 minutos sin tocar la película.",
+    "how_minuterie": "Sin ralentizar la conexión: la película cambia de versión cada 75 segundos más o menos. Un aviso aparece tres segundos antes, para saber cuándo mirar y escuchar.",
+    "launch": "Iniciar la película",
+    "notRecorded": "No se guarda nada en su cuenta durante los diez primeros minutos. Al cerrar la película vuelve la conexión normal.",
+    "originalQuality": "Su calidad está en «Original»: el reproductor nunca aligera el vídeo, la prueba no mostraría nada.",
+    "setAuto": "Pasar a «Automática»",
+    "everywhere": "Para una serie, o una película abierta desde el cine: la misma prueba, activada dos horas en esta pestaña.",
+    "everywhereStart": "Activar para todo el cine",
+    "everywhereOn": "Prueba activada en esta pestaña, dos horas como máximo: la sigue cada película o episodio que abra.",
+    "picture": "Imagen",
+    "realLink": "normal",
+    "goodLink": "buena, va a bajar",
+    "cutLink": "cortada",
+    "otherPlayer": "reproductor de reserva",
+    "restore": "Restablecer",
+    "weaken": "Debilitar"
   }
 }

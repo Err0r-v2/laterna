@@ -2556,8 +2556,8 @@
         "continueHero": "Laufende Titel im Startseiten-Banner zeigen",
         "continueHeroHint": "Was Sie gerade schauen, steht oben auf der Startseite; ist es wenig, ergänzen Titel aus „Im Fokus“."
       },
-      "lab": "Lab",
-      "labHint": "Der Wiedergabe-Prüfstand öffnet echte Filme auf diesem Gerät und testet sie wie ein Zuschauer (Fenster sichtbar lassen). Verschiedene Tests vergleichen Gesten, Materialien und Animationen."
+      "lab": "Labor",
+      "labHint": "Der Player bei schwacher Verbindung, Qualitätswechsel, der Prüfstand und weitere Tests."
     },
     "browse": {
       "seeAll": "Alle anzeigen",
@@ -4719,15 +4719,8 @@
     }
   },
   "mseLab": {
-    "live_title": "Im echten Player",
-    "live_how": "Eingeschaltet wechselt jeder geöffnete Film etwa alle 75 Sekunden von selbst die Version, auch bei guter Verbindung. Drei Sekunden vor jedem Wechsel erscheint ein Hinweis, damit Sie wissen, wann Sie hinsehen und hinhören sollen.",
-    "live_on": "Zwei Stunden lang in diesem Tab eingeschaltet. Tippen Sie auf Zurück, starten Sie einen Film und lassen Sie ihn mindestens 5 Minuten laufen.",
-    "live_start": "Zeitschaltung einschalten",
-    "weak_start": "Schwache Verbindung simulieren",
-    "weak_how": "Simulierte schwache Verbindung: Der Film öffnet normal, dann wird die Verbindung schwächer, erholt sich, bricht ab und erholt sich wieder. Die echte Regel des Players entscheidet, wann er zum leichteren Video wechselt. Ein Hinweis kündigt jeden Schritt an. Rechnen Sie mit 5 bis 8 Minuten, ohne den Film zu berühren.",
-    "weak_on": "Schwache Verbindung zwei Stunden lang in diesem Tab eingeschaltet. Tippen Sie auf Zurück, starten Sie einen Film und lassen Sie ihn bis zum Schlusshinweis laufen.",
     "weak_slow": "Simulierte Verbindung: schwach, {n} Mb/s",
-    "weak_good": "Simulierte Verbindung: wiederhergestellt",
+    "weak_good": "Simulierte Verbindung: wiederhergestellt, {n} Mb/s",
     "weak_cut": "Simulierte Verbindung: unterbrochen",
     "weak_done": "Test beendet: Ihre echte Verbindung ist zurück.",
     "live_stop": "Ausschalten",
@@ -4735,7 +4728,6 @@
     "live_original": "Originalqualität",
     "live_soon": "In 3 Sekunden: {to}",
     "live_now": "Jetzt: {to}",
-    "title": "Labor: Qualität wechseln ohne Neuladen",
     "intro": "Der Film wechselt zu einem leichteren Video, dann zu einem noch leichteren und zurück zum Original, ohne dass die Seite neu lädt. Drei Arten werden nacheinander ausprobiert. In Ihrem Konto wird nichts vermerkt.",
     "how": "Unter 3 Minuten, mit Ton. Lassen Sie den Bildschirm an und die Seite im Vordergrund; die Messwerte werden automatisch gespeichert.",
     "run": "Test starten",
@@ -4754,9 +4746,7 @@
     "e_stop": "angehalten"
   },
   "switchLab": {
-    "open": "Wechsel-Labor",
     "back": "Zurück",
-    "title": "Labor: Wechsel zum leichteren Video",
     "intro": "Ist die Verbindung zu langsam, wechselt das iPhone zu einem leichteren Video und die Seite lädt neu. Dieses Labor wiederholt den Wechsel auf vier Arten mit einem echten Film und misst die Wartezeit. In Ihrem Konto wird nichts vermerkt: weder Position noch gesehener Film.",
     "notSafari": "Diese Versuche gelten nur auf einem iPhone, einem iPad oder in Safari auf dem Mac. Hier nimmt das leichtere Video einen anderen Weg.",
     "how1": "Wählen Sie einen Film und eine Stelle weit nach dem Anfang.",
@@ -4804,5 +4794,40 @@
     "e_frozen": "das Bild kam, aber der Film lief nicht weiter",
     "e_media": "Safari hat das Video abgelehnt ({code})",
     "e_direct": "dieser Film braucht keine leichtere Fassung"
+  },
+  "lab": {
+    "open": "Labor öffnen",
+    "title": "Labor",
+    "tests": "Tests",
+    "tab_faible": "Schwache Verbindung",
+    "tab_source": "Ohne Neuladen",
+    "tab_bascule": "Mit Neuladen",
+    "tab_autres": "Weitere Tests",
+    "weakIntro": "Ein echter Film, im echten Player, mit gebremster Verbindung. Während der Wiedergabe zeigt ein Feld die Verbindung und die Qualität im Bild, mit einer Taste zum Wiederherstellen.",
+    "link": "Verbindung",
+    "link_0_8": "0,8 Mb/s",
+    "link_0_5": "0,5 Mb/s",
+    "link_0_3": "0,3 Mb/s",
+    "link_remontee": "0,5, dann 8, dann normal",
+    "link_scenario": "Einbruch, Ausfall, Rückkehr",
+    "link_minuterie": "Wechsel jede Minute",
+    "how_fixed": "Der Film öffnet normal. Nach 12 Sekunden bricht die Verbindung ein und bleibt schwach, bis Sie sie wiederherstellen.",
+    "how_remontee": "Nach 12 Sekunden fällt die Verbindung auf 0,5 Mb/s. Sie steigt auf 8, sobald das leichtere Video anderthalb Minuten lief, und ist zwei Minuten später wieder normal. Rechnen Sie mit 6 Minuten.",
+    "how_scenario": "Die Verbindung wird schwächer, erholt sich, bricht ab und erholt sich wieder. Ein Hinweis kündigt jeden Schritt an. Rechnen Sie mit 5 bis 8 Minuten, ohne den Film zu berühren.",
+    "how_minuterie": "Ohne die Verbindung zu bremsen: Der Film wechselt etwa alle 75 Sekunden die Version. Drei Sekunden vorher erscheint ein Hinweis, damit Sie wissen, wann Sie hinsehen und hinhören sollen.",
+    "launch": "Film starten",
+    "notRecorded": "In den ersten zehn Minuten wird in Ihrem Konto nichts vermerkt. Beim Schließen des Films ist die Verbindung wieder normal.",
+    "originalQuality": "Ihre Qualität steht auf „Original“: Der Player macht das Video nie leichter, der Test würde nichts zeigen.",
+    "setAuto": "Auf „Automatisch“ umstellen",
+    "everywhere": "Für eine Serie oder einen Film aus dem Kino: derselbe Test, zwei Stunden lang in diesem Tab eingeschaltet.",
+    "everywhereStart": "Für das ganze Kino einschalten",
+    "everywhereOn": "Test in diesem Tab eingeschaltet, höchstens zwei Stunden: Jeder geöffnete Film und jede Folge folgt ihm.",
+    "picture": "Bild",
+    "realLink": "normal",
+    "goodLink": "gut, fällt gleich",
+    "cutLink": "unterbrochen",
+    "otherPlayer": "Ersatz-Player",
+    "restore": "Wiederherstellen",
+    "weaken": "Abschwächen"
   }
 }

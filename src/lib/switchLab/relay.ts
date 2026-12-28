@@ -1,7 +1,7 @@
 import type { StreamShape } from "@/lib/streamQuery";
 
 /**
- * Ce que le relais de flux sait d'un essai du labo de bascule (`/labo-bascule`, DECISIONS.md §207).
+ * Ce que le relais de flux sait d'un essai du labo de bascule (`/labo?essai=bascule`, DECISIONS.md §207).
  *
  * Une séance Jellyfin est inscrite ici par la route du labo, réservée à l'administrateur, et par elle seule. Pour
  * cette séance le relais fait deux choses de plus : il pose `EXT-X-START` dans la liste maître si l'essai le demande,

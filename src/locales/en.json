@@ -2557,7 +2557,7 @@
         "continueHeroHint": "What you're watching leads the home screen; when there's little, Spotlight titles fill in."
       },
       "lab": "Lab",
-      "labHint": "The playback test bench opens real films on this device and tries them like a viewer (keep the window visible). Miscellaneous tests compare gestures, materials and animations."
+      "labHint": "The player on a weak connection, quality changes, the playback bench and other tests."
     },
     "browse": {
       "seeAll": "See all",
@@ -4719,15 +4719,8 @@
     }
   },
   "mseLab": {
-    "live_title": "In the real player",
-    "live_how": "Once on, every film you open changes version by itself, about every 75 seconds, even on a good connection. A note appears three seconds before each change, so you know when to look and listen.",
-    "live_on": "On for two hours, in this tab. Tap Back, then start a film and let it play for at least 5 minutes.",
-    "live_start": "Turn on the timer",
-    "weak_start": "Simulate a weak connection",
-    "weak_how": "Simulated weak connection: the film opens normally, then the connection drops, recovers, is cut and recovers again. The player's real rule decides when to move to the lighter video. A note announces each step. Allow 5 to 8 minutes without touching the film.",
-    "weak_on": "Weak connection on for two hours, in this tab. Tap Back, then start a film and let it play until the closing note.",
     "weak_slow": "Simulated connection: weak, {n} Mb/s",
-    "weak_good": "Simulated connection: restored",
+    "weak_good": "Simulated connection: restored, {n} Mb/s",
     "weak_cut": "Simulated connection: cut",
     "weak_done": "Trial finished: your real connection is back.",
     "live_stop": "Turn off",
@@ -4735,7 +4728,6 @@
     "live_original": "original quality",
     "live_soon": "In 3 seconds: {to}",
     "live_now": "Now: {to}",
-    "title": "Lab: change quality without reloading",
     "intro": "The film switches to a lighter video, then an even lighter one, then back to the original, without the page reloading. Three ways are tried in a row. Nothing is recorded on your account.",
     "how": "Under 3 minutes, with sound. Keep the screen on and the page in front of you; the measurements save themselves.",
     "run": "Start the test",
@@ -4754,9 +4746,7 @@
     "e_stop": "stopped"
   },
   "switchLab": {
-    "open": "Switch lab",
     "back": "Back",
-    "title": "Lab: switching to the lighter video",
     "intro": "When the connection is too slow, the iPhone switches to a lighter video and the page reloads. This lab repeats that switch in four ways, with a real film, and measures the wait. Nothing is recorded on your account: no position, no watched mark.",
     "notSafari": "These trials only mean something on an iPhone, an iPad or Safari on a Mac. Here, the lighter video takes another path.",
     "how1": "Pick a film and a spot far from the beginning.",
@@ -4804,5 +4794,40 @@
     "e_frozen": "the picture came but the film did not resume",
     "e_media": "Safari refused the video ({code})",
     "e_direct": "this film does not need a lighter version"
+  },
+  "lab": {
+    "open": "Open the lab",
+    "title": "Lab",
+    "tests": "Tests",
+    "tab_faible": "Weak connection",
+    "tab_source": "No reload",
+    "tab_bascule": "With reload",
+    "tab_autres": "Other tests",
+    "weakIntro": "A real film, in the real player, on a slowed connection. During playback, a panel shows the connection and the quality on screen, with a button to restore it.",
+    "link": "Connection",
+    "link_0_8": "0.8 Mb/s",
+    "link_0_5": "0.5 Mb/s",
+    "link_0_3": "0.3 Mb/s",
+    "link_remontee": "0.5, then 8, then normal",
+    "link_scenario": "Drop, cut, recovery",
+    "link_minuterie": "Change every minute",
+    "how_fixed": "The film opens normally. After 12 seconds the connection drops and stays weak until you restore it.",
+    "how_remontee": "After 12 seconds the connection drops to 0.5 Mb/s. It climbs to 8 once the lighter video has played for a minute and a half, then returns to normal two minutes later. Allow 6 minutes.",
+    "how_scenario": "The connection drops, recovers, is cut and recovers again. A note announces each step. Allow 5 to 8 minutes without touching the film.",
+    "how_minuterie": "Without slowing the connection: the film changes version about every 75 seconds. A note appears three seconds before, so you know when to look and listen.",
+    "launch": "Start the film",
+    "notRecorded": "Nothing is recorded on your account for the first ten minutes. Closing the film brings the normal connection back.",
+    "originalQuality": "Your quality is set to “Original”: the player never lightens the video, so this test would show nothing.",
+    "setAuto": "Switch to “Automatic”",
+    "everywhere": "For a series, or a film opened from the cinema: the same test, on for two hours in this tab.",
+    "everywhereStart": "Turn on for the whole cinema",
+    "everywhereOn": "Test on in this tab, for two hours at most: every film or episode you open follows it.",
+    "picture": "Picture",
+    "realLink": "normal",
+    "goodLink": "good, about to drop",
+    "cutLink": "cut",
+    "otherPlayer": "fallback player",
+    "restore": "Restore",
+    "weaken": "Weaken"
   }
 }
