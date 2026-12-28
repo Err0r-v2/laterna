@@ -91,6 +91,10 @@ const FAILED_RETURN_S = 180;
  * restait figée jusqu'au retour du lien (28/12/2026). Un bon lien, même mal mesuré, a de l'avance bien avant.
  */
 export const OPENING_STALLED_S = 8;
+/** Et sur un lien qui ne porte pas le quart du film : la mesure d'une ouverture est toujours trop basse, jamais à ce point. */
+export const OPENING_HOPELESS_S = 4;
+/** Sous cette part du besoin, un morceau de l'original prend plus de quatre fois le temps qu'il fait jouer. */
+export const HOPELESS_SHARE = 0.25;
 
 /**
  * D'une version allégée à l'autre, ce sont les segments qui jugent : deux de suite plus lents que leur durée, ou un seul qui n'en
@@ -402,7 +406,8 @@ export class FluidPolicy {
     if (prepared !== "none" || leadS > NEARLY_STOPPED_S) this.askAgain = false;
     if (this.askAgain && !resting && this.slowOrSilent(now, linkBps)) return "prepare";
     this.emptySince = !this.settledLead && leadS <= STALLED_LEAD_S && !tick.idle ? (this.emptySince ?? now) : null;
-    const stuckOpening = this.emptySince !== null && now - this.emptySince >= OPENING_STALLED_S;
+    const hopeless = linkBps !== null && linkBps < HOPELESS_SHARE * this.needBps;
+    const stuckOpening = this.emptySince !== null && now - this.emptySince >= (hopeless ? OPENING_HOPELESS_S : OPENING_STALLED_S);
     if (stuckOpening && prepared === "none" && !resting && this.slowOrSilent(now, linkBps)) return "prepare";
     this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;
     if (this.silentSince !== null && prepared === "none" && !resting) {

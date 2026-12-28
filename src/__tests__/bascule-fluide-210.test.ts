@@ -462,13 +462,13 @@ describe("d'une version allégée à l'autre", () => {
     expect([starving(4, 1e6), starving(5, 1e6), starving(1, 1.3e6), starving(0, null)]).toEqual([true, false, false, false]);
   });
 
-  it("une réouverture qui n'a encore rien joué : préparée après huit secondes sur un lien faible ou muet, jamais sur un bon", () => {
+  it("une réouverture qui n'a encore rien joué : préparée après huit secondes sur un lien faible ou muet, quatre sous le quart du besoin, jamais sur un bon", () => {
     const asked = (linkBps: number | null, over: Partial<FluidTick> = {}) => {
       const policy = new FluidPolicy(NEED);
       for (let now = 0; now < 30; now += 0.5) if (policy.original({ now, leadS: 0, linkBps, lowBps: linkBps, prepared: "none", lightBps: null, ...over }) === "prepare") return now;
       return null;
     };
-    expect([asked(0.3e6), asked(null)]).toEqual([8, 8]);
+    expect([asked(0.24 * NEED), asked(0.26 * NEED), asked(null)]).toEqual([4, 8, 8]);
     expect([asked(60e6), asked(null, { idle: true })]).toEqual([null, null]);
   });
 

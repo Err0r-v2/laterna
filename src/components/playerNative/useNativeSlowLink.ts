@@ -4,6 +4,8 @@
 // saccades en pleine lecture et la mesure reprise au retour. Sorti tel quel de l'hôte le
 // 23/10/2026 et appelé à la même place, entre le minuteur des avertissements et le rendu.
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { guessOpeningAudio } from "@/lib/openingAudioGuess";
+import type { TrackPreferences } from "@/lib/trackPreferences";
 import { reportPlayback } from "@/lib/reportPlayback";
 import { trace } from "@/lib/webcodecs/trace";
 import { diagLinkMeasure, diagWaiting } from "@/lib/webcodecs/playbackDiagnosis";
@@ -11,6 +13,7 @@ import { clearUnsentStop } from "@/lib/unsentStop";
 import type { PlayerLifecycle } from "@/lib/playerLifecycle";
 import type { SessionTally } from "@/lib/playerSessionTally";
 import {
+  NOTICE_SHARE,
   SLOW_LINK_LIGHTER_REASON,
   SLOW_LINK_REASON,
   SLOW_LINK_STUTTER_REASON,
@@ -101,6 +104,9 @@ export function useNativeSlowLink({
   offerStutterRef,
   fluidUrgent,
   fluidUsable,
+  fluidAdopt,
+  preferences,
+  initialAudioStreamIndex,
   movedRef,
   noteMoved,
 }: {
@@ -157,9 +163,30 @@ export function useNativeSlowLink({
   /** La bascule fluide (§210) s'en charge-t-elle ? */
   fluidUrgent: () => boolean;
   fluidUsable: () => boolean;
+  fluidAdopt: (runner: SlowLinkRunner) => "given" | "wait" | "no";
+  preferences: TrackPreferences | null;
+  /** La piste du lecteur serveur qui rend le film (§78). */
+  initialAudioStreamIndex: number | undefined;
   movedRef: RefObject<boolean>;
   noteMoved: (value: boolean) => void;
 }) {
+  /** La piste sur laquelle le lecteur s'ouvrira, tant que le fichier ne l'a pas dite. */
+  const guessedRef = useRef<number | undefined>(undefined);
+  const audio = info?.audio;
+  useEffect(() => {
+    let gone = false;
+    if (initialAudioStreamIndex !== undefined) guessedRef.current = initialAudioStreamIndex;
+    else if (audio) void guessOpeningAudio(audio, preferences).then((index) => void (gone || (guessedRef.current = index)));
+    return () => {
+      gone = true;
+    };
+  }, [audio, preferences, initialAudioStreamIndex]);
+  /** La piste à demander à Jellyfin : celle qu'on entend, sinon celle qui vient. */
+  const audioIndex = useCallback(() => {
+    const track = wantedAudioRef.current ?? currentAudio;
+    return track === null && tracks.audio.length === 0 ? guessedRef.current : jellyfinAudioIndex(tracks.audio, audio, track ?? -1);
+  }, [tracks.audio, audio, currentAudio, wantedAudioRef]);
+
   /**
    * Le relais d'une bascule en version allégée (§78) : une décision du lecteur, pas un échec (`lighter`,
    * hors `handedOver` : la lecture suivante repart sur le natif, sauf la règle des deux minutes), qui
@@ -168,7 +195,7 @@ export function useNativeSlowLink({
    */
   const lighterTakeover = useCallback(
     (resumeAt: number, step: LighterStep): StableTakeover => ({
-      ...(everReadyRef.current ? takeoverNowRef.current() ?? { resumeAt } : { resumeAt, audioStreamIndex: jellyfinAudioIndex(tracks.audio, info?.audio, wantedAudioRef.current ?? currentAudio ?? -1) }),
+      ...(everReadyRef.current ? takeoverNowRef.current() ?? { resumeAt } : { resumeAt, audioStreamIndex: audioIndex() }),
       resumeAt,
       lighter: step,
       switchedAt: Date.now(),
@@ -177,7 +204,7 @@ export function useNativeSlowLink({
         : jellyfinSubtitleIndex(currentSubtitle, tracks.subtitles, info?.embeddedSubtitleIndexes, externals),
       ...(generationView.entries.length > 0 ? { subtitleGenerating: true } : {}),
     }),
-    [tracks.audio, tracks.subtitles, info?.audio, info?.embeddedSubtitleIndexes, currentAudio, currentSubtitle, generationView, externals, everReadyRef, takeoverNowRef, wantedAudioRef]
+    [audioIndex, tracks.subtitles, info?.embeddedSubtitleIndexes, currentSubtitle, generationView, externals, everReadyRef, takeoverNowRef]
   );
 
   /**
@@ -188,7 +215,7 @@ export function useNativeSlowLink({
     runner.attach({
       itemId,
       log: () => slowLog,
-      audioStreamIndex: () => jellyfinAudioIndex(tracks.audio, info?.audio, wantedAudioRef.current ?? currentAudio ?? -1),
+      audioStreamIndex: audioIndex,
       over: () => lifecycle.isOver(),
       trace,
       switchTo: (step, resumeAt, cause, held, reading) =>
@@ -239,7 +266,7 @@ export function useNativeSlowLink({
       position: () => intendedPosition(),
       seekSignal: setSeekSignal,
     } satisfies SlowLinkHost);
-  }, [runner, itemId, slowLog, tracks.audio, info?.audio, currentAudio, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, stallAtRef, videoElRef, wantedAudioRef, fluidUrgent]);
+  }, [runner, itemId, slowLog, audioIndex, lifecycle, fallToStable, lighterTakeover, slowFields, sessionId, tally, runtimeError, networkLost, error, intendedPosition, autoLighterRef, describeFileRef, needBpsRef, pathRef, playbackDecisionRef, positionRef, readyRef, setNetworkLost, setRuntimeError, setSeekSignal, setSlowLink, stallAtRef, videoElRef, fluidUrgent]);
   // La première image qui bouge : le préchauffage d'ouverture ne sert plus à ouvrir. Et au démontage, rien d'orphelin.
   useEffect(() => {
     if (moved) runner.openingPicture();
@@ -268,13 +295,16 @@ export function useNativeSlowLink({
       // Film construit, la bascule fluide a la main (§210) : à deux, elles se partageaient un lien de 0,3 Mb/s, et la version à 1,5 de
       // celle-ci arrivait la première (28/12/2026). L'indice, lui, reste.
       if (fluid) {
-        if (runner.status("ouverture") !== "none") runner.drop("la bascule fluide s'en charge");
+        if (runner.status("ouverture") === "none") return advice;
+        // Le lien ne porte pas le quart du film : ce qui se prépare déjà passe à elle, au lieu d'être refait.
+        const hopeless = advice.recvBps !== null && advice.needBps !== null && advice.recvBps < NOTICE_SHARE * advice.needBps;
+        if (!hopeless || fluidAdopt(runner) === "no") runner.drop("la bascule fluide s'en charge");
         return advice;
       }
       runner.execute(action, "ouverture", at, advice.recvBps !== null ? advice : action.kind === "screen" ? action.slow : advice);
       return advice;
     },
-    [runner, autoLighterRef, needBpsRef]
+    [runner, autoLighterRef, needBpsRef, fluidAdopt]
   );
 
   /**

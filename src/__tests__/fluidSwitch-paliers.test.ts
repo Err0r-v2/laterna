@@ -47,6 +47,8 @@ class Session {
   close = () => {};
 }
 const opened: Session[] = [];
+/** Les listes qui ne s'ouvrent pas. */
+const refused = new Set<string>();
 /** Ce que la négociation et la liste demandent au lien ; vide, elles ne coûtent que du temps. */
 let small: ((bits: number) => Promise<void>) | null = null;
 vi.mock("@/lib/webcodecs/lightSession", () => ({
@@ -54,6 +56,7 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
     open: async (url: string) => {
       await small?.(0.8e6);
       await new Promise((resolve) => setTimeout(resolve, 3000));
+      if (refused.has(url)) throw new Error("liste refusée");
       const session = new Session(url);
       opened.push(session);
       return session;
@@ -756,13 +759,13 @@ describe("une chute juste après l'ouverture : peu d'avance, six morceaux de l'o
   });
 });
 
-it("une ouverture qui retient son départ n'est pas une pause : la version allégée se demande après huit secondes", async () => {
+it("une ouverture qui retient son départ n'est pas une pause : la version allégée se demande après quatre secondes sous le quart du besoin", async () => {
   const w = world({ opening: 0 });
   w.video.paused = true;
   await w.run(12, 0.3);
   expect(w.asked).toEqual([]);
   w.startHeld.on = true;
-  await w.run(7, 0.3);
+  await w.run(3, 0.3);
   expect(w.asked).toEqual([]);
   await w.run(5, 0.3);
   expect(w.asked.length).toBeGreaterThan(0);
@@ -779,6 +782,55 @@ it("un départ retenu sur un lien qui se mesure bas ne prépare rien quand le li
   await w.run(40, 24);
   expect(w.asked).toEqual([]);
   w.fluidSwitch.close();
+});
+
+// iPhone, 4G à 3 Mb/s, film de 64 (28/12/2026) : la version préparée pendant l'ouverture était prête à 15 s, et jetée ; première image à 42 s.
+describe("la version préparée pendant l'ouverture, reprise", () => {
+  const STEP = { targetBps: 1_500_000, tier: 1 };
+  const given = (url = "1500000:mp4a") => ({ manifestUrl: url, stop: vi.fn() });
+
+  it("lue sans rien redemander, et prise dès qu'elle est là", async () => {
+    const w = world({ opening: 0, need: 64e6 });
+    await w.run(0.5, 3);
+    const version = given();
+    expect(w.fluidSwitch.adopt(STEP, version)).toBe(true);
+    await w.until(() => w.passages.length > 0, 3, 15);
+    expect([w.to()[0], w.asked, version.stop.mock.calls.length]).toEqual(["1.5", [], 0]);
+    w.fluidSwitch.close();
+    expect(version.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("refusée si l'original a déjà de l'avance, ou si une version se prépare", async () => {
+    const ahead = world({ opening: 12 });
+    await ahead.run(0.5, 3);
+    expect(ahead.fluidSwitch.adopt(STEP, given())).toBe(false);
+    ahead.fluidSwitch.close();
+    const busy = world({ opening: 0, need: 64e6 });
+    await busy.until(() => busy.asked.length > 0, 3, 10);
+    expect(busy.fluidSwitch.adopt(STEP, given())).toBe(false);
+    busy.fluidSwitch.close();
+  });
+
+  it("inutilisable : rendue une fois, une autre est demandée aussitôt, sans compter d'échec", async () => {
+    const w = world({ opening: 0, need: 64e6 });
+    await w.run(0.5, 3);
+    const version = given("1500000:inconnu");
+    refused.add(version.manifestUrl);
+    w.fluidSwitch.adopt(STEP, version);
+    await w.until(() => w.passages.length > 0, 3, 25);
+    expect([version.stop.mock.calls.length, w.asked.length, w.fluidSwitch.usable]).toEqual([1, 1, true]);
+    w.fluidSwitch.close();
+    refused.clear();
+  });
+
+  it("le film quitté pendant sa reprise : rendue une fois", async () => {
+    const w = world({ opening: 0, need: 64e6 });
+    const version = given();
+    w.fluidSwitch.adopt(STEP, version);
+    w.fluidSwitch.close();
+    await w.run(10, 3);
+    expect(version.stop).toHaveBeenCalledTimes(1);
+  });
 });
 
 it("rien d'arrivé en huit secondes d'ouverture : la plus légère d'emblée, jamais 1,5 qu'il faudrait redemander", async () => {

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("@/lib/codecSupport", () => ({ detectCodecSupport: async () => ({ video: { "mp4/hevc10": true }, audio: {} }) }));
 vi.mock("@/lib/webkitEngine", () => ({ playsHlsNatively: () => false }));
 
-import { PREWARM_CARRY_MS, cancelPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFits, forgetPrewarm, prewarmFields, prewarmStatusOf, startPrewarm, takePrewarm, type Prewarm } from "@/lib/lighterPrewarm";
+import { PREWARM_CARRY_MS, cancelPrewarm, handOverPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFits, forgetPrewarm, prewarmFields, prewarmStatusOf, startPrewarm, takePrewarm, type Prewarm } from "@/lib/lighterPrewarm";
 import { segmentAt } from "@/lib/hlsLists";
 
 const START = {
@@ -72,6 +72,35 @@ describe("le préchauffage", () => {
     const stop = calls.find((c) => c.url === "/api/jellyfin/playback/stop");
     expect(stop?.body).toEqual({ itemId: "film", playSessionId: "ps-1", mediaSourceId: "ms-1", deviceId: "dev-1", prewarm: true });
     expect(takePrewarm("film")).toBeNull();
+  });
+
+  it("donné à la bascule fluide (§210) : plus rien ici ne l'arrête, elle seule le fait, et le lecteur serveur ne le trouve plus", async () => {
+    const stops = () => calls.filter((c) => c.url === "/api/jellyfin/playback/stop").length;
+    const early = startPrewarm({ itemId: "film", step: { targetBps: 1_500_000, tier: 1 }, startSeconds: 0 });
+    expect(handOverPrewarm(early)).toBeNull();
+    await early.ready;
+    const given = handOverPrewarm(early);
+    expect(given).toMatchObject({ step: { targetBps: 1_500_000 }, manifestUrl: START.manifestUrl, audioStreamIndex: null });
+    expect(takePrewarm("film")).toBeNull();
+    cancelPrewarm(early);
+    await Promise.resolve();
+    expect(stops()).toBe(0);
+    given?.stop();
+    await Promise.resolve();
+    expect(stops()).toBe(1);
+  });
+
+  it("donné pendant que son premier segment se charge : le téléchargement est coupé, la séance continue", async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      String(url).includes("/hls1/") ? new Promise((_, no) => init?.signal?.addEventListener("abort", () => no(new Error("coupé")))) : real(url, init)
+    );
+    const prewarm = startPrewarm({ itemId: "film", step: { targetBps: 1_500_000, tier: 1 }, startSeconds: 0 });
+    await vi.waitFor(() => expect(prewarm.data).toBeTruthy());
+    expect(handOverPrewarm(prewarm)).not.toBeNull();
+    expect(await prewarm.ready).toBe(false);
+    expect(prewarm.state).toBe("used");
+    expect(calls.some((c) => c.url === "/api/jellyfin/playback/stop")).toBe(false);
   });
 
   it("emporté par un rechargement (WebKit) : la page suivante le reprend tel quel, une fois ; trop ancien, il est arrêté chez Jellyfin", async () => {
