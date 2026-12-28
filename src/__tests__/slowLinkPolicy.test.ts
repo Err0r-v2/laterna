@@ -11,6 +11,7 @@ import {
   decidePlayback,
   lighterMaxWidth,
   lighterAudioBps,
+  nextHeavier,
   nextLighter,
   stepMbps,
   openingAdvice,
@@ -140,6 +141,21 @@ describe("D — la version allégée : débit adapté et dégressif", () => {
 
   it("toujours sous le besoin : un fichier de moins de 1,5 Mbit/s n'a pas de version allégée", () => {
     expect(nextLighter(300_000, 1_200_000, null)).toBeNull();
+  });
+
+  it("remonter : mêmes marges, un palier nettement meilleur ou rien, jamais au ras de l'original", () => {
+    const up = (measured: number | null, from: number, need: number | null = 20_000_000) => nextHeavier(measured, need, { targetBps: from, tier: 3 })?.targetBps ?? null;
+    expect([up(800_000, 350_000), up(1_300_000, 600_000), up(2_000_000, 1_000_000), up(6_000_000, 1_500_000)]).toEqual([600_000, 1_000_000, 1_500_000, 3_000_000]);
+    // Entre 1,9 et 3 Mbit/s, la moitié ferait moins que 1,5 : c'est le palier fixe.
+    expect(up(2_900_000, 350_000)).toBe(1_500_000);
+    // À peine mieux (1,5 → 2,2), pas assez de marge (0,7 pour 0,6), ou déjà au mieux : on reste.
+    expect([up(4_500_000, 1_500_000), up(700_000, 350_000), up(1_000_000, 600_000), up(null, 350_000)]).toEqual([null, null, null, null]);
+    // Le lien porte l'original : la montée s'arrête à 70 % de son besoin.
+    expect(up(100_000_000, 1_500_000, 10_000_000)).toBe(7_000_000);
+    expect(up(100_000_000, 350_000, 1_200_000)).toBe(600_000);
+    expect(up(100_000_000, 7_000_000, 10_000_000)).toBeNull();
+    expect(nextHeavier(8_000_000, 20_000_000, null)).toBeNull();
+    expect(nextHeavier(2_000_000, 20_000_000, { targetBps: 350_000, tier: 1 })?.tier).toBe(1);
   });
 
   it("sous 1,5 : le son en AAC stéréo réduit, la largeur du palier, et le journal qui ne l'arrondit pas", () => {
