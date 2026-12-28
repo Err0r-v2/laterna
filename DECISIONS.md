@@ -12085,7 +12085,7 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 Les chiffres d'avant le 28/12/2026 au soir étaient trop bas : un filet d'octets comptait comme du film joué.
 
 **En vrai film, la cible de 10 s figées après une chute à l'ouverture n'est pas tenue** (Chromium, film de 20 Mb/s, lien de 24 puis
-chute à 15 s ; un essai avant, deux après, machine chargée) : à 0,8, 73 s puis 28 et 18 ; à 0,5, 59 s puis 30 et 1 ; à 0,3, 97 s puis 83
+chute à 15 s ; un essai avant, deux après, machine chargée) : à 0,8, 73 s puis 28 et 18 ; à 0,5, 59 s puis 30 (le second essai jouait déjà l'allégée avant la chute) ; à 0,3, 97 s puis 83
 et 98. Le simulateur est plus optimiste : il ne modélise ni les octets déjà en file, ni les cinq allers-retours d'une préparation derrière
 le dernier morceau de l'original, ni une connexion coupée par le navigateur. Restent à faire dans le lecteur : couper ce morceau une
 fois le film arrêté, recharger une réouverture qui n'a rien reçu (`canReloadSource` le refuse), et juger le silence sur les octets
