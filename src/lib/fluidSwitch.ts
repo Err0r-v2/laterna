@@ -5,6 +5,7 @@ import {
   TrialPolicy,
   STAGE_ABORT_LEAD_S,
   STALLED_LEAD_S,
+  STUCK_S,
   STAGE_LIMIT_S,
   STAGE_NEAR,
   STAGE_RATIO,
@@ -165,8 +166,9 @@ function giveUp(preparation: Preparation): void {
   preparation.opened?.stop();
 }
 
-/** Un segment de version allégée dure trois secondes ; seul le dernier du film est plus court. */
+/** Un segment de version allégée dure trois secondes chez Jellyfin tel que Laterna le demande ; ailleurs, la liste le dit. */
 const SEGMENT_S = 3;
+const segmentS = (session: LightSession | null | undefined) => session?.segments[0]?.duration || SEGMENT_S;
 /** Une tête qui avance de plus que cela entre deux tours a sauté, même si le saut est déjà fini. */
 const JUMP_S = 3;
 
@@ -220,7 +222,8 @@ class SegmentWatch {
     }
     // Demandés et arrivés depuis le dernier regard : ni attendus alors, ni en route maintenant.
     for (const { from, to } of opened.session.landed ?? []) {
-      if (from <= this.lookedAt || from < this.ignoredBefore) continue;
+      // Demandé à la milliseconde même du dernier regard, il n'y était pas encore en route.
+      if (from < this.lookedAt || from < this.ignoredBefore) continue;
       const tookMs = Math.max(1, to - from);
       this.arrivals = [...this.arrivals, arrival(opened, tookMs, measure(now - from)?.receivingMs ?? tookMs)].slice(-6);
       this.restarting = false;
@@ -233,10 +236,11 @@ class SegmentWatch {
 
 /** Le poids d'un segment est celui de cette version en moyenne : les octets de la mesure comptent aussi ce qui se prépare à côté. */
 function arrival({ session, step }: Opened, tookMs: number, receivingMs: number): SegmentFlow["arrivals"][number] {
-  const bits = (session.mediaBps ?? step.targetBps) * SEGMENT_S;
+  const durationS = segmentS(session);
+  const bits = (session.mediaBps ?? step.targetBps) * durationS;
   const tookS = tookMs / 1000;
   const receivingS = receivingMs > 0 ? Math.min(tookMs, Math.max(20, receivingMs)) / 1000 : tookS;
-  return { durationS: SEGMENT_S, tookS, bps: bits / Math.max(0.02, tookS), receivingBps: bits / Math.max(0.02, receivingS) };
+  return { durationS, tookS, bps: bits / Math.max(0.02, tookS), receivingBps: bits / Math.max(0.02, receivingS) };
 }
 
 export class FluidSwitch {
@@ -369,6 +373,19 @@ export class FluidSwitch {
     return quiet || bps === null ? null : Math.min(bps, latest ?? bps);
   }
 
+  /**
+   * Sur quoi descendre d'une version à une autre. Un segment en route ne dit rien de ce qui en est déjà arrivé : pris pour un silence, il
+   * faisait demander 1,5 sur un lien de 8 (film de 80, 28/12/2026). Tant que des octets viennent, ce sont eux qui comptent.
+   */
+  private lateBps(playing: Opened, flow: SegmentFlow, quiet: boolean): number | null {
+    return (quiet ? null : this.latestBps()) ?? recentBps(flow, playing.session.mediaBps ?? playing.step.targetBps, segmentS(playing.session));
+  }
+
+  /** Tout ce que le lien a livré, à qui que ce soit, ces dernières secondes. */
+  private wireBytes(seconds: number): number {
+    return this.host.measure(seconds * 1000)?.bytes ?? 0;
+  }
+
   private latestBps(): number | null {
     const latest = this.host.measure(LATEST_MS);
     return latest && latest.receivingMs >= 200 && latest.bytes >= MIN_RECEIVED_BYTES / 8 ? linkBps(latest) : null;
@@ -382,7 +399,7 @@ export class FluidSwitch {
   }
   /** Le lien porte de nouveau l'original, largement : le creux est passé. */
   private recovered(): boolean {
-    return (this.latestBps() ?? 0) >= STAGE_RATIO * (this.host.needBps() ?? Infinity);
+    return (this.latestBps() ?? 0) >= STAGE_RATIO * Math.max(this.host.needBps() ?? Infinity, this.host.playback()?.fluid?.sceneBps ?? 0);
   }
 
   /** Pendant une version allégée : ce que ses segments ont montré, s'ils ont montré mieux. */
@@ -457,6 +474,8 @@ export class FluidSwitch {
       const tick = {
         now: performance.now() / 1000,
         leadS: fluid.leadS,
+        fullLeadS: fluid.fullLeadS,
+        sceneBps: fluid.sceneBps,
         linkBps: this.playing ? this.lightLinkBps() : this.cut ? this.cutLinkBps() : this.linkBps(),
         lowBps: link.bps,
         quiet: link.quiet,
@@ -481,7 +500,7 @@ export class FluidSwitch {
         case "lower":
           // Deux échecs à en trouver une plus légère : la bascule d'avant a la main (`usable`).
           if (playing && this.failures >= MAX_FAILURES) return;
-          return this.prepare(playing ? recentBps(tick.flow!, playing.session.mediaBps ?? playing.step.targetBps) : this.stepBps(), needBps);
+          return this.prepare(playing ? this.lateBps(playing, tick.flow!, link.quiet) : this.stepBps(), needBps);
         case "raise": {
           const bps = sustainedBps(tick.flow!);
           const step = nextHeavier(bps, needBps, playing?.step);
@@ -848,7 +867,8 @@ export class FluidSwitch {
       const lower = preparation.raising ? (this.playing?.step ?? null) : this.lighter(bps, this.host.needBps(), step, true);
       // La version qui joue n'a rien à préparer : une montée que le lien ne porte déjà plus est rendue tout de suite. Comparée à une version
       // à refaire, une montée à 14 Mb/s était gardée sur un lien retombé à 7.
-      const tooMuch = preparation.raising && !quiet && bps !== null && bps < bits / duration;
+      // Rien n'en vient non plus au bout de `STUCK_S` : l'avance pleine, la version qui joue n'attend rien et le lien ne paraît pas muet.
+      const tooMuch = preparation.raising && (bps === null ? waitedS >= STUCK_S : !quiet && bps < bits / duration);
       if (!drained && !tooMuch && !(unseen && lower) && (quiet || !overtaken(bps, duration, step.targetBps, lower?.targetBps ?? null, waitedS))) continue;
       preparation.overtaken = true;
       arrived.then(
@@ -870,7 +890,7 @@ export class FluidSwitch {
     if (preparation.overtaken || this.unstable()) return null;
     const { bps, quiet } = this.link();
     const lower = this.lighter(bps, this.host.needBps(), preparation.step);
-    if (quiet || !overtaken(bps, SEGMENT_S, preparation.step.targetBps, lower?.targetBps ?? null, 0)) return null;
+    if (quiet || !overtaken(bps, segmentS(preparation.opened?.session), preparation.step.targetBps, lower?.targetBps ?? null, 0)) return null;
     preparation.overtaken = true;
     this.host.log().note(`version prête trop lourde (${mbps(preparation.step.targetBps)} Mb/s pour ${mbps(bps)})`);
     return { bps, step: lower };
@@ -890,31 +910,36 @@ export class FluidSwitch {
     const tookS = () => (performance.now() - began) / 1000;
     let read = 0;
     let readBytes = 0;
-    let first: { seconds: number; tookS: number } | null = null;
+    /** Ce que le premier morceau avait coûté au lien. */
+    const first: { wire: number; tookS: number }[] = [];
     /** L'essai a réussi : l'original préparé attend son tour, plus rien ne l'arrête qu'un saut. */
     let proven = false;
     const watch = setInterval(() => {
-      if (this.closed || video.seeking || (!forced && !proven && (fluid.leadS < STAGE_ABORT_LEAD_S || tookS() > STAGE_LIMIT_S))) fluid.cancelStage();
+      // Tombé sous le besoin, le lien ne prouvera plus rien : un essai commencé juste avant une chute mangeait vingt secondes d'avance.
+      const fell = tookS() * 1000 > LATEST_MS && (this.latestBps() ?? Infinity) < (this.host.needBps() ?? 0);
+      if (this.closed || video.seeking || (!forced && !proven && (fell || fluid.leadS < STAGE_ABORT_LEAD_S || tookS() > STAGE_LIMIT_S))) fluid.cancelStage();
     }, 250);
     try {
       const enough = await fluid
         .stage((seconds, bytes) => {
           read = seconds;
           readBytes = bytes;
-          first ??= { seconds, tookS: tookS() };
+          if (first.length === 0) first.push({ wire: this.wireBytes(tookS()), tookS: tookS() });
           return seconds >= STAGE_SECONDS || bytes >= STAGE_MAX_BYTES;
         })
         .catch(() => false);
       const stageS = tookS();
-      // La version allégée continue de se charger pendant l'essai, et s'arrête au retour : ce qu'elle a pris, le lien l'a porté aussi. À
-      // 13 Mb/s sur un lien de 30, elle faisait échouer chaque essai d'un film de 20 (28/12/2026).
-      // Au poids de la scène lue si elle dépasse la moyenne du film : une scène à 48 Mb/s passait pour portée par un lien de 46.
+      // Le lien se juge sur tout ce qui y est passé, au poids moyen du film ou de la scène lue si elle pèse plus. La version allégée se
+      // charge à côté : à 13 Mb/s sur un lien de 30, sa part ignorée faisait échouer chaque essai d'un film de 20. Et une scène calme à
+      // 6 Mb/s se lisait assez vite sur un lien de 14, d'où le film repartait pour s'arrêter plus loin (28/12/2026).
       const sceneBps = Math.max(this.host.needBps() ?? Infinity, read > 0 ? (readBytes * 8) / read : 0);
-      const besideS = (Math.max(0, (this.host.measure(stageS * 1000)?.bytes ?? 0) - readBytes) * 8) / sceneBps;
-      const carried = FluidPolicy.carries(read, stageS, first) || FluidPolicy.carries(read + besideS, stageS);
+      const wire = this.wireBytes(stageS);
+      const wireS = (wire * 8) / sceneBps;
+      const carried = FluidPolicy.carries(wireS, stageS, first.map((f) => ({ seconds: (f.wire * 8) / sceneBps, tookS: f.tookS }))[0]);
       if (!enough || this.closed || (!forced && !carried)) {
         fluid.cancelStage();
-        this.policy?.stageFailed(performance.now() / 1000, read >= STAGE_NEAR * stageS || this.silent());
+        // Lu surtout en mémoire, l'essai n'a rien montré du lien, ni en bien ni en mal.
+        this.policy?.stageFailed(performance.now() / 1000, wireS >= STAGE_NEAR * stageS || wire < readBytes / 2 || this.silent());
         this.host.log().note(`retour à l'original remis (${read.toFixed(1)} s lues en ${stageS.toFixed(1)} s, ${why})`);
         return;
       }

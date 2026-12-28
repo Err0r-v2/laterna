@@ -61,6 +61,8 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
   // La règle d'avant (10.79.0) n'a ni segments ni montée : la même boucle la joue, avec le débit qu'elle prenait.
   const flows = "recentBps" in P;
   const hurried = "starving" in P;
+  // Depuis la 10.80.2, le lien se mesure autrement pour monter, descendre et revenir : ANCIEN=1 rejoue une règle d'avant.
+  const recounts = !process.env.ANCIEN;
   let [lead, frozen, idle, segments] = [opening ?? maxLead, 0, opening === null, 0];
   /** À l'ouverture, l'original morceau par morceau ; ailleurs, un flux continu suffit. */
   let chunks: Transfer[] = [];
@@ -70,7 +72,7 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
   let prep = null as Prepared | null;
   let spare = null as Prepared | null;
   let join = null as { step: LighterStep; load: Transfer; raising: boolean } | null;
-  let stage = null as { got: number; tookS: number } | null;
+  let stage = null as { got: number; tookS: number; first: { seconds: number; tookS: number } | null } | null;
   let received: { from: number; to: number; bits: number }[] = [];
   let arrivals: P.SegmentArrival[] = [];
   const events: { t: number; text: string }[] = [];
@@ -114,7 +116,7 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     const each = stale > 0 ? 0 : bps / Math.max(1, sharing);
     stale = Math.max(0, stale - bps * DT);
     if (sharing > 0 && each > 0) received.push({ from: t - DT, to: t, bits: bps * DT });
-    received = received.filter((r) => t - r.to <= 15).sort((x, y) => x.from - y.from);
+    received = received.filter((r) => t - r.to <= P.STAGE_LIMIT_S).sort((x, y) => x.from - y.from);
     if (original && opening === null) lead += (each * DT) / needBps;
     for (const chunk of chunks)
       if (pass(chunk, each)) {
@@ -138,12 +140,18 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     if (stage) {
       stage.tookS += DT;
       stage.got += (each * DT) / needBps;
-      const failed = lead < P.STAGE_ABORT_LEAD_S || stage.tookS > P.STAGE_LIMIT_S;
+      // Le lien se juge sur tout ce qui y est passé, et un essai qu'il ne porte plus s'arrête (`FluidSwitch.goBack`).
+      const wireS = (measure(t, stage.tookS).bytes * 8) / needBps;
+      if (!stage.first && stage.got >= 1) stage.first = { seconds: wireS, tookS: stage.tookS };
+      const last2 = measure(t, 2);
+      const fell = recounts && stage.tookS > 2 && last2.receivingMs >= 200 && last2.bytes >= 32 * 1024 && (last2.bytes * 8000) / last2.receivingMs < needBps;
+      const failed = fell || lead < P.STAGE_ABORT_LEAD_S || stage.tookS > P.STAGE_LIMIT_S;
       if (stage.got >= P.STAGE_SECONDS || failed) {
-        if (!failed && P.FluidPolicy.carries(stage.got, stage.tookS)) {
+        const seconds = recounts ? wireS : stage.got;
+        if (!failed && P.FluidPolicy.carries(seconds, stage.tookS, recounts ? (stage.first ?? undefined) : undefined)) {
           moved(t, null);
           policy.switchedToOriginal(t);
-        } else policy.stageFailed(t, stage.got >= P.STAGE_NEAR * stage.tookS);
+        } else policy.stageFailed(t, seconds >= P.STAGE_NEAR * stage.tookS);
         stage = null;
       }
     }
@@ -193,9 +201,12 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
       // Le segment du raccord ne passera pas : `FluidSwitch.overtakenBy`.
       const playing = mode;
       const unseen = hurried && quiet && join.load.took >= P.unseenLimitS(join.load.total);
-      const seen = unseen ? P.unseenBps(join.load.total, join.load.took) : recent.bps;
+      // Une montée se juge sur les deux secondes qui suivent sa demande, et cède dès que le lien ne la porte plus.
+      const now = !join.raising || !recounts ? recent.bps : join.load.took >= 2 ? latest : null;
+      const seen = unseen ? P.unseenBps(join.load.total, join.load.took) : now;
+      const tooMuch = recounts && join.raising && (now === null ? join.load.took >= P.STUCK_S : !quiet && now < join.step.targetBps);
       const lower = join.raising ? playing : lighterOf(seen, needBps, join.step, playing, lead, true);
-      const late = (unseen && lower !== null) || P.overtaken(recent.bps, SEGMENT_S, join.step.targetBps, lower?.targetBps ?? null, join.load.took);
+      const late = tooMuch || (unseen && lower !== null) || P.overtaken(now, SEGMENT_S, join.step.targetBps, lower?.targetBps ?? null, join.load.took);
       if (join.raising && flows && (late || lead < P.STAGE_ABORT_LEAD_S)) {
         policy.raiseFailed(t);
         join = null;
@@ -213,6 +224,7 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     const tick: P.FluidTick = {
       now: t,
       leadS: lead,
+      fullLeadS: playing ? 30 : maxLead,
       linkBps: playing ? lightLink : link15,
       lowBps: recent.bps,
       quiet,
@@ -227,10 +239,10 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     const going = action === "spare" ? spare : prep;
     if (action === "prepare" || (action === "lower" && !playing)) {
       start(lighterOf(choice, needBps, prep?.step ?? null, null, lead));
-    } else if (action === "lower") start(nextLighter(flows ? P.recentBps(flow, playing!.targetBps) : lightLink, needBps, playing));
+    } else if (action === "lower") start(nextLighter(flows ? ((recounts && !quiet ? latest : null) ?? P.recentBps(flow, playing!.targetBps)) : lightLink, needBps, playing));
     else if (action === "raise") start(S.nextHeavier(P.sustainedBps(flow), needBps, playing), true);
     else if (action === "cancel") prep = null;
-    else if (action === "stage") stage = { got: 0, tookS: 0 };
+    else if (action === "stage") stage = { got: 0, tookS: 0, first: null };
     else if ((action === "switch" || action === "reload" || action === "spare") && going) {
       const lower = lighterOf(recent.bps, needBps, going.step, mode, lead);
       if (action === "reload" && flows && !quiet && !going.overtaken && P.overtaken(recent.bps, SEGMENT_S, going.step.targetBps, lower?.targetBps ?? null, 0)) {
@@ -270,6 +282,9 @@ const CASES: [string, number, number, (t: number) => number, number?][] = [
   ["creux de 8 s à 0,3 (film 64)", 64e6, 8, (t) => (t >= 60 && t < 68 ? 0.3e6 : 100e6)],
   ["coupure de 25 s, puis 60 (film 20)", 20e6, 30, (t) => (t >= 60 && t < 85 ? 0 : 60e6)],
   ["bon lien (film 20)", 20e6, 30, () => 60e6],
+  ["lien juste sous le besoin, 17 (film 20)", 20e6, 30, () => 17e6],
+  ["0,5 pendant 60 s, puis 60 (film 20)", 20e6, 30, (t) => (t >= 30 && t < 90 ? 0.5e6 : 60e6)],
+  ["0,5 pendant 60 s, puis 30 (film 20)", 20e6, 30, (t) => (t >= 30 && t < 90 ? 0.5e6 : 30e6)],
   ...[3, 5, 8].map((s): [string, number, number, (t: number) => number] => [`creux de ${s} s à 2 (film 64)`, 64e6, 8, (t) => (t >= 60 && t < 60 + s ? 2e6 : 100e6)]),
   ["coupure de 5 s (film 64)", 64e6, 8, (t) => (t >= 60 && t < 65 ? 0 : 100e6)],
   ["creux de 3 s à 2, toutes les 20 s (64)", 64e6, 8, (t) => (t >= 60 && t % 20 < 3 ? 2e6 : 100e6)],

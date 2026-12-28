@@ -21,6 +21,10 @@ export const SWITCH_LEAD_S = 12;
 export const SWITCH_LEAD_MAX_S = 18;
 /** Une avance qui reste pleine dit que le lien suffit, quoi qu'en dise la mesure : elle ne voit que de petits morceaux. */
 export const FULL_LEAD_S = 26;
+/** Un film très lourd ne garde que huit secondes : pleine, elle l'est à cette part de ce que le tampon vise. */
+const FULL_SHARE = 0.85;
+/** Retombée sous cette part, elle fond pour de bon : une préparation rendue n'interdit plus d'en refaire une. */
+const MELTED_SHARE = 0.75;
 /** La plus légère n'est toujours pas prête : mieux vaut la première que rien. */
 export const SPARE_LEAD_S = 8;
 /** L'avance à l'arrêt : plus rien à raccorder, la position est rechargée. */
@@ -108,6 +112,10 @@ const FAILED_RAISE_S = 90;
 /** La médiane de trois segments : un seul, servi d'un coup, ne dit pas ce que le lien porte. */
 const RAISE_SEGMENTS = 3;
 
+/** La pente longue : ce que l'avance a perdu en une dizaine de secondes. */
+const SLIDE_S = 12;
+const SLIDE_BASE_S = 6;
+
 export type Prepared = "none" | "running" | "ready" | "failed";
 
 export interface FluidTick {
@@ -115,6 +123,10 @@ export interface FluidTick {
   now: number;
   /** Secondes de film devant la tête. */
   leadS: number;
+  /** L'avance que le tampon vise. */
+  fullLeadS?: number;
+  /** Le poids de la scène au bout de l'avance, pendant l'original : un lien de 25 ne porte pas une scène à 40 d'un film de 20. */
+  sceneBps?: number | null;
   /** Débit pendant la réception ; `null` : trop peu reçu pour le dire. */
   linkBps: number | null;
   /** Le même, au plus bas de la moyenne et des toutes dernières secondes (`readLink`). */
@@ -157,8 +169,10 @@ export interface SegmentFlow {
 /** Cette version n'arrive plus aussi vite qu'elle se joue. */
 export function runningLate({ arrivals, waitS, restarting }: SegmentFlow, leadS = Infinity): boolean {
   const last = arrivals.slice(-LATE_SEGMENTS);
+  // Deux fois sa durée : six secondes pour les segments de trois que Jellyfin rend ici.
+  const stuckS = Math.max(STUCK_S, 2 * (last.at(-1)?.durationS ?? 0));
   // Le film presque arrêté, deux secondes de plus à attendre se voient.
-  return waitS > (restarting ? STUCK_RESTART_S : leadS <= NEARLY_STOPPED_S ? UNSEEN_MIN_S : STUCK_S) || (last.length === LATE_SEGMENTS && last.every((a) => a.tookS > a.durationS));
+  return waitS > (restarting ? STUCK_RESTART_S : leadS <= NEARLY_STOPPED_S ? UNSEEN_MIN_S : stuckS) || (last.length === LATE_SEGMENTS && last.every((a) => a.tookS > a.durationS));
 }
 
 /** Ce qu'on suppose du lien quand un segment n'arrive pas : de quoi porter 1,5 Mbit/s, pas mieux. */
@@ -256,7 +270,9 @@ export function starving(leadS: number, linkBps: number | null): boolean {
  *   (28/12/2026). Une erreur se rattrape en remontant.
  */
 export function firstLighter(linkBps: number | null, needBps: number | null, prepared: LighterStep | null, { proven = false, starved = false } = {}): LighterStep | null {
-  if (starved) return nextLighter(linkBps, needBps, prepared ?? { targetBps: LIGHTER_FLOOR_BPS, tier: 0 });
+  // Un film de moins de 3 Mb/s : 1,5 ne l'allégerait presque pas.
+  const light = !prepared && needBps !== null && needBps < 2 * LIGHTER_FLOOR_BPS;
+  if (starved || light) return nextLighter(linkBps, needBps, prepared ?? { targetBps: LIGHTER_FLOOR_BPS, tier: 0 });
   const next = nextLighter(linkBps, needBps, prepared);
   if (!next || !prepared || next.targetBps >= LIGHTER_FLOOR_BPS) return next;
   if (prepared.targetBps > LIGHTER_FLOOR_BPS) return { ...next, targetBps: LIGHTER_FLOOR_BPS };
@@ -287,6 +303,10 @@ export class FluidPolicy {
   private returnedAt = -Infinity;
   private nextTryAt = 0;
   private restUntil = -Infinity;
+  /** Rendue parce que l'avance restait pleine : on n'en refait pas une tant qu'elle le reste à peu près. */
+  private spareUntil = -Infinity;
+  /** Depuis quand les segments promettent un palier de plus. */
+  private heavierSince: number | null = null;
   /** Une préparation perdue le film arrêté : l'avance ne fond plus, et rien d'autre ne la redemanderait. */
   private askAgain = false;
   /** Depuis quand rien n'est venu, l'avance ne s'étant jamais installée. */
@@ -300,8 +320,19 @@ export class FluidPolicy {
 
   /** L'avance baisse-t-elle, sur les trois dernières secondes ? Elle ne ment pas ; le débit mesuré, si. */
   private falling(now: number, leadS: number): boolean {
-    this.leads = [...this.leads.filter((l) => now - l.now <= SLOW_FOR_S), { now, leadS }];
-    return leadS < this.leads[0].leadS - 0.5;
+    this.leads = [...this.leads.filter((l) => now - l.now <= SLIDE_S), { now, leadS }];
+    return leadS < this.leads.find((l) => now - l.now <= SLOW_FOR_S)!.leadS - 0.5;
+  }
+
+  /**
+   * Baisse-t-elle lentement ? Un lien à 85 % du besoin lui prend une demi-seconde en quatre : trois secondes n'y voyaient rien, et le film
+   * s'arrêtait au bout de trois minutes sans que rien soit prêt (28/12/2026). De crête à crête : elle monte par à-coups. Et pas si elle
+   * remonte déjà : après un creux, elle est encore sous ce qu'elle était.
+   */
+  private sliding(now: number, leadS: number): boolean {
+    const seen = (from: number, to: number) => this.leads.filter((l) => now - l.now >= from && now - l.now <= to).map((l) => l.leadS);
+    const last = seen(0, SLOW_FOR_S);
+    return leadS <= Math.min(...last) && Math.max(...last) < Math.max(...seen(SLIDE_BASE_S, SLIDE_S)) - 0.5;
   }
 
   /** L'avance s'est installée depuis l'ouverture, le dernier saut ou le dernier arrêt. */
@@ -337,6 +368,11 @@ export class FluidPolicy {
     const short = this.settledLead && leadS <= SILENT_LEAD_S;
     const linkBps = short && tick.lowBps !== undefined ? tick.lowBps : tick.linkBps;
     const falling = this.falling(now, leadS);
+    // Une pente douce ne presse pas : elle ne fait passer qu'au seuil ordinaire.
+    const sinking = falling || (leadS <= SWITCH_LEAD_S && this.sliding(now, leadS));
+    // La scène ne compte qu'une fois l'avance courte : au-dessus, elle avançait de trois secondes la préparation de chaque chute, sans
+    // rien gagner (banc des paliers, 28/12/2026).
+    const needBps = short ? Math.max(this.needBps, tick.sceneBps ?? 0) : this.needBps;
     // Une avance pas encore installée se mesure mal, mais un silence (`quiet` : quatre secondes sans rien d'arrivé) ne trompe pas :
     // une chute à quinze secondes du début gardait la moyenne d'avant, et figeait le film trente secondes (28/12/2026).
     this.quietSince = tick.quiet === true ? (this.quietSince ?? now) : null;
@@ -345,49 +381,51 @@ export class FluidPolicy {
     const quiet = (short && tick.quiet === true) || dry || mute;
     // Une avance courte monte et descend sans que le lien faiblisse, et l'ouverture se mesure toujours trop basse : un lien
     // qui porte largement le film à cet instant retient la bascule (45 Mb/s pour 20 passait en allégée, 28/12/2026).
-    const ample = !quiet && linkBps !== null && linkBps >= STAGE_RATIO * this.needBps;
+    const ample = !quiet && linkBps !== null && linkBps >= STAGE_RATIO * needBps;
     if (prepared === "none") this.preparedAt = now;
-    this.fullSince = leadS >= FULL_LEAD_S ? (this.fullSince ?? now) : null;
+    const full = Math.min(FULL_LEAD_S, FULL_SHARE * (tick.fullLeadS ?? Infinity));
+    const resting = now < this.restUntil || (now < this.spareUntil && leadS > MELTED_SHARE * full);
+    this.fullSince = leadS >= full ? (this.fullSince ?? now) : null;
     if (prepared === "ready") {
       // Plus rien ne reste : la version prête est la seule issue, que le lien réponde ou non.
       if (leadS <= STALLED_LEAD_S && this.slowOrSilent(now, linkBps)) return "reload";
       // Prête, et l'avance touche au seuil en baissant : une mesure haute au milieu d'une chute retenait la bascule jusqu'à
       // deux secondes d'avance (28/12/2026).
-      if (falling && !ample && !tick.idle && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
+      if (sinking && !ample && !tick.idle && leadS <= switchLeadS(linkBps, lightBps)) return "switch";
       // Préparée pour rien : l'avance n'a pas bougé depuis. On attendra avant d'en refaire une.
       if (this.fullSince !== null && now - Math.max(this.fullSince, this.preparedAt) >= CANCEL_AFTER_S) {
-        this.restUntil = now + CANCEL_AFTER_S;
+        this.spareUntil = now + CANCEL_AFTER_S;
         return "cancel";
       }
     }
     if (prepared === "running" && spare && (falling || leadS <= STALLED_LEAD_S) && leadS <= SPARE_LEAD_S) return "spare";
     if (prepared !== "none" || leadS > NEARLY_STOPPED_S) this.askAgain = false;
-    if (this.askAgain && now >= this.restUntil && this.slowOrSilent(now, linkBps)) return "prepare";
+    if (this.askAgain && !resting && this.slowOrSilent(now, linkBps)) return "prepare";
     this.emptySince = !this.settledLead && leadS <= STALLED_LEAD_S && !tick.idle ? (this.emptySince ?? now) : null;
     const stuckOpening = this.emptySince !== null && now - this.emptySince >= OPENING_STALLED_S;
-    if (stuckOpening && prepared === "none" && now >= this.restUntil && this.slowOrSilent(now, linkBps)) return "prepare";
+    if (stuckOpening && prepared === "none" && !resting && this.slowOrSilent(now, linkBps)) return "prepare";
     this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;
-    if (this.silentSince !== null && prepared === "none" && now >= this.restUntil) {
+    if (this.silentSince !== null && prepared === "none" && !resting) {
       const waitS = dry || mute ? 0 : short && leadS <= URGENT_EMPTY_IN_S ? URGENT_FOR_S : SLOW_FOR_S;
       const melting = leadS > STALLED_LEAD_S ? falling : dry;
       if (melting && (mute || leadS <= SILENT_LEAD_S) && now - this.silentSince >= waitS) return "prepare";
     }
     if (linkBps === null) return "none";
-    if (linkBps >= this.needBps) {
+    if (linkBps >= needBps) {
       this.goodSince ??= now;
       if (now - this.goodSince >= SLOW_FOR_S) this.slowSince = null;
       return prepared !== "none" && now - this.goodSince >= CANCEL_AFTER_S ? "cancel" : "none";
     }
     this.goodSince = null;
     this.slowSince ??= now;
-    const emptyS = emptyInS(leadS, linkBps, this.needBps);
+    const emptyS = emptyInS(leadS, linkBps, needBps);
     const urgent = short && falling && emptyS < URGENT_EMPTY_IN_S;
     if (now - this.slowSince < (urgent ? URGENT_FOR_S : SLOW_FOR_S)) return "none";
     // Le lien a continué de tomber pendant la préparation : celle-ci ne passerait déjà plus.
     if (prepared === "ready") return !spare && lightBps !== null && linkBps < lightBps && leadS > switchLeadS(linkBps, lightBps) ? "lower" : "none";
     // Une avance courte qui ne baisse pas dément la mesure.
-    const melting = falling || leadS > SILENT_LEAD_S;
-    return prepared === "none" && melting && now >= this.restUntil && emptyS < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
+    const melting = sinking || leadS > SILENT_LEAD_S;
+    return prepared === "none" && melting && !resting && emptyS < PREPARE_WHEN_EMPTY_IN_S ? "prepare" : "none";
   }
 
   /** À l'arrêt : le lien est lent, ou se tait. Un saut sur un bon lien passe aussi par zéro d'avance. */
@@ -397,8 +435,10 @@ export class FluidPolicy {
   }
 
   /** La version allégée joue : plus légère, plus lourde, ou l'original. */
-  light({ now, leadS, linkBps, prepared, spare, lightBps, flow, raising }: FluidTick): FluidAction {
+  light({ now, leadS, fullLeadS = Infinity, linkBps, prepared, spare, lightBps, flow, raising }: FluidTick): FluidAction {
     const late = flow !== undefined && leadS < LATE_LEAD_S && runningLate(flow, leadS);
+    const heavier = flow && lightBps !== null ? nextHeavier(sustainedBps(flow), this.needBps, { targetBps: lightBps, tier: 1 }) : null;
+    this.heavierSince = heavier ? (this.heavierSince ?? now) : null;
     if (raising && prepared !== "none") {
       // Le lien est retombé pendant la préparation : la version qui joue peine déjà, une plus lourde ne passerait pas.
       if (late) {
@@ -420,12 +460,13 @@ export class FluidPolicy {
     const lone = flow !== undefined && lightBps !== null && this.onlyOriginalLeft(flow, lightBps);
     const original = (linkBps !== null && linkBps >= TRY_SHARE * this.needBps) || lone;
     // Après un simple creux, le premier essai n'attend pas quarante secondes ; un essai déjà fait, ou un retour qui n'a pas tenu, si.
-    const early = this.lightAt !== null && this.nextTryAt === this.lightAt + MIN_STAY_S && now - this.lightAt >= EARLY_TRY_S && leadS >= REFILLED_LEAD_S;
+    const early = this.lightAt !== null && this.nextTryAt === this.lightAt + MIN_STAY_S && now - this.lightAt >= EARLY_TRY_S && leadS >= Math.min(REFILLED_LEAD_S, FULL_SHARE * fullLeadS);
     if (original && (early || now >= this.nextTryAt) && leadS >= STAGE_LEAD_S) return "stage";
     if (!flow || lightBps === null || leadS < RAISE_LEAD_S || now - this.movedAt < this.raiseAfterS) return "none";
     // Le lien porte l'original et son essai est proche : c'est lui qu'on attend, un palier de plus ne ferait que passer.
     if (original && linkBps !== null && linkBps >= STAGE_RATIO * this.needBps && this.nextTryAt - now <= RAISE_AFTER_S) return "none";
-    return nextHeavier(sustainedBps(flow), this.needBps, { targetBps: lightBps, tier: 1 }) ? "raise" : "none";
+    // Au plus bas palier, trois segments arrivent en un tiers de seconde : un pic suffisait.
+    return this.heavierSince !== null && now - this.heavierSince >= SLOW_FOR_S ? "raise" : "none";
   }
 
   /**
@@ -471,7 +512,11 @@ export class FluidPolicy {
       return;
     }
     // Le retour d'avant n'a pas tenu : on attend plus longtemps avant le prochain.
-    if (this.lightAt === null) this.stayS = now - this.returnedAt < FAILED_RETURN_S ? Math.min(MAX_STAY_S, this.stayS * 2) : this.stayS;
+    if (this.lightAt === null) {
+      if (now - this.returnedAt < FAILED_RETURN_S) this.stayS = Math.min(MAX_STAY_S, this.stayS * 2);
+      // Il a tenu : les montées ratées d'avant ne disent plus rien du lien.
+      else this.raiseAfterS = RAISE_AFTER_S;
+    }
     this.lightAt = now;
     this.nextTryAt = now + this.stayS;
     this.slowSince = null;
@@ -486,8 +531,6 @@ export class FluidPolicy {
 
   switchedToOriginal(now: number): void {
     this.raisedAt = -Infinity;
-    // Le lien a porté l'original : les montées ratées d'avant ne disent plus rien de lui.
-    this.raiseAfterS = RAISE_AFTER_S;
     this.lightAt = null;
     this.returnedAt = now;
     this.slowSince = null;

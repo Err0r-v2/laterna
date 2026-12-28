@@ -27,6 +27,7 @@ pire cas en une minute. En argument, le `src` d'une autre version, pour comparer
 ```sh
 DETAIL=1 sh tools/bascule-fluide/simuler.sh                 # la règle de ce dépôt, chaque passage
 sh tools/bascule-fluide/simuler.sh /tmp/avant/src           # git archive <commit> src/lib | tar -x -C /tmp/avant
+ANCIEN=1 sh tools/bascule-fluide/simuler.sh /tmp/avant/src  # une règle d'avant le 28/12/2026 au soir : retour et montées jugés comme elle
 SECONDES=1800 sh tools/bascule-fluide/simuler.sh            # une demi-heure : un va-et-vient s'y verrait
 ```
 

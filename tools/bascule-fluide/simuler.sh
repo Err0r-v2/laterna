@@ -3,7 +3,7 @@
 set -e
 here=$(cd "$(dirname "$0")/../.." && pwd)
 modules=${NODE_MODULES:-$here/node_modules}
-docker run --rm --name "bascule-simulation-$$" --network none --cpus 2 -e DETAIL -e SECONDES -v "$modules":/m/node_modules:ro \
+docker run --rm --name "bascule-simulation-$$" --network none --cpus 2 -e DETAIL -e SECONDES -e ANCIEN -v "$modules":/m/node_modules:ro \
   -v "$here/tools/bascule-fluide":/s:ro -v "${1:-$here/src}":/src:ro -w /tmp node:26-alpine sh -c '
 cat > b.mjs <<X
 import { rolldown } from "/m/node_modules/rolldown/dist/index.mjs";

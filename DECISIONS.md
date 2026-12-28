@@ -12008,7 +12008,15 @@ Qui fait quoi, et rien d'autre ne décide :
   secondes d'avance au moins pour partir (`SWITCH_LEAD_S`) : partir plus tôt ne se voit pas, trop tard arrête le film.
 - **La négociation passe avant la lecture en avance** (`yieldLink`), et le segment du raccord coupe celle qui est partie
   (`dropReadahead`).
-- **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`) : la préparation est rendue au bout de 30 s.
+- **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`, ou 85 % de ce que le tampon vise : un film de 64 Mb/s ne
+  garde que huit secondes) : la préparation est rendue au bout de 30 s, et n'est pas refaite de 30 s. Sauf si l'avance retombe sous
+  les trois quarts : ce repos laissait passer une vraie urgence.
+- **Un lien juste sous le besoin fait fondre l'avance lentement** (`sliding`) : à 17 Mb/s pour 20, elle perd moins d'une demi-seconde
+  en trois, et le film s'arrêtait sans rien de prêt. À quinze secondes d'avance ou moins, la pente se lit aussi sur douze secondes, de sommet
+  en sommet. À 21, 24, ou entre 15 et 30, rien ne change.
+- **Le besoin est celui de la scène si elle pèse plus que le film** (`sceneBps`, moyenne des segments au bout de l'avance) : une scène à
+  40 Mb/s sur un lien de 25 passait pour portée. Seulement sous quinze secondes d'avance : au-dessus, elle avançait de trois
+  secondes la préparation de chaque chute, sans rien gagner. Vingt-cinq secondes d'une telle scène sont absorbées ; une minute fait basculer.
 - **Le lien tombe encore pendant la préparation** : une plus légère se prépare, la première reste en secours (`spare`).
 - **Une coupure prépare aussi** (`SILENT_LEAD_S`) : sous quinze secondes d'avance et rien de reçu, la version la plus légère se
   demande sans attendre une mesure. La demande est refaite tant que le lien se tait, sans compter comme un échec (`insist`), et la
@@ -12028,19 +12036,24 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Descendre pendant une version allégée : ses segments jugent** (`runningLate`). Deux de suite plus lents que leur durée, ou un
   seul attendu plus de 6 s (12 après un saut : l'encodeur repart), sous 15 s d'avance. Le palier se choisit sur la lecture honnête
   du lien (`recentBps`, le dernier segment ou celui qui ne vient pas), jusqu'à 0,35 ; la version prête se prend à 12 s d'avance.
-  Un segment dont rien n'est arrivé ne promet pas plus que 1,5 Mb/s. Comparer le débit au palier, l'ancienne règle, lisait la
+  Un segment dont rien n'est arrivé ne promet pas plus que 1,5 Mb/s ; tant que des octets viennent, ce sont eux qui comptent (`lateBps`) :
+  1,5 était demandé sur un lien de 8. La durée des segments est celle de la liste (`segmentS`). Comparer le débit au palier, l'ancienne règle, lisait la
   meilleure mesure et ne descendait jamais.
 - **Monter d'un palier** (`raise`, `nextHeavier`) : 20 s après le dernier changement, avec 12 s d'avance, sur la médiane de trois
-  segments (`sustainedBps`), et 1,5 fois mieux au moins. Une rechute dans les 90 s, ou une montée manquée, double l'attente (10 min
+  segments (`sustainedBps`), et 1,5 fois mieux au moins, trois secondes de suite : à 0,35, trois segments arrivent en un tiers de seconde,
+  et un pic suffisait. Une rechute dans les 90 s, ou une montée manquée, double l'attente (10 min
   au plus) : à 60 s, l'avance retardait assez la descente pour qu'une montée perdue passe pour réussie. Une montée cède dès que la version qui joue prend du retard. Ses échecs ne comptent pas parmi les deux qui arrêtent la
   bascule, et elle ne se prend jamais sur un film arrêté (`dropRaise`).
   Son premier segment se juge sur les deux secondes qui suivent sa demande (`overtakenBy`) : la moyenne de quinze secondes portait encore
-  le creux, et refusait 14 Mb/s « pour 3,1 » sur un lien revenu à 60, en doublant l'attente suivante (28/12/2026).
+  le creux, et refusait 14 Mb/s « pour 3,1 » sur un lien revenu à 60, en doublant l'attente suivante (28/12/2026). Elle est rendue dès
+  que le lien passe sous son débit, ou si rien n'en est venu en six secondes : la version qui joue n'attend personne.
+  L'attente doublée ne s'oublie que si un retour à l'original a tenu trois minutes (`FAILED_RETURN_S`).
 - **L'original passe avant un palier de plus** : si le lien le porte et que son essai est à moins de 20 s, on l'attend. Une montée ne
   repousse pas cet essai ; une descente, si.
 - **Avant la première image allégée, 1,5 est le plancher** (`firstLighter`), même si le lien tombe pendant la préparation. Deux
   exceptions : le segment à 1,5, demandé, ne passera pas à temps (`overtaken`) ; ou le film est presque arrêté (4 s d'avance) sur un
-  lien mesuré sous 1,2 Mb/s (`starving`), et la préparation repart plus bas, une fois par bascule.
+  lien mesuré sous 1,2 Mb/s (`starving`), et la préparation repart plus bas, une fois par bascule. Un film de moins de 3 Mb/s n'a pas ce
+  plancher : 1,5 ne l'allégerait presque pas.
 - **Une chute juste après l'ouverture n'attend pas que l'avance se soit installée** : une mesure basse seule ne prouve toujours rien
   (40 Mb/s se lisent 5), mais quatre secondes sans rien recevoir, si (`quiet`). Au-delà de 15 s d'avance, le silence doit durer
   1,3 fois ce que six morceaux mettent à venir au débit du film.
@@ -12113,8 +12126,12 @@ Qui fait quoi, et rien d'autre ne décide :
   Le premier morceau lu, qui paie le démarrage de la connexion, ne compte pas si l'ensemble va déjà plus vite que la lecture ;
   un essai manqué de peu, ou par une coupure, n'allonge pas l'attente. 8 s lues en 7 étaient refusées, et l'attente grandissait
   à chaque essai : l'original n'est revenu qu'au bout de six minutes (iPhone, 5G, 64 Mb/s, 28/12/2026).
-  Ce que la version allégée charge pendant l'essai compte aussi : à 13 Mb/s, elle prenait la moitié d'un lien de 30, et l'original d'un
-  film de 20 ne revenait jamais. Même marge de 1,3, sur tout ce que le lien a porté.
+  **C'est le lien qui se juge, pas la lecture** (`goBack`) : tout ce qui y est passé pendant l'essai, version allégée comprise, au poids moyen
+  du film, ou de la scène lue si elle pèse plus. À 13 Mb/s, la version allégée prenait la moitié d'un lien de 30, et l'original d'un film
+  de 20 ne revenait jamais ; à l'inverse, une scène calme à 6 Mb/s se lisait assez vite sur 24, sans la marge. Un essai servi par
+  la mémoire ne prouve rien, ni en bien ni en mal. Et un essai pendant lequel le lien tombe sous le besoin s'arrête aussitôt :
+  commencé juste avant une chute, il mangeait vingt secondes d'avance.
+  Voulu : entre 1 et 1,3 fois le besoin, un film déjà passé en allégée y reste, même si le lien porterait l'original tout juste.
 - **Le panneau technique dit ce qui est à l'écran** (`FluidSwitch.live`, `DualReader.sessionAt`), pas ce qui se charge : le raccord
   précède l'image de plusieurs secondes. Codecs, taille décodée et débit réel (`mediaBps`) de la version allégée ; le fichier devient
   « Le fichier d'origine », le besoin du lien est celui de ce qui se charge, et « À suivre » annonce la préparation et le passage.

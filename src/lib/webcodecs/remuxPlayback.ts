@@ -401,6 +401,10 @@ export interface FluidPort {
   /** L'avance sous la tête, et où une version allégée commencerait (horloge du fichier). */
   readonly leadS: number;
   readonly joinTargetS: number;
+  /** L'avance que le tampon vise : trente secondes, ou ce que son plafond en permet — huit sur un film de 80 Mb/s. */
+  readonly fullLeadS: number;
+  /** Le poids de ce qui se charge, au bout de l'avance ; `null` : pas encore mesuré. */
+  readonly sceneBps: number | null;
   readonly sound: SoundNow;
   readonly joins: number;
   readonly lastJoin: JoinReport | null;
@@ -683,6 +687,12 @@ export class RemuxPlayback {
     return {
       get leadS() {
         return self.mse?.bufferedLead ?? 0;
+      },
+      get fullLeadS() {
+        return self.mse?.aheadTarget ?? Infinity;
+      },
+      get sceneBps() {
+        return self.mse?.sceneBps ?? null;
       },
       get joinTargetS() {
         const { head, image, sound } = ends();

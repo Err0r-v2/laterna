@@ -1415,8 +1415,14 @@ export class MseSource {
     return this.planner.budget;
   }
 
-  private get aheadTarget(): number {
+  get aheadTarget(): number {
     return this.planner.aheadTarget;
+  }
+
+  /** Ce que pèse le film au bout de l'avance, son compris, en bits par seconde ; `null` tant que rien n'est mesuré (§210). */
+  get sceneBps(): number | null {
+    const image = this.videoRate.mean;
+    return image === null ? null : (image + (this.audioRate.mean ?? 0)) * 8;
   }
 
   /**

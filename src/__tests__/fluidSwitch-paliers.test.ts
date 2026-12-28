@@ -15,11 +15,12 @@ interface Load {
   since: number;
   done: () => void;
 }
-/** Une version ouverte : son adresse dit son débit et son son (« 1500000:aac »). */
+/** Une version ouverte : son adresse dit son débit, son son et la durée de ses segments (« 1500000:aac », « 1500000:aac:6 »). */
 class Session {
   readonly mediaBps: number;
   readonly codec: string;
-  readonly segments = Array.from({ length: 2000 }, (_, i) => ({ at: i * 3, duration: 3 }));
+  readonly segmentS: number;
+  readonly segments: { at: number; duration: number }[];
   readonly video = { mime: "video/mp4", codec: "avc1" };
   readonly audio: { mime: string; codec: string };
   /** Le segment en route pour la lecture, et ceux du raccord. */
@@ -31,6 +32,8 @@ class Session {
   constructor(readonly url: string) {
     this.mediaBps = Number(url.split(":")[0]);
     this.codec = url.split(":")[1];
+    const s = (this.segmentS = Number(url.split(":")[2] ?? 3));
+    this.segments = Array.from({ length: 2000 }, (_, i) => ({ at: i * s, duration: s }));
     this.audio = { mime: `audio/mp4; codecs="${this.codec}"`, codec: this.codec };
   }
   get bestBps() {
@@ -39,7 +42,7 @@ class Session {
   get silentMs() {
     return this.next ? Math.max(1, Date.now() - this.next.since) : 0;
   }
-  bytes = () => new Promise<void>((done) => this.joins.push({ left: this.mediaBps * 3, since: Date.now(), done }));
+  bytes = () => new Promise<void>((done) => this.joins.push({ left: this.mediaBps * this.segmentS, since: Date.now(), done }));
   abandon = () => void (this.joins = []);
   close = () => {};
 }
@@ -58,7 +61,6 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
   },
 }));
 
-const NEED = 20e6;
 const DT = 0.1;
 
 /** Un morceau du fichier : 1 Mio. */
@@ -67,8 +69,8 @@ const CHUNK_BITS = 8.4e6;
 const QUEUED_BITS = 0.5e6;
 
 /** `full` : l'avance que le tampon peut garder, huit secondes pour un film très lourd. `opening` : l'avance d'un film qui vient de s'ouvrir, l'original lu par six morceaux à la fois, et la demande qui passe par ce lien. */
-function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boolean; negotiate?: FluidHost["negotiate"]; opening?: number; full?: number } = {}) {
-  let [mbps, lead] = [60, opening ?? 30];
+function world({ webkit = false, negotiate, opening, full = 30, need: NEED = 20e6, scene = () => 0 }: { need?: number; scene?: (filmS: number) => number; webkit?: boolean; negotiate?: FluidHost["negotiate"]; opening?: number; full?: number } = {}) {
+  let [mbps, lead] = [60, opening ?? full];
   let [held, frozen] = [false, 0];
   let chunks: Load[] = [];
   let asks: Load[] = [];
@@ -79,11 +81,17 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
   let playing: Session | null = null;
   let buffer = "ec-3";
   let got: { at: number; bits: number }[] = [];
-  let staged: { seconds: number; enough: (s: number, b: number) => boolean; done: (ok: boolean) => void } | null = null;
+  let staged: { seconds: number; bytes: number; enough: (s: number, b: number) => boolean; done: (ok: boolean) => void } | null = null;
   const passages: { at: number; how: string; to: string; lead: number }[] = [];
   const asked: { bps: number; sound: string | null; copied: boolean | null }[] = [];
   const reports: Record<string, unknown>[] = [];
   const notes = new SlowLog();
+  /** Le poids du film au bout de l'avance : la moyenne, ou celui de la scène, plus lourde ou plus calme. */
+  const weight = () => scene(video.currentTime - 1000 + lead) || NEED;
+  /** Les morceaux de l'essai sont déjà en mémoire : rien ne passe sur le lien pour eux. */
+  const kept = { on: false };
+  /** Le tampon est plein : la version qui joue ne demande rien. */
+  const filled = { on: false };
   const video = { currentTime: 1000, duration: 7200, paused: false, seeking: false };
   const rebuildFails = { on: false };
   const retrying = { on: false };
@@ -94,7 +102,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     if (session) session.next = null;
     if (reload) lead = 0;
     // Le segment attendu avant de passer est gardé par la séance : il n'est pas chargé deux fois.
-    if (session?.loaded) lead += 3;
+    if (session?.loaded) lead += session.segmentS;
     fluid.joins += 1;
     return true;
   };
@@ -108,6 +116,12 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
       return lead;
     },
     joinTargetS: 0,
+    get fullLeadS() {
+      return playing ? 30 : full;
+    },
+    get sceneBps() {
+      return playing ? playing.mediaBps : weight();
+    },
     sound: { mime: 'audio/mp4; codecs="ec-3"', copied: true },
     joins: 0,
     lastJoin: null,
@@ -140,7 +154,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
       return go("refaite", session as unknown as Session | null);
     },
     toLight: async (session: LightSession, reload: boolean) => go(reload ? "rechargée" : "raccord", session as unknown as Session, reload),
-    stage: (enough: (s: number, b: number) => boolean) => new Promise<boolean>((done) => (staged = { seconds: 0, enough, done })),
+    stage: (enough: (s: number, b: number) => boolean) => new Promise<boolean>((done) => (staged = { seconds: 0, bytes: 0, enough, done })),
     cancelStage: () => {
       staged?.done(false);
       staged = null;
@@ -182,7 +196,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
   /** Un dixième de seconde : tout ce qui se charge se partage le lien. */
   const step = async () => {
     const light = playing;
-    if (light && !light.next && lead < 27) light.next = { left: light.mediaBps * 3, since: Date.now(), done: () => {} };
+    if (light && !light.next && lead < 27 && !filled.on) light.next = { left: light.mediaBps * light.segmentS, since: Date.now(), done: () => {} };
     const joins = opened.flatMap((s) => s.joins.map((j) => [s, j] as const));
     if (light) suspended = false;
     const original = !light && !suspended && lead < full;
@@ -194,7 +208,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
       }
     }
     const reading = opening === undefined ? Number(original) : chunks.length;
-    const flows = joins.length + Number(!!light?.next) + reading + asks.length + Number(!!staged);
+    const flows = joins.length + Number(!!light?.next) + reading + asks.length + Number(!!staged && !kept.on);
     const each = stale > 0 ? 0 : (mbps * 1e6 * DT) / Math.max(1, flows);
     stale = Math.max(0, stale - mbps * 1e6 * DT);
     if (each && flows) arrivedAt = Date.now();
@@ -204,7 +218,7 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     for (const chunk of [...chunks])
       if (load(chunk, each)) {
         chunks = chunks.filter((c) => c !== chunk);
-        lead += CHUNK_BITS / NEED;
+        lead += CHUNK_BITS / weight();
       }
     for (const ask of [...asks])
       if (load(ask, each)) {
@@ -216,23 +230,27 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     }
     if (light?.next && load(light.next, each)) {
       // Sous 100 Ko, un segment ne dit rien du meilleur débit (`fetchBytes`).
-      if (light.mediaBps * 3 >= 0.8e6) light.best = Math.max(light.best, (light.mediaBps * 3000) / Math.max(100, Date.now() - light.next.since));
-      light.landed = [...light.landed, { from: light.next.since, to: Date.now() + 40 }].slice(-6);
+      const bits = light.mediaBps * light.segmentS;
+      if (bits >= 0.8e6) light.best = Math.max(light.best, (bits * 1000) / Math.max(100, Date.now() - light.next.since));
+      light.landed = [...light.landed, { from: light.next.since + 1, to: Date.now() + 40 }].slice(-6);
       light.next = null;
-      lead += 3;
+      lead += light.segmentS;
     }
-    if (original && opening === undefined) lead += each / NEED;
+    if (original && opening === undefined) lead += each / weight();
     if (staged) {
-      staged.seconds += each / NEED;
-      if (staged.enough(staged.seconds, (staged.seconds * NEED) / 8)) staged.done(true);
+      const read = kept.on ? 2 * weight() * DT : each;
+      staged.seconds += read / weight();
+      staged.bytes += read / 8;
+      if (staged.enough(staged.seconds, staged.bytes)) staged.done(true);
     }
     // Ce qui manque à ce pas : un filet d'octets ne fait pas jouer le film.
     frozen += Math.max(0, DT - lead);
+    video.currentTime += Math.min(DT, lead);
     lead = Math.max(0, lead - DT);
-    video.currentTime += lead > 0 ? DT : 0;
     await vi.advanceTimersByTimeAsync(DT * 1000);
   };
   return {
+    fluid,
     fluidSwitch,
     asked,
     passages,
@@ -242,8 +260,11 @@ function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boo
     rebuildFails,
     retrying,
     startHeld,
+    kept,
+    filled,
     suspensions,
     frozen: () => frozen,
+    joining: () => opened.some((s) => s !== playing && s.joins.length > 0),
     empty: () => void (lead = 0),
     to: () => passages.map((p) => p.to),
     run: async (seconds: number, link: number) => {
@@ -339,8 +360,9 @@ describe("d'une version allégée à l'autre", () => {
     const w = world();
     for (let i = 0; i < 7; i++) {
       await w.run(45, 0.5);
-      await w.run(45, 60);
+      await w.run(45, 8);
     }
+
     expect(w.passages.length).toBeLessThan(10);
     expect(w.frozen()).toBe(0);
     w.fluidSwitch.close();
@@ -433,14 +455,168 @@ describe("d'une version allégée à l'autre", () => {
   });
 });
 
+describe("ce que le lien porte, au poids de la scène", () => {
+  it("une montée à 13 demandée, le lien retombe à 7 : elle est rendue", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.until(() => (w.asked.at(-1)?.bps ?? 0) > 1e7, 60, 30);
+    await w.run(40, 7);
+    expect(w.to().filter((to) => Number(to) > 10)).toEqual([]);
+    w.fluidSwitch.close();
+  });
+
+  it("une scène à 40 d'un film de 20, sur un lien de 40 : l'original attend qu'elle finisse", async () => {
+    const until = 260;
+    const w = world({ scene: (s) => (s > 60 && s < until ? 40e6 : 0) });
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.until(() => w.fluidSwitch.state === "original", 40, 300);
+    expect(w.fluidSwitch.counts.tries).toBeGreaterThan(1);
+    expect(w.video.currentTime - 1000).toBeGreaterThan(until - 30);
+    w.fluidSwitch.close();
+  });
+
+  it("un essai manqué de peu, part de l'allégée comprise, n'allonge pas l'attente du suivant", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.run(300, 24);
+    expect(w.fluidSwitch.counts.tries).toBeGreaterThanOrEqual(5);
+    w.fluidSwitch.close();
+  });
+
+  it.each([
+    [20, 17, 30],
+    [20, 18, 30],
+    [80, 75, 9],
+  ])("film de %i, lien de %i, %i s d'avance : la pente est douce, mais une version est prête avant l'arrêt", async (need, link, full) => {
+    const w = world({ need: need * 1e6, full });
+    await w.run(30, 1.5 * need);
+    await w.run(400, link);
+    expect(w.passages.length).toBeGreaterThan(0);
+    expect(w.frozen()).toBeLessThan(1.5);
+    w.fluidSwitch.close();
+  });
+
+  it.each([
+    ["21", (): number => 21],
+    ["24", (): number => 24],
+    ["un creux de 5 s à 2 toutes les minutes", (t: number) => (t % 60 < 5 ? 2 : 45)],
+    ["une oscillation 15 / 30", (t: number) => (Math.floor(t / 10) % 2 ? 30 : 15)],
+  ])("%s pour un film de 20 : rien ne change", async (_, link) => {
+    const w = world();
+    for (let t = 0; t < 400; t += 5) await w.run(5, link(t));
+    expect(w.passages).toEqual([]);
+    expect(w.frozen()).toBe(0);
+    w.fluidSwitch.close();
+  });
+
+  it("film de 80, version à 21, lien tombé à 6 : 3 est demandé, pas 1,5", async () => {
+    const w = world({ need: 80e6, full: 9 });
+    await w.run(30, 120);
+    await w.until(() => w.fluidSwitch.state === "light", 42);
+    expect(Number(w.to()[0])).toBeGreaterThan(18);
+    await w.run(1, 42);
+    const before = w.asked.length;
+    await w.until(() => w.asked.length > before, 6);
+    expect(w.asked[before].bps).toBeGreaterThanOrEqual(2_800_000);
+    w.fluidSwitch.close();
+  });
+
+  it("une scène à 40 pendant deux minutes sur un lien de 25 : la version allégée est prise avant l'arrêt", async () => {
+    const w = world({ scene: (s) => (s > 60 && s < 180 ? 40e6 : 0) });
+    await w.run(300, 25);
+    expect(w.frozen()).toBe(0);
+    expect(w.to()[0]).toMatch(/^1\d/);
+    w.fluidSwitch.close();
+  });
+
+  it.each([
+    [14, 6],
+    [18, 10],
+    [24, 6],
+  ])("sur un lien de %i, une scène calme à %i d'un film de 20 ne fait pas revenir l'original", async (link, scene) => {
+    const w = world({ scene: () => scene * 1e6 });
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.run(240, link);
+    expect(w.fluidSwitch.counts.tries).toBeGreaterThan(0);
+    expect(w.to()).not.toContain("original");
+    w.fluidSwitch.close();
+  });
+
+  it("un essai servi par la mémoire ne prouve rien : ni retour, ni attente allongée", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    w.kept.on = true;
+    await w.run(200, 60);
+    expect(w.to()).not.toContain("original");
+    expect(w.fluidSwitch.counts.tries).toBeGreaterThanOrEqual(5);
+    w.fluidSwitch.close();
+  });
+
+  it("le lien tombe pendant l'essai : il est rendu, l'avance reste entière", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.until(() => w.fluid.stageAhead, 26, 90);
+    await w.run(4, 0.5);
+    expect(w.fluid.stageAhead).toBe(false);
+    expect(w.fluid.leadS).toBeGreaterThan(15);
+    w.fluidSwitch.close();
+  });
+
+  it("une montée dont le segment ne vient pas du tout est rendue en six secondes, l'avance encore pleine", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(45, 0.5);
+    await w.until(() => w.joining(), 60, 30);
+    w.filled.on = true;
+    await w.run(7, 0);
+    expect(w.joining()).toBe(false);
+    expect(w.fluid.leadS).toBeGreaterThan(15);
+    w.fluidSwitch.close();
+  });
+
+  it("deux secondes à 60 au milieu d'un lien à 0,5 ne font demander aucune montée", async () => {
+    const w = world();
+    await w.until(() => w.fluidSwitch.step?.targetBps === 350_000, 0.4);
+    await w.run(60, 0.5);
+    const before = w.asked.length;
+    await w.run(2, 60);
+    await w.run(20, 0.5);
+    expect(w.asked.length).toBe(before);
+    w.fluidSwitch.close();
+  });
+
+  it("des segments de six secondes se comptent pour six : un lien qui porte la version ne la fait pas baisser", async () => {
+    const w = world({ negotiate: async (step) => ({ manifestUrl: `${step.targetBps}:mp4a:6`, stop: () => {} }) });
+    await w.until(() => w.fluidSwitch.state === "light", 3);
+    const before = w.asked.length;
+    await w.run(120, 2);
+    expect(w.asked.length).toBe(before);
+    w.fluidSwitch.close();
+  });
+
+  it("la même scène, vingt-cinq secondes : l'avance l'absorbe, rien ne change", async () => {
+    const w = world({ scene: (s) => (s > 60 && s < 85 ? 40e6 : 0) });
+    await w.run(200, 25);
+    expect(w.passages).toEqual([]);
+    expect(w.frozen()).toBe(0);
+    w.fluidSwitch.close();
+  });
+});
+
 describe("une version trop lourde sur un lien effondré", () => {
-  it("elle joue : la suivante descend encore pendant sa préparation, dès que le lien se mesure", async () => {
+  it("elle joue : la suivante est tout de suite celle que le lien porte", async () => {
     const w = world();
     await w.until(() => w.fluidSwitch.state === "light", 12);
     expect(w.to()).toEqual(["6"]);
     await w.run(90, 0.5);
-    // 1,5 demandé sur ce que le lien venait de montrer, puis repris plus bas sans avoir joué.
-    expect(w.asked.map((a) => a.bps).slice(1, 3)).toEqual([1_500_000, 350_000]);
+    // Ce que le lien montre depuis deux secondes, pas le plafond d'un segment qui n'est pas fini : 1,5 se préparait pour rien.
+    expect(w.asked.map((a) => a.bps).slice(1)).toEqual([350_000]);
     expect(w.to()).toEqual(["6", "0.35"]);
     expect(w.frozen()).toBeLessThan(10);
     w.fluidSwitch.close();
