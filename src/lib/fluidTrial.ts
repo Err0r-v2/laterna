@@ -48,7 +48,8 @@ export class WeakLink {
     const need = this.needBps / 1e6;
     if (this.phase === "coupe") return 0;
     if (this.phase === "faible" || this.phase === "faible2") return Math.round(Math.min(5, Math.max(1.8, need * 0.4)) * 10) / 10;
-    return Math.round(Math.max(8, need * 1.8));
+    // Rétabli : assez pour que le retour à l'original se voie. À 1,8 fois le besoin, il échouait une fois sur deux.
+    return Math.round(Math.max(8, need * (this.phase === "bon" ? 1.8 : 3)));
   }
 
   /** `dt` secondes de lecture ont passé. Vrai quand l'étape change. */

@@ -176,7 +176,7 @@ it("le lien bridé du labo attend que chaque passage se soit vu, et finit toujou
     return steps;
   };
   const steps = seen((phase) => phase.startsWith("faible"));
-  expect(steps.map(([phase, mbps]) => [phase, mbps])).toEqual([["faible", 4.2], ["retabli", 19], ["coupe", 0], ["faible2", 4.2], ["fini", 19]]);
+  expect(steps.map(([phase, mbps]) => [phase, mbps])).toEqual([["faible", 4.2], ["retabli", 32], ["coupe", 0], ["faible2", 4.2], ["fini", 32]]);
   expect(steps.at(-1)![2]).toBeLessThan(140);
   // Le lecteur ne bascule jamais : chaque étape a son plafond.
   expect(seen(() => false).at(-1)![0]).toBe("fini");
