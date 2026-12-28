@@ -633,8 +633,23 @@
   backdrop-filter: none;
 }
 
+/* La flèche est la nôtre (27/12/2026) : celle du navigateur se pose contre le bord droit sans tenir
+   compte de la marge — dans « Ma liste », elle touchait presque le bord du tri. Un fichier, et
+   non une adresse `data:` : la politique de contenu les refuse (`img-src`, contentPolicy.mjs). */
 @utility select {
-  @apply rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-100 backdrop-blur-xs focus:border-accent-500 focus:outline-hidden focus:ring-1 focus:ring-accent-500;
+  @apply appearance-none rounded-lg border border-white/10 bg-white/5 py-2 pl-3 pr-9 text-sm text-slate-100 backdrop-blur-xs focus:border-accent-500 focus:outline-hidden focus:ring-1 focus:ring-accent-500;
+  background-image: url("./select-chevron.svg");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+
+/* L'état d'une demande sur son affiche (`PlayerRequestCard`) : sa teinte, assombrie et presque opaque.
+   Monter seulement l'opacité du voile clair aurait noyé le texte, de la même couleur que lui. */
+@utility request-available {
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-success) 24%, var(--color-ink)) 86%, transparent);
+}
+@utility request-unreleased {
+  background: color-mix(in srgb, color-mix(in srgb, #fff 16%, var(--color-ink)) 86%, transparent);
 }
 
 @utility poster-grid {

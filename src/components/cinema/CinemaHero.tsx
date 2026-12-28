@@ -246,57 +246,71 @@ export function HeroBannerControls({
         </button>
         {action && <HeroContinueProgress caption={action.caption} progress={action.progress} />}
       </div>
-      {count > 1 && (
-        <div className="flex items-center gap-2">
-          <button type="button" tabIndex={-1} onClick={() => step(-1)} aria-label={t("common.previous")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/10 hover:text-white">
-            <ChevronLeft size={16} />
-          </button>
-          <div className="flex gap-1">
-            {Array.from({ length: count }, (_, i) => (
-              <button
-                key={i}
-                type="button"
-                tabIndex={-1}
-                onClick={() => onPick(i)}
-                // Une position nommée (« À la une, 2 sur 8 »), plus « bouton 2 » (BUREAU-18).
-                aria-label={t("cinema.heroSlide", { n: i + 1, total: count })}
-                aria-current={i === index}
-                className="h-1 w-6 overflow-hidden rounded-full bg-white/25"
-              >
-                {i < index && <span className="block h-full w-full bg-white" />}
-                {i === index && <span key={runKey} className="block h-full animate-hero-fill bg-white" style={{ animationPlayState: running ? "running" : "paused" }} />}
-              </button>
-            ))}
-          </div>
-          <button type="button" tabIndex={-1} onClick={() => step(1)} aria-label={t("common.next")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/10 hover:text-white">
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      )}
+      {count > 1 && <HeroPager count={count} index={index} onPick={onPick} fill={{ running, runKey }} />}
     </div>
   );
 }
 
 /**
- * « ‹ À la une » : l'aperçu d'une affiche survolée a pris la place de la bannière des nouveautés,
- * et on y revient d'un clic (08/10/2026). Atteinte par la flèche du haut depuis la première rangée,
- * elle les ramène aussi, et rend le focus à « Lire ».
+ * `‹ ——— ›` : où en est la bannière des nouveautés, et de quoi la faire tourner.
+ *
+ * Les mêmes tirets, à la même place, sous la bannière et sous l'aperçu d'une affiche (27/12/2026,
+ * DECISIONS.md §52). L'aperçu portait une pastille « ‹ À la une » au-dessus du logo : un bouton retour
+ * posé dans le titre, pour un écran qu'on n'avait pas l'impression d'avoir quitté. Les tirets restent
+ * désormais là, éteints ; en toucher un ramène les nouveautés, sur ce titre-là.
  */
-export function HeroBackToSpotlight({ onBack }: { onBack: () => void }) {
+export function HeroPager({
+  count,
+  index,
+  onPick,
+  fill,
+}: {
+  count: number;
+  index: number;
+  onPick: (index: number) => void;
+  /** La bannière à l'écran : le trait actif se remplit. Absent sous un aperçu — aucun n'est montré. */
+  fill?: { running: boolean; runKey: string };
+}) {
   const t = useT();
+  const step = (delta: number) => onPick((index + delta + count) % count);
+  const arrow = "flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/10 hover:text-white";
   return (
-    <button
-      type="button"
-      data-tv-escape-up="hero"
-      onClick={onBack}
-      // Arrivée au clavier (↑ depuis la première rangée) : les nouveautés reviennent aussitôt, et le
-      // focus passe sur « Lire » — un seul geste pour entrer dans la bannière.
-      onFocus={onBack}
-      className="nav-glass inline-flex items-center gap-1.5 self-start rounded-full py-1.5 pl-2.5 pr-3.5 text-xs font-medium text-white transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-    >
-      <ChevronLeft size={14} aria-hidden />
-      {t("cinema.spotlight")}
-    </button>
+    <div className="flex items-center gap-2">
+      <button type="button" tabIndex={-1} onClick={() => step(-1)} aria-label={t("common.previous")} className={arrow}>
+        <ChevronLeft size={16} />
+      </button>
+      <div className="flex">
+        {Array.from({ length: count }, (_, i) => {
+          // Sous un aperçu, le tiret du titre laissé est la porte du clavier : ↑ depuis la première
+          // rangée y arrive (`useTvGridNav`), les nouveautés reviennent aussitôt et le focus passe
+          // sur « Lire » — un seul geste pour entrer dans la bannière.
+          const door = !fill && i === index;
+          return (
+            <button
+              key={i}
+              type="button"
+              tabIndex={door ? 0 : -1}
+              data-tv-escape-up={door ? "hero" : undefined}
+              onFocus={door ? () => onPick(i) : undefined}
+              onClick={() => onPick(i)}
+              // Une position nommée (« À la une, 2 sur 8 »), plus « bouton 2 » (BUREAU-18).
+              aria-label={t("cinema.heroSlide", { n: i + 1, total: count })}
+              aria-current={fill ? i === index : undefined}
+              // Le trait fait 4 px : la prise, elle, a la hauteur des flèches.
+              className="group/dash flex h-7 items-center px-0.5"
+            >
+              <span className="block h-1 w-6 overflow-hidden rounded-full bg-white/25 transition-colors group-hover/dash:bg-white/60">
+                {fill && i < index && <span className="block h-full w-full bg-white" />}
+                {fill && i === index && <span key={fill.runKey} className="block h-full animate-hero-fill bg-white" style={{ animationPlayState: fill.running ? "running" : "paused" }} />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" tabIndex={-1} onClick={() => step(1)} aria-label={t("common.next")} className={arrow}>
+        <ChevronRight size={16} />
+      </button>
+    </div>
   );
 }
 
@@ -313,14 +327,14 @@ export function HeroBackToSpotlight({ onBack }: { onBack: () => void }) {
 export function CinemaHero({
   item,
   banner,
-  onBack,
+  pager,
   onOpen,
 }: {
   item: CinemaMovie;
   /** La bannière des nouveautés : ses commandes (`HeroBannerControls`). Absent sur un aperçu. */
   banner?: React.ReactNode;
-  /** L'aperçu d'une affiche : revenir aux nouveautés (`HeroBackToSpotlight`). */
-  onBack?: () => void;
+  /** L'aperçu d'une affiche : les tirets qui ramènent aux nouveautés (`HeroPager`). */
+  pager?: React.ReactNode;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -349,7 +363,6 @@ export function CinemaHero({
           focus — au clavier, → ne marchait qu'une fois, et Entrée après un tour ne faisait rien
           (08/10/2026). `contents` : la colonne garde ses enfants directs pour son espacement. */}
       <div key={item.radarrId} className="contents">
-      {onBack && <HeroBackToSpotlight onBack={onBack} />}
       <HeroTitleLink onOpen={onOpen} title={item.title}>
         {/* Le titre écrit tient la place d'un logo en échec, le temps qu'il réessaie (`useImageRetry`). */}
         {item.logoUrl ? (
@@ -381,7 +394,12 @@ export function CinemaHero({
 
       {/* La distribution cède sa ligne aux commandes : elle reste dans la fiche, et la bannière n'a
           pas la hauteur des deux. */}
-      {banner ?? <HeroCastLine key={`cast-${item.radarrId}`} info={info} />}
+      {banner ?? (
+        <>
+          <HeroCastLine key={`cast-${item.radarrId}`} info={info} />
+          {pager}
+        </>
+      )}
     </div>
   );
 }

@@ -227,7 +227,12 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
         {/* Card preview header */}
         {(poster || title) && (
           <div
-            className="flex items-center gap-3 px-4 pb-3 border-b border-white/10 cursor-grab active:cursor-grabbing touch-none select-none"
+            // Centrée sur grand écran, la fenêtre n'a pas de poignée — et c'est elle qui tenait l'en-tête à
+            // distance du bord : l'affiche touchait le haut de la carte, rognée par son arrondi (27/12/2026).
+            // Sa propre marge, et le même retrait que les actions dessous.
+            className={`flex items-center gap-3 px-4 pb-3 border-b border-white/10 cursor-grab active:cursor-grabbing touch-none select-none ${
+              centerOnWide ? "sm:cursor-default sm:gap-4 sm:px-5 sm:pb-4 sm:pt-5" : ""
+            }`}
           >
             {poster && (
               // eslint-disable-next-line @next/next/no-img-element

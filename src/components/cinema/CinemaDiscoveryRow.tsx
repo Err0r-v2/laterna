@@ -26,9 +26,9 @@ const EDGE_FADE = {
  * Elle ne pilote pas la bannière : un titre qu'on ne possède pas n'a ni logo, ni fond, ni durée à
  * y afficher. Survol et focus la laissent donc **telle quelle**, sur le dernier titre de la
  * bibliothèque qu'elle montrait (14/10/2026). Ils la rendaient au carrousel : en descendant au
- * clavier d'un genre à la découverte, l'aperçu du film qu'on venait de quitter s'effaçait, la
- * pastille « ‹ À la une » avec lui, et un simple passage de souris faisait de même — un écran qui
- * se vide pour une affiche qui n'a rien à y mettre.
+ * clavier d'un genre à la découverte, l'aperçu du film qu'on venait de quitter s'effaçait, et un
+ * simple passage de souris faisait de même — un écran qui se vide pour une affiche qui n'a rien à y
+ * mettre.
  *
  * Quelles rangées vont dans quel onglet, et à quelle place : `discoveryRowsFor` (homeLayout),
  * commun avec le téléphone ; l'étiquette au-dessus du titre : `discoveryEyebrow`.

@@ -217,8 +217,8 @@ export function useTvGridNav(enabled = true) {
         focusCard(target[Math.min(colIdx, target.length - 1)], true);
       } else if (e.key === "ArrowUp" && activeRowIdx === 0) {
         // Top row: nowhere left to go within the grid — hand off to whatever wants to sit
-        // above it. La bannière d'abord (`data-tv-escape-up="hero"` : ses commandes, ou la pastille
-        // « ‹ À la une » sur un aperçu — 08/10/2026), puis la bascule Films / Séries.
+        // above it. La bannière d'abord (`data-tv-escape-up="hero"` : ses commandes, ou un tiret
+        // de `HeroPager` sous un aperçu), puis la bascule Films / Séries.
         const escapeTarget = escapeUp();
         if (escapeTarget) {
           e.preventDefault();
