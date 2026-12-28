@@ -2006,6 +2006,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.80.2",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Un film au son DTS ou TrueHD ne refuse plus de s'ouvrir quand la connexion met du temps à livrer son début.",
+        en: "A film with DTS or TrueHD sound no longer refuses to open when the connection is slow to deliver its beginning.",
+        es: "Una película con sonido DTS o TrueHD ya no se niega a abrirse cuando la conexión tarda en entregar su comienzo.",
+        de: "Ein Film mit DTS- oder TrueHD-Ton lässt sich auch dann öffnen, wenn die Verbindung den Anfang nur langsam liefert.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
