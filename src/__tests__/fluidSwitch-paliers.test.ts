@@ -60,17 +60,20 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
 const NEED = 20e6;
 const DT = 0.1;
 
-/** Un morceau du fichier : 1 Mio, compté une fois arrivé — sur un lien lent, rien ne se mesure pendant dix secondes. */
+/** Un morceau du fichier : 1 Mio. */
 const CHUNK_BITS = 8.4e6;
+/** Ce que le serveur a déjà mis en file pour un morceau quand on le coupe : cela passe avant la suite (mesuré, 28/12/2026). */
+const QUEUED_BITS = 0.5e6;
 
-/** `opening` : l'avance d'un film qui vient de s'ouvrir, l'original lu par six morceaux à la fois, et la demande qui passe par ce lien. */
-function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negotiate?: FluidHost["negotiate"]; opening?: number } = {}) {
+/** `full` : l'avance que le tampon peut garder, huit secondes pour un film très lourd. `opening` : l'avance d'un film qui vient de s'ouvrir, l'original lu par six morceaux à la fois, et la demande qui passe par ce lien. */
+function world({ webkit = false, negotiate, opening, full = 30 }: { webkit?: boolean; negotiate?: FluidHost["negotiate"]; opening?: number; full?: number } = {}) {
   let [mbps, lead] = [60, opening ?? 30];
   let [held, frozen] = [false, 0];
   let chunks: Load[] = [];
   let asks: Load[] = [];
   let arrivedAt = Date.now();
-  const spans: { from: number; to: number; bits: number }[] = [];
+  let [suspended, stale] = [false, 0];
+  const suspensions: boolean[] = [];
   small = opening === undefined ? null : (bits) => new Promise((done) => asks.push({ left: bits, since: Date.now(), done }));
   let playing: Session | null = null;
   let buffer = "ec-3";
@@ -82,6 +85,7 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
   const notes = new SlowLog();
   const video = { currentTime: 1000, duration: 7200, paused: false, seeking: false };
   const rebuildFails = { on: false };
+  const retrying = { on: false };
   const go = (how: string, session: Session | null, reload = false) => {
     passages.push({ at: Date.now() / 1000, how, to: session ? `${session.mediaBps / 1e6}` : "original", lead });
     playing = session;
@@ -91,6 +95,10 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     if (session?.loaded) lead += 3;
     fluid.joins += 1;
     return true;
+  };
+  const drop = (kept: number) => {
+    stale += QUEUED_BITS * Math.max(0, chunks.length - kept);
+    chunks = chunks.slice(0, kept);
   };
   const codecOf = (session: Session | null) => session?.codec ?? "ec-3";
   const fluid = {
@@ -106,14 +114,20 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     },
     gone: false,
     get awaitedMs() {
-      return opening === undefined ? 1 : chunks.length ? Date.now() - arrivedAt : 0;
+      return opening === undefined ? 1 : chunks.length || suspended ? Math.max(1, Date.now() - arrivedAt) : 0;
     },
     get stageAhead() {
       return staged !== null;
     },
     yieldLink: (yielded: boolean, now?: boolean) => {
       held = yielded;
-      if (now) chunks = chunks.slice(0, 1);
+      if (now) drop(1);
+    },
+    suspendOriginal: (wanted: boolean) => {
+      suspended = wanted;
+      suspensions.push(wanted);
+      if (wanted) drop(0);
+      return wanted;
     },
     joinIndex: () => (lead > 1.5 ? 0 : null),
     warmReload: () => {},
@@ -145,23 +159,12 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     video: () => video as unknown as HTMLVideoElement,
     needBps: () => NEED,
     measure: (ms) => {
-      if (opening !== undefined) {
-        const from = Date.now() - ms;
-        const seen = spans.filter((x) => x.to > from);
-        const over = (x: (typeof spans)[number]) => x.to - Math.max(x.from, from);
-        let [receivingMs, end] = [0, from];
-        for (const x of [...seen].sort((a, b) => a.from - b.from)) {
-          receivingMs += Math.max(0, x.to - Math.max(x.from, end));
-          end = Math.max(end, x.to);
-        }
-        return { bytes: seen.reduce((n, x) => n + ((x.bits / 8) * over(x)) / Math.max(1, x.to - x.from), 0), receivingMs } as never;
-      }
       const last = got.filter((g) => Date.now() - g.at <= ms);
       return { bytes: last.reduce((n, g) => n + g.bits / 8, 0), receivingMs: last.length * DT * 1000 } as never;
     },
     allowed: () => true,
     blocked: () => false,
-    unstable: () => false,
+    unstable: () => retrying.on,
     log: () => notes,
     trace: () => {},
     report: (fields) => void reports.push(fields),
@@ -179,7 +182,8 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     const light = playing;
     if (light && !light.next && lead < 27) light.next = { left: light.mediaBps * 3, since: Date.now(), done: () => {} };
     const joins = opened.flatMap((s) => s.joins.map((j) => [s, j] as const));
-    const original = !light && lead < 30;
+    if (light) suspended = false;
+    const original = !light && !suspended && lead < full;
     if (opening !== undefined) {
       if (light) chunks = [];
       else while (original && chunks.length < (held ? 1 : 6)) {
@@ -189,20 +193,18 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     }
     const reading = opening === undefined ? Number(original) : chunks.length;
     const flows = joins.length + Number(!!light?.next) + reading + asks.length + Number(!!staged);
-    const each = (mbps * 1e6 * DT) / Math.max(1, flows);
-    if (flows) got = [...got, { at: Date.now(), bits: each * flows }].slice(-200);
-    const seen = (l: Load, bits: number) => spans.push({ from: l.since, to: Date.now(), bits });
+    const each = stale > 0 ? 0 : (mbps * 1e6 * DT) / Math.max(1, flows);
+    stale = Math.max(0, stale - mbps * 1e6 * DT);
+    if (each && flows) arrivedAt = Date.now();
+    if (each && flows) got = [...got, { at: Date.now(), bits: each * flows }].slice(-200);
     for (const chunk of [...chunks])
       if (load(chunk, each)) {
         chunks = chunks.filter((c) => c !== chunk);
-        arrivedAt = Date.now();
-        seen(chunk, CHUNK_BITS);
         lead += CHUNK_BITS / NEED;
       }
     for (const ask of [...asks])
       if (load(ask, each)) {
         asks = asks.filter((a) => a !== ask);
-        seen(ask, 0.8e6);
       }
     for (const [session, join] of joins) if (load(join, each)) {
       session.loaded = true;
@@ -232,6 +234,8 @@ function world({ webkit = false, negotiate, opening }: { webkit?: boolean; negot
     notes,
     video,
     rebuildFails,
+    retrying,
+    suspensions,
     frozen: () => frozen,
     empty: () => void (lead = 0),
     to: () => passages.map((p) => p.to),
@@ -374,9 +378,9 @@ describe("une version trop lourde sur un lien effondré", () => {
     await w.until(() => w.fluidSwitch.state === "light", 12);
     expect(w.to()).toEqual(["6"]);
     await w.run(90, 0.5);
-    // 1,5 demandé sur ce que le segment en route laissait croire, puis repris plus bas sans avoir joué.
-    expect(w.asked.map((a) => a.bps).slice(1, 3)).toEqual([1_500_000, 600_000]);
-    expect(w.to()).toEqual(["6", "0.6", "0.35"]);
+    // 1,5 demandé sur ce que le lien venait de montrer, puis repris plus bas sans avoir joué.
+    expect(w.asked.map((a) => a.bps).slice(1, 3)).toEqual([1_500_000, 350_000]);
+    expect(w.to()).toEqual(["6", "0.35"]);
     expect(w.frozen()).toBeLessThan(10);
     w.fluidSwitch.close();
   });
@@ -404,12 +408,89 @@ describe("une chute juste après l'ouverture : peu d'avance, six morceaux de l'o
 
   it.each([
     [0.8, 10],
-    [0.5, 11],
+    // Trois secondes de négociation et cinq d'octets déjà en file, que rien n'arrête : un vrai lecteur fait un peu mieux (§210).
+    [0.5, 13],
   ])("à %s Mb/s, moins de %s secondes figées, et le palier que le lien porte", async (link, limit) => {
     const w = await fall(link);
     expect(w.frozen()).toBeLessThan(limit);
     expect(w.passages.length).toBeGreaterThan(0);
     expect(w.asked.at(-1)!.bps).toBeLessThanOrEqual(600_000);
+  });
+
+  it("l'original est coupé le temps que la version arrive, une seule fois, et une pause le rend", async () => {
+    const w = await fall(0.5);
+    expect(w.suspensions).toEqual([true]);
+    const back = world({ opening: 5 });
+    await back.run(4, 30);
+    await back.until(() => back.suspensions.length > 0, 0.5, 30);
+    // En pause, l'original a le temps d'arriver : il reprend aussitôt.
+    back.video.paused = true;
+    await back.run(1, 0.5);
+    expect(back.suspensions).toEqual([true, false]);
+    back.fluidSwitch.close();
+  });
+
+  it("un creux bref ne fait pas baisser la qualité quand l'avance suffit", async () => {
+    for (const [seconds, link] of [[3, 2], [5, 2], [5, 0.0001], [12, 2]]) {
+      const w = world({ opening: 30 });
+      await w.run(60, 60);
+      await w.run(seconds, link);
+      await w.run(60, 60);
+      expect(w.passages).toEqual([]);
+      expect(w.frozen()).toBe(0);
+      w.fluidSwitch.close();
+    }
+  });
+
+  it.each([
+    // Huit secondes au plus, comme un film de 64 Mb/s sur iPhone.
+    [8, 3, 2, 100],
+    [8, 5, 2, 100],
+    [8, 5, 0.0001, 100],
+    // Le lien revient pendant que le segment du raccord se charge : la version prête attend, l'original continue.
+    [14, 9, 2, 40],
+    [20, 13, 2, 40],
+    [16, 9, 8, 40],
+  ])("%s s d'avance au plus passent un creux de %s s à %s Mb/s sans changer d'image", async (full, seconds, link, usual) => {
+    const w = world({ opening: full, full });
+    await w.run(60, usual);
+    await w.run(seconds, link);
+    await w.run(60, usual);
+    expect(w.passages).toEqual([]);
+    expect(w.frozen()).toBe(0);
+    w.fluidSwitch.close();
+  });
+
+  it("un creux trop long pour l'avance : la version allégée, puis l'original vingt secondes plus tard", async () => {
+    const w = world({ opening: 8, full: 8 });
+    await w.run(60, 100);
+    await w.run(8, 2);
+    await w.run(60, 100);
+    expect(w.to()).toEqual(["1.5", "original"]);
+    expect(w.passages[1].at - w.passages[0].at).toBeLessThan(20);
+    w.fluidSwitch.close();
+  });
+
+  it("un creux qui a fait basculer rend l'original en moins d'une demi-minute", async () => {
+    const w = world({ opening: 5 });
+    await w.run(4, 30);
+    await w.until(() => w.fluidSwitch.state === "light", 1.2, 60);
+    await w.until(() => w.fluidSwitch.state === "original", 60, 30);
+    w.fluidSwitch.close();
+  });
+
+  it("une lecture reprise qui reçoit de nouveau n'est plus une coupure : la version prête sert à la même heure", async () => {
+    const fallen = async (retrying: boolean) => {
+      const w = world({ opening: 25 });
+      await w.run(20, 30);
+      await w.until(() => w.fluidSwitch.live().next?.kind === "ready", 0.8, 60);
+      const readyAt = Date.now() / 1000;
+      w.retrying.on = retrying;
+      await w.run(40, 0.8);
+      w.fluidSwitch.close();
+      return [w.passages.map((p) => [Math.round(p.at - readyAt), p.how, p.to]), w.frozen()];
+    };
+    expect(await fallen(true)).toEqual(await fallen(false));
   });
 
   it("un lien qui porte le film ne bascule jamais, même mesuré bas pendant l'ouverture", async () => {

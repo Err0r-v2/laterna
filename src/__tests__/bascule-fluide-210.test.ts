@@ -1,7 +1,7 @@
 // La bascule fluide (DECISIONS.md §210) : quand préparer, passer, revenir — et ce que rend un lecteur à deux sources.
 import { describe, expect, it } from "vitest";
 import type { LinkMeasure } from "@/lib/slowLink";
-import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, RAISE_AFTER_S, REST_WHEN_STOPPED_S, emptyInS, firstLighter, overtaken, readLink, recentBps, runningLate, starving, sustainedBps, switchLeadS, unseenBps, unseenLimitS, type FluidAction, type FluidTick, type Prepared, type SegmentFlow } from "@/lib/fluidPolicy";
+import { FluidPolicy, TrialPolicy, MAX_STAY_S, MIN_STAY_S, STAGE_SECONDS, EARLY_TRY_S, RAISE_AFTER_S, REST_WHEN_STOPPED_S, emptyInS, firstLighter, overtaken, readLink, recentBps, runningLate, starving, sustainedBps, switchLeadS, unseenBps, unseenLimitS, type FluidAction, type FluidTick, type Prepared, type SegmentFlow } from "@/lib/fluidPolicy";
 import { WeakLink } from "@/lib/fluidTrial";
 import { soundAsked } from "@/lib/fluidSwitch";
 import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
@@ -349,6 +349,22 @@ describe("d'une version allégée à l'autre", () => {
     // Un essai raté le renvoie loin : en attendant, on monte.
     for (let i = 0; i < 4; i++) policy.stageFailed(50);
     expect(policy.light(playing({ now: 80, ...best }))).toBe("raise");
+  });
+
+  it("l'avance aussitôt refaite : l'original s'essaie dès quinze secondes, une fois ; un essai raté rend l'attente habituelle", () => {
+    const easy = { leadS: 26, linkBps: 60e6, lightBps: 1.5e6, flow: flow([0.5, 0.5, 0.5], 5) };
+    expect(started().light(playing({ now: EARLY_TRY_S - 1, ...easy }))).not.toBe("stage");
+    expect(started().light(playing({ now: EARLY_TRY_S, ...easy }))).toBe("stage");
+    const policy = started();
+    policy.stageFailed(EARLY_TRY_S);
+    expect(policy.light(playing({ now: EARLY_TRY_S + 5, ...easy }))).not.toBe("stage");
+  });
+
+  it("plus aucun palier au-dessus, et des segments trop courts pour montrer tout le lien : l'original s'essaie quand même", () => {
+    // Film de 20 Mb/s, version à 15 qui arrive cinq fois plus vite qu'elle ne se joue, lien mesuré à 9.
+    const top = { linkBps: 9e6, lightBps: 15e6, now: MIN_STAY_S };
+    expect(started().light(playing({ ...top, flow: flow([0.6, 0.6, 0.6], 15) }))).toBe("stage");
+    expect(started().light(playing({ ...top, flow: flow([2, 2, 2], 15) }))).not.toBe("stage");
   });
 
   it("une rechute dans la minute double l'attente avant de remonter ; une montée tenue, non", () => {

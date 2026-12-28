@@ -75,6 +75,11 @@ export const STAGE_MAX_BYTES = 48e6;
 export const STAGE_LIMIT_S = 25;
 /** Sous cette part du besoin, inutile d'essayer : le lien se mesure déjà sur les segments allégés. */
 const TRY_SHARE = 0.7;
+/** Quand il ne reste que l'original au-dessus, un débit lu sur de courts segments suffit à l'essayer : il est lu deux fois trop bas. */
+const LONE_SHARE = 0.4;
+/** Le premier essai, quand la version allégée a aussitôt refait toute l'avance : le lien ne faiblissait que le temps d'un creux. */
+export const EARLY_TRY_S = 15;
+const REFILLED_LEAD_S = 24;
 /** Un retour suivi d'une bascule en moins de ce temps était une erreur : l'attente suivante double. */
 const FAILED_RETURN_S = 180;
 /**
@@ -176,6 +181,12 @@ export function sustainedBps({ arrivals, waitS }: SegmentFlow): number | null {
   if (waitS > (arrivals.at(-1)?.durationS ?? 0)) return null;
   const last = arrivals.slice(-RAISE_SEGMENTS).map((a) => a.receivingBps);
   return last.length < RAISE_SEGMENTS ? null : last.sort((a, b) => a - b)[RAISE_SEGMENTS >> 1];
+}
+
+/** Les trois derniers segments sont arrivés deux fois plus vite qu'ils ne se jouent. */
+function effortless({ arrivals, waitS }: SegmentFlow): boolean {
+  const last = arrivals.slice(-RAISE_SEGMENTS);
+  return last.length === RAISE_SEGMENTS && last.every((a) => a.tookS <= a.durationS / 3) && waitS <= last[0].durationS / 3;
 }
 
 /** Un filet d'octets se mesure quand il a coulé assez longtemps. En dessous, plus rien n'arrive. */
@@ -389,12 +400,25 @@ export class FluidPolicy {
     if (late) return now >= this.restUntil ? "lower" : "none";
     // Un essai de l'original en pleine chute mangeait vingt secondes d'avance avant de renoncer (28/12/2026).
     if (flow && flow.waitS > (flow.arrivals.at(-1)?.durationS ?? SLOW_FOR_S)) return "none";
-    const original = linkBps !== null && linkBps >= TRY_SHARE * this.needBps;
-    if (original && now >= this.nextTryAt && leadS >= STAGE_LEAD_S) return "stage";
+    const lone = flow !== undefined && lightBps !== null && this.onlyOriginalLeft(flow, lightBps);
+    const original = (linkBps !== null && linkBps >= TRY_SHARE * this.needBps) || lone;
+    // Après un simple creux, le premier essai n'attend pas quarante secondes ; un essai déjà fait, ou un retour qui n'a pas tenu, si.
+    const early = this.lightAt !== null && this.nextTryAt === this.lightAt + MIN_STAY_S && now - this.lightAt >= EARLY_TRY_S && leadS >= REFILLED_LEAD_S;
+    if (original && (early || now >= this.nextTryAt) && leadS >= STAGE_LEAD_S) return "stage";
     if (!flow || lightBps === null || leadS < RAISE_LEAD_S || now - this.movedAt < this.raiseAfterS) return "none";
     // Le lien porte l'original et son essai est proche : c'est lui qu'on attend, un palier de plus ne ferait que passer.
-    if (original && linkBps >= STAGE_RATIO * this.needBps && this.nextTryAt - now <= RAISE_AFTER_S) return "none";
+    if (original && linkBps !== null && linkBps >= STAGE_RATIO * this.needBps && this.nextTryAt - now <= RAISE_AFTER_S) return "none";
     return nextHeavier(sustainedBps(flow), this.needBps, { targetBps: lightBps, tier: 1 }) ? "raise" : "none";
+  }
+
+  /**
+   * Plus aucun palier au-dessus, et la version qui joue arrive bien plus vite qu'elle ne se joue : seul l'original peut dire ce que le
+   * lien porte. Un segment court finit avant que la connexion ait pris sa vitesse ; 100 Mb/s s'y lisaient 40, et un film de 64 ne
+   * revenait jamais (28/12/2026). Un essai manqué allonge l'attente du suivant, comme les autres.
+   */
+  private onlyOriginalLeft(flow: SegmentFlow, lightBps: number): boolean {
+    const bps = sustainedBps(flow);
+    return bps !== null && bps >= LONE_SHARE * this.needBps && effortless(flow) && nextHeavier(bps, this.needBps, { targetBps: lightBps, tier: 1 }) === null;
   }
 
   /** Une montée n'a pas tenu, ou n'a pas abouti : la suivante attend deux fois plus. */

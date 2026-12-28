@@ -22,9 +22,13 @@ const LIST_BITS = 0.8e6;
 /** Le poids des segments autour de leur moyenne : le pire mesuré pèse 1,34 fois son palier. */
 const WEIGHTS = [1.0, 0.85, 1.3, 0.9, 1.1, 0.8, 1.05];
 const SEGMENT_S = 3;
-/** Le fichier se lit par morceaux de 1 Mio, six à la fois, mesurés une fois arrivés : un lien tombé à 0,5 n'en finit aucun en 90 s. */
+/** Le fichier se lit par morceaux de 1 Mio, six à la fois : un lien tombé à 0,5 n'en finit aucun en 90 s. */
 const CHUNK_BITS = 8.4e6;
 const CHUNKS = 6;
+/** Ce que le serveur a déjà mis en file pour chaque morceau quand on le coupe : cela passe avant tout le reste (mesuré, 28/12/2026). */
+const QUEUED_BITS = 0.5e6;
+/** Comme dans `fluidSwitch.ts`. */
+const CUT_LEAD_S = 3;
 /** Démarrage lent de TCP : un petit segment finit avant que la connexion ait pris sa vitesse. */
 const rampS = (bps: number) => Math.max(0, RTT_S * Math.log2((bps * RTT_S) / 8 / 14600));
 
@@ -41,7 +45,6 @@ interface Prepared {
   ready: boolean;
   raising: boolean;
   overtaken?: boolean;
-  alone?: boolean;
 }
 const transfer = (bits: number, link: number): Transfer => ({ total: bits, left: bits, ramp: link > 0 ? rampS(link) : 0, took: 0 });
 /** Ce qui passe en `DT` ; vrai une fois tout arrivé. */
@@ -61,7 +64,7 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
   let [lead, frozen, idle, segments] = [opening ?? maxLead, 0, opening === null, 0];
   /** À l'ouverture, l'original morceau par morceau ; ailleurs, un flux continu suffit. */
   let chunks: Transfer[] = [];
-  let [chunkAt, preparedAt, restarted] = [0, 0, false];
+  let [chunkAt, preparedAt, restarted, cut, stale] = [0, 0, false, false, 0];
   let mode = null as LighterStep | null;
   let segment = null as Transfer | null;
   let prep = null as Prepared | null;
@@ -83,9 +86,6 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     }
     return { bytes, receivingMs: receivingS * 1000 };
   };
-  const whole = (load: Transfer, t: number) => {
-    if (opening !== null) received.push({ from: t - load.took, to: t, bits: load.total });
-  };
   const moved = (t: number, to: LighterStep | null, how = "") => {
     events.push({ t, text: `${Math.round(t)} s ${name(mode)}→${name(to)}${how}` });
     [mode, segment, arrivals] = [to, null, []];
@@ -97,38 +97,40 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     // Tout ce qui se charge se partage le lien.
     idle = idle ? lead > maxLead - 1 : lead >= maxLead;
     if (mode && !segment && lead < 27) segment = transfer(mode.targetBps * SEGMENT_S * WEIGHTS[segments++ % WEIGHTS.length], bps);
-    const original = !mode && !idle;
+    if (mode || !prep) cut = false;
+    const original = !mode && !idle && !cut;
     const listing = prep !== null && !prep.ready && prep.list.left > 0;
     if (opening !== null) {
       // Une préparation demande à l'original de se taire : ce qui est déjà parti continue, sauf coupé.
       const running = prep !== null && !prep.ready;
-      if (mode) chunks = [];
+      const before = chunks.length;
+      if (mode || cut) chunks = [];
       else if (join || (hurried && running && lead <= P.SILENT_LEAD_S && t - preparedAt >= 3)) chunks = chunks.slice(0, 1);
+      if (cut) stale += QUEUED_BITS * before;
       if (original && chunks.length === 0) chunkAt = t;
       while (original && chunks.length < (running || join ? 1 : CHUNKS)) chunks.push(transfer(CHUNK_BITS, 0));
     }
     const sharing = (opening === null ? Number(original) : chunks.length) + Number(segment !== null) + Number(join !== null) + Number(listing) + Number(stage !== null);
-    const each = bps / Math.max(1, sharing);
-    if (opening === null && sharing > 0 && bps > 0) received.push({ from: t - DT, to: t, bits: bps * DT });
+    const each = stale > 0 ? 0 : bps / Math.max(1, sharing);
+    stale = Math.max(0, stale - bps * DT);
+    if (sharing > 0 && each > 0) received.push({ from: t - DT, to: t, bits: bps * DT });
     received = received.filter((r) => t - r.to <= 15).sort((x, y) => x.from - y.from);
     if (original && opening === null) lead += (each * DT) / needBps;
     for (const chunk of chunks)
       if (pass(chunk, each)) {
-        whole(chunk, t);
         chunkAt = t;
         lead += CHUNK_BITS / needBps;
       }
     chunks = chunks.filter((c) => c.left > 0);
     if (segment && pass(segment, each)) {
       const { total, took } = segment;
-      whole(segment, t);
       arrivals = [...arrivals, { durationS: SEGMENT_S, tookS: took, bps: total / took, receivingBps: total / took }].slice(-6);
       segment = null;
       lead += SEGMENT_S;
     }
     if (prep && !prep.ready) {
       if (listing) {
-        if (pass(prep.list, each)) whole(prep.list, t);
+        pass(prep.list, each);
       }
       else if ((prep.encodeS -= DT) <= 0) prep.ready = true;
       if (prep.ready) spare = null;
@@ -145,9 +147,13 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
         stage = null;
       }
     }
+    if (join && !mode && pass({ ...join.load }, each) && P.readLink(measure(t, 2), null).bps !== null && P.readLink(measure(t, 2), null).bps! >= P.STAGE_RATIO * needBps) {
+      // Le lien est revenu pendant ce segment : la version reste prête, l'original continue.
+      prep = { step: join.step, encodeS: 0, list: transfer(0, 0), ready: true, raising: false };
+      join = null;
+    }
     if (join && pass(join.load, each)) {
       const { step, raising, load } = join;
-      whole(load, t);
       moved(t, step);
       lead += SEGMENT_S;
       if (flows) arrivals = [{ durationS: SEGMENT_S, tookS: load.took, bps: load.total / load.took, receivingBps: load.total / load.took }];
@@ -163,17 +169,20 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     const link15 = P.readLink(measure(t, 15), null).bps;
     const recent = P.readLink(measure(t, 15), measure(t, 4));
     const quiet = recent.quiet && !(idle && !mode) && (opening === null || mode !== null || t - chunkAt >= 2);
-    // Un morceau encore en route a partagé le lien sans être mesuré (`FluidSwitch.wholeLink`).
-    if (hurried && opening !== null && !mode && chunks.length > 0 && t - chunkAt >= 4 && recent.bps !== null) recent.bps *= 2;
+    const last = measure(t, 2);
+    const latest = last.receivingMs >= 200 && last.bytes >= 32 * 1024 ? (last.bytes * 8000) / last.receivingMs : null;
+    const back = latest !== null && latest >= P.STAGE_RATIO * needBps;
+    const choice = quiet || recent.bps === null ? null : Math.min(recent.bps, latest ?? recent.bps);
+    cut = !mode && prep !== null && (cut ? !back : lead <= CUT_LEAD_S && (choice === null || choice < needBps / 4));
     const start = (step: LighterStep | null, raising = false) => {
       if (!step) return;
       if (prep?.ready) spare = prep;
       preparedAt = hurried && quiet ? t - 3 : t;
-      prep = { step, encodeS: ENCODE_S, list: transfer(LIST_BITS, 0), ready: false, raising, alone: quiet || P.starving?.(lead, recent.bps) };
+      prep = { step, encodeS: ENCODE_S, list: transfer(LIST_BITS, 0), ready: false, raising };
     };
-    if (hurried && prep && !prep.ready && !mode && prep.alone && !quiet && !restarted && P.starving(lead, recent.bps)) {
-      const lower = lighterOf(recent.bps, needBps, prep.step, null, lead);
-      if (lower) {
+    if (hurried && prep && !prep.ready && !mode && !restarted && P.starving(lead, choice)) {
+      const lower = lighterOf(choice, needBps, prep.step, null, lead);
+      if (lower && lower.targetBps < prep.step.targetBps) {
         restarted = true;
         prep = null;
         start(lower);
@@ -217,8 +226,7 @@ export function run(needBps: number, link: (t: number) => number, maxLead: numbe
     const action = playing ? policy.light(tick) : policy.original(tick);
     const going = action === "spare" ? spare : prep;
     if (action === "prepare" || (action === "lower" && !playing)) {
-      const bpsNow = quiet && (hurried || policy.settled) ? null : recent.bps;
-      start(lighterOf(bpsNow, needBps, prep?.step ?? null, null, lead));
+      start(lighterOf(choice, needBps, prep?.step ?? null, null, lead));
     } else if (action === "lower") start(nextLighter(flows ? P.recentBps(flow, playing!.targetBps) : lightLink, needBps, playing));
     else if (action === "raise") start(S.nextHeavier(P.sustainedBps(flow), needBps, playing), true);
     else if (action === "cancel") prep = null;
@@ -262,6 +270,11 @@ const CASES: [string, number, number, (t: number) => number, number?][] = [
   ["creux de 8 s à 0,3 (film 64)", 64e6, 8, (t) => (t >= 60 && t < 68 ? 0.3e6 : 100e6)],
   ["coupure de 25 s, puis 60 (film 20)", 20e6, 30, (t) => (t >= 60 && t < 85 ? 0 : 60e6)],
   ["bon lien (film 20)", 20e6, 30, () => 60e6],
+  ...[3, 5, 8].map((s): [string, number, number, (t: number) => number] => [`creux de ${s} s à 2 (film 64)`, 64e6, 8, (t) => (t >= 60 && t < 60 + s ? 2e6 : 100e6)]),
+  ["coupure de 5 s (film 64)", 64e6, 8, (t) => (t >= 60 && t < 65 ? 0 : 100e6)],
+  ["creux de 3 s à 2, toutes les 20 s (64)", 64e6, 8, (t) => (t >= 60 && t % 20 < 3 ? 2e6 : 100e6)],
+  ["creux de 5 s à 2, toutes les 20 s (64)", 64e6, 8, (t) => (t >= 60 && t % 20 < 5 ? 2e6 : 100e6)],
+  ["creux de 12 s à 2 (film 20)", 20e6, 30, (t) => (t >= 60 && t < 72 ? 2e6 : 60e6)],
 ];
 for (const [label, need, lead, link, opening] of CASES) {
   const { frozen, events, worst, spent } = run(need, link, lead, Number(process.env.SECONDES ?? 300), opening ?? null);
