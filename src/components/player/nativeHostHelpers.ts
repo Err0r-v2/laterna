@@ -211,6 +211,27 @@ export function jellyfinSubtitleIndex(
 }
 
 /**
+ * Les pistes que le lecteur serveur jouait en rendant le film au natif (§78, `sessionBackToNative`), retrouvées parmi
+ * celles du fichier. `null` : rien d'emporté, les préférences du compte décident — elles reprenaient la main sur une
+ * langue choisie pendant la version allégée. Une piste introuvable rend `null` pour elle, jamais une voisine.
+ */
+export function carriedTracks(
+  carried: { audio: number | undefined; subtitle: number | null | undefined },
+  audio: Pick<PlayerTrack, "number">[],
+  subtitles: PlayerTrack[],
+  info: Pick<DirectPlayInfo, "audio" | "embeddedSubtitleIndexes" | "externalSubtitles">
+): { audio: number | null; subtitle: number | null } | null {
+  if (carried.audio === undefined && carried.subtitle === undefined) return null;
+  const externals = info.externalSubtitles ?? [];
+  const wanted = carried.subtitle ?? null;
+  const numbers = [...subtitles.map((track) => track.number), ...externals.map((external) => external.id)];
+  return {
+    audio: carried.audio === undefined ? null : (audio.find((track) => jellyfinAudioIndex(audio, info.audio, track.number) === carried.audio)?.number ?? null),
+    subtitle: wanted === null ? null : (numbers.find((number) => jellyfinSubtitleIndex(number, subtitles, info.embeddedSubtitleIndexes, externals) === wanted) ?? null),
+  };
+}
+
+/**
  * Le sous-titre que le téléphone montre, à incruster dans l'image du téléviseur (`castSubtitle.ts`).
  *
  * `undefined` sans sous-titre, pour une piste en cours de génération (Jellyfin ne la connaît pas

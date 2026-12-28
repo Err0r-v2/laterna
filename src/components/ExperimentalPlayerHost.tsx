@@ -156,7 +156,7 @@ import {
   trueHdThreadFacts,
   castSubtitleOf,
   generationMenu,
-  jellyfinAudioIndex,
+  carriedTracks, jellyfinAudioIndex,
   jellyfinSubtitleIndex,
   leadAt,
   rebuildLine,
@@ -1977,6 +1977,15 @@ export function ExperimentalPlayerHost({
        */
       delivered?: (track: PlayerTrack) => { channels: number; copied: boolean }
     ): number | null => {
+      // Rendu par le lecteur serveur, lien revenu (§78) : ses pistes d'abord, une seule fois elles aussi.
+      const untouched = !preferencesAppliedRef.current && wantedAudioRef.current === null && wantedSubtitleRef.current === null;
+      const carried = untouched ? carriedTracks({ audio: session.initialAudioStreamIndex, subtitle: session.reloadCarry?.subtitleStreamIndex }, audio, subtitles, info) : null;
+      if (carried) {
+        preferencesAppliedRef.current = true;
+        trace(`pistes du lecteur serveur : audio ${carried.audio ?? "inchangée"}, sous-titres ${carried.subtitle ?? "aucun"}`);
+        if (carried.subtitle !== null) chooseSubtitle(carried.subtitle, info.externalSubtitles ?? []);
+        return carried.audio;
+      }
       const preferences = playbackState?.preferences ?? null;
       if (!preferences || preferencesAppliedRef.current || wantedAudioRef.current !== null || wantedSubtitleRef.current !== null) return null;
       // Une fois par lecteur. `null` dans les deux refs voulait dire à la fois « jamais choisi » et
@@ -2786,7 +2795,8 @@ export function ExperimentalPlayerHost({
   // ils ne dépendent que de `ref`, de `slowLog` et de `itemId`.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent]);
+  // Les deux pistes rendues par le lecteur serveur (§78) : des nombres, fixés eux aussi pour la vie de ce lecteur.
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent, session.initialAudioStreamIndex, session.reloadCarry?.subtitleStreamIndex]);
 
   useNativeRecovery({
     path,

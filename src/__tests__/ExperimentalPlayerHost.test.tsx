@@ -353,10 +353,11 @@ import { meterOpeningRequest } from "@/lib/slowLink";
 import { forgetLighterCarry } from "@/lib/playbackQuality";
 import { noteFetchRetrying, noteFetchSettled, resetNetworkTrouble } from "@/lib/networkTrouble";
 import { writePlaybackQuality } from "@/lib/playbackQuality";
+import type { PlaybackSession } from "@/components/PlaybackProvider";
 
 const onFallback = vi.fn();
 
-function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean }> = {}) {
+function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "reloadCarry"> }> = {}) {
   return (
     <ExperimentalPlayerHost
       session={
@@ -366,6 +367,7 @@ function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" |
           resumeAt: over.resumeAt ?? null,
           ...(over.startPaused ? { startPaused: true } : {}),
           ...(over.bench ? { bench: true } : {}),
+          ...over.carried,
         } as never
       }
       mode={over.mode ?? "full"}
@@ -397,7 +399,7 @@ async function untilSettled(check: () => void, turns = 200): Promise<void> {
   check();
 }
 
-function mount(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean }> = {}) {
+function mount(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "reloadCarry"> }> = {}) {
   return render(player(over));
 }
 
@@ -1389,6 +1391,23 @@ describe("les préférences du compte Jellyfin", () => {
     mount();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/sub.vtt", expect.anything()));
     vi.unstubAllGlobals();
+  });
+
+  // Le lien revenu, le lecteur serveur rend le film (§78) : les pistes choisies pendant la version allégée restent.
+  it.each([
+    ["la piste et le sous-titre joués là-bas passent avant ceux du compte", 2, 3, 2, 5],
+    ["des sous-titres éteints là-bas le restent", 2, null, 2, null],
+  ])("rendu par le lecteur serveur : %s", async (_, audio, subtitle, number, shown) => {
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }], embeddedSubtitleIndexes: [3] }), error: undefined };
+    viewerState = { resumeSeconds: 0, preferences: { ...preferences, subtitleMode: subtitle === null ? "Always" : "None" } };
+    const rebuilt = fakeRemux({ currentAudioTrack: number });
+    nextProbe = () => ({ path: "remux", start: async () => (probes.length === 1 ? remux : rebuilt), discard: vi.fn() });
+    mount({ carried: { initialAudioStreamIndex: audio, reloadCarry: { subtitleStreamIndex: subtitle } } });
+    await waitFor(() => expect(probes).toHaveLength(2));
+    expect(probes[1]).toMatchObject({ audioTrackNumber: number });
+    await waitFor(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
+    if (shown === null) expect(rebuilt.selectSubtitleTrack).not.toHaveBeenCalledWith(5);
+    else expect(rebuilt.selectSubtitleTrack).toHaveBeenCalledWith(shown);
   });
 
   it("se passe très bien de préférences quand le serveur n'en donne pas", async () => {
