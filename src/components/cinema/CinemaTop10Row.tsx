@@ -16,6 +16,8 @@ interface Top10Item {
   posterUrl: string | null;
   title: string;
   addedAt: string | null;
+  /** Tendances du jour seulement : `null` quand le titre n'est pas dans la bibliothèque. */
+  libraryId?: number | null;
 }
 
 // The desktop Top 10 rail. Generic over the item type so the movie and series tabs share one
@@ -34,7 +36,7 @@ function Top10Row<T extends Top10Item>({
   rowIndex = 0,
   items,
   idOf,
-  cardWidthClassName,
+  missingLabel,
   onFocusItem,
   onSelectItem,
 }: {
@@ -43,8 +45,10 @@ function Top10Row<T extends Top10Item>({
   rowIndex?: number;
   items: T[];
   idOf: (item: T) => number;
-  cardWidthClassName: string;
-  onFocusItem: (item: T) => void;
+  /** Le texte de la pastille d'un titre absent. */
+  missingLabel?: string;
+  /** Absent pour les tendances : comme la découverte, elles ne touchent pas la bannière. */
+  onFocusItem?: (item: T) => void;
   onSelectItem: (item: T) => void;
 }) {
   // Un classement qui change à l'arrivée des données fraîches : les affiches glissent à leur rang,
@@ -72,7 +76,8 @@ function Top10Row<T extends Top10Item>({
             showNewBadge={false}
             rowKey={rowKey}
             index={i}
-            onFocusItem={() => onFocusItem(item)}
+            onFocusItem={onFocusItem && (() => onFocusItem(item))}
+            missingLabel={item.libraryId === null ? missingLabel : undefined}
             onSelectItem={() => onSelectItem(item)}
           />
         ))}

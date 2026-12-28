@@ -43,6 +43,7 @@ import { unresolvedSheetRequest, useRepairUnresolvedSheet } from "@/lib/useRepai
 import { useCatalogueRefresh } from "@/lib/useCatalogueRefresh";
 import { catalogueRanks, useCatalogueRow } from "@/lib/useCatalogueRow";
 import { useRetainedTitle, useRetiredTitleGuard } from "@/lib/useRetainedTitle";
+import { trendingTop10, type TrendingCard, type TrendingTop10 } from "@/lib/homeTop10";
 import { top10Label, genreLabel } from "@/lib/top10Label";
 import {
   accountScreenOpen,
@@ -210,11 +211,12 @@ export function CinemaMobileClient() {
   const short = useIsShortViewport();
   const wide = useIsTablet();
   // Les mêmes rangées de découverte que sur grand écran, en bas de page — voir la route.
-  const { data: discovery } = useSWR<PlayerDiscoverPayload>("/api/player/discover", fetcher, {
+  const { data: discovery, error: discoveryError } = useSWR<PlayerDiscoverPayload>("/api/player/discover", fetcher, {
     revalidateOnFocus: false,
   });
 
   // Voir `cinemaOpen` : cette décision était écrite ici *et* sur le bureau, mot pour mot.
+  const trending = useMemo(() => trendingTop10(discovery, Boolean(discoveryError)), [discovery, discoveryError]);
   const openDiscovery = useCallback((item: DiscoveryItem) => openDiscoveryItem(item), []);
 
   const { data: movies, error: moviesError, isLoading: moviesLoading } = useSWR<CinemaMoviesPayload>(
@@ -815,6 +817,7 @@ export function CinemaMobileClient() {
               myList={tab === "series" ? myListSeries : myListMovies}
               myListPending={myListPending}
               discoveryRows={discovery?.rows}
+              trending={trending}
               onSelect={openHero}
               onDiscover={openDiscovery}
             />
@@ -1005,7 +1008,10 @@ const PosterRow = memo(PosterRowInner) as typeof PosterRowInner;
 
 /** Un classement absent : une liste vide stable, pour que la rangée ne la croie pas neuve à chaque rendu. */
 const NO_TITLES: (CinemaMovie | CinemaSeries)[] = [];
-const top10Key = (item: CinemaMovie | CinemaSeries) => String(itemId(item));
+/** Le classement est celui des tendances du jour ou celui de la bibliothèque (`homeTop10`). */
+type Top10Entry = CinemaMovie | CinemaSeries | TrendingCard;
+const isTrending = (item: Top10Entry): item is TrendingCard => "libraryId" in item;
+const top10Key = (item: Top10Entry) => String(isTrending(item) ? item.tmdbId : itemId(item));
 
 /**
  * Une rangée de découverte : les mêmes affiches, avec une pastille sur ce qu'on n'a pas encore.
@@ -1067,6 +1073,7 @@ export const MobileTabRows = memo(function MobileTabRows({
   myList,
   myListPending,
   discoveryRows,
+  trending = null,
   onSelect,
   onDiscover,
 }: {
@@ -1075,6 +1082,8 @@ export const MobileTabRows = memo(function MobileTabRows({
   myList: (CinemaMovie | CinemaSeries)[];
   myListPending: boolean;
   discoveryRows: PlayerDiscoverPayload["rows"] | undefined;
+  /** Le Top 10 des tendances ; `null`, celui de la bibliothèque (`trendingTop10`). */
+  trending?: TrendingTop10 | null;
   onSelect: (item: CinemaMovie | CinemaSeries) => void;
   onDiscover: (item: DiscoveryItem) => void;
 }) {
@@ -1082,7 +1091,7 @@ export const MobileTabRows = memo(function MobileTabRows({
   const { locale } = useLocale();
   // Le classement suit ses données fraîches en glissant, comme les autres rangées.
   const top10Track = useRef<HTMLDivElement>(null);
-  const top10: (CinemaMovie | CinemaSeries)[] = payload?.top10 ?? NO_TITLES;
+  const top10: Top10Entry[] = trending ? trending[tab] : payload?.top10 ?? NO_TITLES;
   // La même règle que toute rangée du catalogue : `useCatalogueRow` (DECISIONS.md §96).
   const top10Row = useCatalogueRow(top10Track, top10, top10Key);
   const top10Ranks = catalogueRanks(top10Row.shown, top10Row.leaving, top10Key);
@@ -1106,10 +1115,10 @@ export const MobileTabRows = memo(function MobileTabRows({
       {/* Deux titres au moins : sous Reprendre ; sinon sous les derniers ajouts — `myListGoesLate`. */}
       {!myListGoesLate(myList.length) && myListRow}
       {top10Row.shown.length > 0 && (
-        <MobileRow label={top10Label(payload?.top10Theme ?? null, t)} trackRef={top10Track}>
+        <MobileRow label={trending ? t("cinema.top10Trending") : top10Label(payload?.top10Theme ?? null, t)} trackRef={top10Track}>
           {top10Row.shown.map((item, i) => (
             <CinemaTop10Card
-              key={itemId(item)}
+              key={top10Key(item)}
               rank={top10Ranks[i]}
               title={item.title}
               posterUrl={item.posterUrl}
@@ -1117,8 +1126,9 @@ export const MobileTabRows = memo(function MobileTabRows({
               widthClassName={POSTER_WIDTH}
               showNewBadge={false}
               numberFontSize="4.5rem"
-              backdropUrl={item.backdropUrl}
-              onSelectItem={() => onSelect(item)}
+              backdropUrl={isTrending(item) ? undefined : item.backdropUrl}
+              missingLabel={isTrending(item) && item.libraryId === null ? t("player.notInLibrary") : undefined}
+              onSelectItem={() => (isTrending(item) ? onDiscover(item) : onSelect(item))}
             />
           ))}
         </MobileRow>

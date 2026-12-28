@@ -37,6 +37,9 @@ vi.mock("@/lib/api-helpers", () => ({
   withErrorHandling: async (fn: () => Promise<unknown>) => Response.json(await fn()),
 }));
 
+const home = vi.hoisted(() => ({ trendingTop10: false }));
+vi.mock("@/lib/config", () => ({ config: { home } }));
+
 import { GET } from "@/app/api/player/discover/route";
 
 const req = { cookies: { get: () => ({ value: "x" }) } } as unknown as NextRequest;

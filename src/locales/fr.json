@@ -2847,6 +2847,7 @@
     "myList": "Ma liste",
     "recentlyAdded": "Récemment ajoutés",
     "top10": "Top 10 du jour",
+    "top10Trending": "Top 10 tendances du jour",
     "newBadge": "Nouveau",
     "newSeriesBadge": "Nouvelle série",
     "newSeasonBadge": "Nouvelle saison",
@@ -3543,6 +3544,7 @@
       "CAST_RECEIVER_APP_ID": "Récepteur Chromecast (identifiant d'application, vide = celui de Google)",
       "CHROMECAST_FOR_EVERYONE": "Diffusion Chromecast pour tous les comptes (sinon administrateurs seulement)",
       "HOME_CONTINUE_HERO": "Afficher les reprises dans la bannière d'accueil",
+      "HOME_TRENDING": "Top 10 des tendances du jour, avec les titres que vous n'avez pas (sinon, le Top 10 de votre bibliothèque)",
       "NEW_ACCOUNT_BLOCKED_TAGS": "Tags bloqués des nouveaux comptes (séparés par des virgules)",
       "VAPID_SUBJECT": "Contact des notifications (mailto:…)",
       "TRUSTED_PROXIES": "Relais de confiance",
@@ -3733,6 +3735,10 @@
     },
     "diffusion": {
       "hint": "Le Chromecast et les téléchargements gardés sur l'appareil. Appliqué sans redémarrage."
+    },
+    "home": {
+      "title": "Page d'accueil",
+      "why": "Ce que montre l'accueil, pour tous les comptes."
     },
     "cast": {
       "title": "Chromecast",

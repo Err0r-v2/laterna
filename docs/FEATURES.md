@@ -83,7 +83,7 @@ bottom:
 | **Spotlight** | A full-bleed banner rotating through the latest additions, with the TMDB title logo when there is one. On desktop it carries **Play** and **More info** and a row of dashes to move between titles, all reachable with the arrow keys; moving over a card turns it into a preview of that card, and a « Spotlight » pill brings the rotation back. On a phone it is a carousel of whole posters with their neighbours peeking at the edges, looping from the last to the first; touching the poster opens its page. |
 | **Continue watching** | Films in progress and the next episode of each series, the most recently played first, with the time left. A series whose first episode was never started is left out. |
 | **My list** | What you saved. With fewer than two titles it moves further down, just above the genres. |
-| **Top 10 today** | A daily ranked selection from the library — a genre, a decade, a pairing — by the IMDb rating the app already caches. |
+| **Top 10 trending today** | TMDB's trends of the day, owned or not — films already out digitally or on disc only. A title you don't have opens a request. Turned off by the administrator (`HOME_TRENDING=false`), the row is a daily ranked selection from the library — a genre, a decade, a pairing — by IMDb rating. |
 | **Recently added** | What Radarr and Sonarr actually landed, with a **New** badge for the last 30 days, and a *see all*. |
 | **One row per genre** | Alphabetical, each with a *see all* that opens the genre as a full grid. |
 | **Recommended for you / Trending** | TMDB rows of titles that are **not** in the library — a card here opens a request, not a player. |

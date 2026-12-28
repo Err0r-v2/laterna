@@ -12038,3 +12038,20 @@ seulement. Premier lancement : l'image de l'administrateur, sinon une salle de c
 demander).
 
 **Tests.** `laterna-tv-app.test.ts` : adresses essayées selon la saisie, logo public.
+
+## 213. Le Top 10 de l'accueil : les tendances du jour, ou la bibliothèque (28/12/2026)
+
+**Règle.** La rangée classée montre les tendances du jour de TMDB, films et séries, qu'on ait le titre ou non : présent, il ouvre
+sa fiche ; absent, il porte la pastille et ouvre la fiche avec « Demander ». Elle garde sa place (§52) et ne touche pas la
+bannière. `HOME_TRENDING` (gestion → Connexions → Page d'accueil, allumé par défaut) la coupe pour toute l'installation :
+on retrouve le classement de la bibliothèque par note IMDb, aussi utilisé si les tendances sont introuvables. Le titre de la
+rangée dit toujours lequel des deux est affiché.
+
+**Des tendances, pas des vues.** Personne ne publie les vues de toutes les plateformes réunies ; Netflix ne classe que son catalogue.
+
+**Films déjà sortis chez soi seulement.** Une sortie numérique ou en disque (types TMDB 4 et 5) passée, dans **n'importe quel**
+pays : c'est la première qui rend un film trouvable, et la date française manque souvent. Sans ce tri, les films encore en
+salle occupaient un tiers du haut du classement. Une série compte dès sa première diffusion.
+
+**Porteur.** `trendingTop10.ts` (serveur, une heure de cache), `homeTop10.ts` (quel classement montrer, bureau et téléphone),
+`load` dans `public/tv/app.js`. **Tests.** `trending-top10.test.ts`, `laterna-tv.test.ts`.

@@ -13,7 +13,9 @@ window.LaternaEnglish = {
   "Réessayer": "Try again", "Chargement": "Loading", "Chargement…": "Loading…", "Connexion…": "Signing in…",
   // Rangées
   "Reprendre la lecture": "Continue watching", "Top 10 des films aujourd’hui": "Top 10 movies today",
-  "Top 10 des séries aujourd’hui": "Top 10 shows today", "Top 10 aujourd’hui": "Top 10 today", "Ajouts récents": "Recently added",
+  "Top 10 des séries aujourd’hui": "Top 10 shows today", "Top 10 aujourd’hui": "Top 10 today",
+  "Top 10 des films tendance du jour": "Top 10 trending movies today", "Top 10 des séries tendance du jour": "Top 10 trending shows today",
+  "Top 10 tendances du jour": "Top 10 trending today", "Ajouts récents": "Recently added",
   "Ma liste": "My list", "Mes demandes": "My requests", "Toutes les séries": "All shows", "Tous les films": "All movies",
   "Pas encore sorti": "Not released yet", "Demande en cours": "Requested", "Disponible": "Available", "Plus disponible": "No longer available",
   "Demande non aboutie": "Request failed", "Nouvelle série": "New show", "Nouvelle saison": "New season", "Nouvel épisode": "New episode",

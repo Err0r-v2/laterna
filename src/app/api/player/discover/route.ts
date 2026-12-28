@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
-import { createTmdbClient, TMDB_IMAGE_BASE } from "@/lib/clients/tmdb";
+import { createTmdbClient, TMDB_IMAGE_BASE, type TmdbTrendingMovie, type TmdbTrendingTv } from "@/lib/clients/tmdb";
 import { withCache, TTL, getProviderIdCI } from "@/lib/server-cache";
+import { trendingMoviesAtHome, trendingSeriesOnAir } from "@/lib/trendingTop10";
 import { playableLibrary } from "@/lib/playerLibrary";
 import { jellyfin } from "@/lib/clients/jellyfin";
 import { getTmdbLocale, LOCALE_COOKIE } from "@/lib/i18n";
+import { config } from "@/lib/config";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { withErrorHandling } from "@/lib/api-helpers";
@@ -43,6 +45,11 @@ export interface DiscoveryRow {
 
 export interface PlayerDiscoverPayload {
   rows: DiscoveryRow[];
+  /**
+   * Les tendances du jour, classées, dix par onglet au plus. `null` : l'accueil montre le Top 10 de la
+   * bibliothèque (réglage `HOME_TRENDING` coupé, ou tendances introuvables) — voir `homeTop10`.
+   */
+  top10: { movies: DiscoveryItem[]; series: DiscoveryItem[] } | null;
 }
 
 const ROW_SIZE = 24;
@@ -144,17 +151,20 @@ export async function GET(req: NextRequest) {
 
   const locale = getTmdbLocale(req.cookies.get(LOCALE_COOKIE)?.value);
   const tmdb = createTmdbClient(locale);
-  if (!tmdb.isEnabled()) return NextResponse.json({ rows: [] } satisfies PlayerDiscoverPayload);
+  if (!tmdb.isEnabled()) return NextResponse.json({ rows: [], top10: null } satisfies PlayerDiscoverPayload);
 
   return withErrorHandling(async () => {
     const hidden = await hiddenTmdbKeysFor(session.jfId);
+    const trending = config.home.trendingTop10;
     // Les tendances sont les mêmes pour tout le monde et changent une fois par semaine : un cache
     // partagé évite de refaire l'appel pour chaque personne qui ouvre l'accueil.
-    const [movies, tv, lib, recommended] = await Promise.all([
+    const [movies, tv, lib, recommended, topMovies, topSeries] = await Promise.all([
       withCache(`tmdb:trending:movie:${locale}`, TTL.LONG, () => tmdb.trendingMovies()).catch(() => ({ results: [] })),
       withCache(`tmdb:trending:tv:${locale}`, TTL.LONG, () => tmdb.trendingTv()).catch(() => ({ results: [] })),
       playableLibrary(),
       recommendedFor(session.jfId ?? null, tmdb, locale).catch(() => ({ items: [] as RecommendedItem[], seeds: [] as string[] })),
+      trending ? trendingMoviesAtHome(tmdb, locale).catch(() => []) : [],
+      trending ? trendingSeriesOnAir(tmdb, locale).catch(() => []) : [],
     ]);
 
     // Seulement ce qui est ouvrable : un titre surveillé sans fichier doit porter la pastille et
@@ -162,10 +172,29 @@ export async function GET(req: NextRequest) {
     const movieLibrary = new Map([...lib.movies].map(([tmdbId, m]) => [tmdbId, m.id]));
     const tvLibrary = new Map([...lib.series].map(([tmdbId, s]) => [tmdbId, s.id]));
 
+    const movieItem = (m: TmdbTrendingMovie): DiscoveryItem => ({
+      tmdbId: m.id,
+      type: "movie",
+      title: m.title,
+      year: m.release_date ? Number.parseInt(m.release_date.slice(0, 4), 10) || null : null,
+      poster: m.poster_path ? `${TMDB_IMAGE_BASE}/w342${m.poster_path}` : null,
+      libraryId: movieLibrary.get(m.id) ?? null,
+    });
+    const seriesItem = (s: TmdbTrendingTv): DiscoveryItem => ({
+      tmdbId: s.id,
+      type: "series",
+      title: s.name,
+      year: s.first_air_date ? Number.parseInt(s.first_air_date.slice(0, 4), 10) || null : null,
+      poster: s.poster_path ? `${TMDB_IMAGE_BASE}/w342${s.poster_path}` : null,
+      libraryId: tvLibrary.get(s.id) ?? null,
+    });
+
     // Les tags bloqués filtrés ici d'abord, pour que l'étiquette ne nomme que ce qui a semé un titre
     // encore visible ; le filtre commun ci-dessous ne retirera plus rien de cette rangée.
     const recommendedKept = recommended.items.filter((r) => !hidden.has(`movie:${r.id}`));
     const basedOn = contributingSeeds(recommended.seeds, recommendedKept);
+
+    const visible = (items: DiscoveryItem[]) => items.filter((item) => !hidden.has(`${item.type}:${item.tmdbId}`));
 
     const rows: DiscoveryRow[] = [
       {
@@ -182,31 +211,22 @@ export async function GET(req: NextRequest) {
       },
       {
         key: "trendingMovies",
-        items: movies.results.slice(0, ROW_SIZE).map((m): DiscoveryItem => ({
-          tmdbId: m.id,
-          type: "movie",
-          title: m.title,
-          year: m.release_date ? Number.parseInt(m.release_date.slice(0, 4), 10) || null : null,
-          poster: m.poster_path ? `${TMDB_IMAGE_BASE}/w342${m.poster_path}` : null,
-          libraryId: movieLibrary.get(m.id) ?? null,
-        })),
+        items: movies.results.slice(0, ROW_SIZE).map(movieItem),
       },
       {
         key: "trendingSeries",
-        items: tv.results.slice(0, ROW_SIZE).map((s): DiscoveryItem => ({
-          tmdbId: s.id,
-          type: "series",
-          title: s.name,
-          year: s.first_air_date ? Number.parseInt(s.first_air_date.slice(0, 4), 10) || null : null,
-          poster: s.poster_path ? `${TMDB_IMAGE_BASE}/w342${s.poster_path}` : null,
-          libraryId: tvLibrary.get(s.id) ?? null,
-        })),
+        items: tv.results.slice(0, ROW_SIZE).map(seriesItem),
       },
     ]
       // Ce que les tags bloqués du compte lui cachent n'apparaît pas non plus ici (DECISIONS.md §54).
-      .map((row) => ({ ...row, items: row.items.filter((item) => !hidden.has(`${item.type}:${item.tmdbId}`)) }))
+      .map((row) => ({ ...row, items: visible(row.items) }))
       .filter((row) => row.items.length > 0);
 
-    return { rows } satisfies PlayerDiscoverPayload;
+    // Coupés à dix après le filtre : un titre caché laisse sa place au suivant.
+    const top10 =
+      topMovies.length + topSeries.length > 0
+        ? { movies: visible(topMovies.map(movieItem)).slice(0, 10), series: visible(topSeries.map(seriesItem)).slice(0, 10) }
+        : null;
+    return { rows, top10 } satisfies PlayerDiscoverPayload;
   }, "player-discover");
 }

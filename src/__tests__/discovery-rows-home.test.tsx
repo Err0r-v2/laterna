@@ -84,11 +84,13 @@ const discoverPayload = {
   ],
 };
 
+let discoverNow: unknown = discoverPayload;
+
 vi.mock("swr", () => ({
   default: (key: string | null) => {
     if (key === "/api/cinema/movies") return { data: moviesPayload, error: undefined, isLoading: false };
     if (key === "/api/cinema/series") return { data: seriesPayload, error: undefined, isLoading: false };
-    if (key === "/api/player/discover") return { data: discoverPayload, error: undefined, isLoading: false };
+    if (key === "/api/player/discover") return { data: discoverNow, error: undefined, isLoading: false };
     return { data: undefined, error: undefined, isLoading: false };
   },
   mutate: vi.fn(),
@@ -124,6 +126,7 @@ import { CinemaClient } from "@/components/cinema/CinemaClient";
 import { MobileTabRows } from "@/components/cinema/mobile/CinemaMobileClient";
 import { cinemaNavigate, readCinemaRoute } from "@/lib/cinemaRoute";
 import { discoveryEyebrow, discoveryRowsFor } from "@/lib/homeLayout";
+import { trendingTop10 } from "@/lib/homeTop10";
 import { createT } from "@/lib/i18n";
 import frDict from "@/locales/fr.json";
 import enDict from "@/locales/en.json";
@@ -218,6 +221,60 @@ describe("discoveryEyebrow : un, deux ou trois titres, dans la langue de l'inter
     expect(discoveryEyebrow({ becauseOf: "Interstellar" } as { basedOn?: unknown }, realT("fr"), "fr")).toBeNull();
     expect(discoveryEyebrow({ basedOn: "Interstellar" }, realT("fr"), "fr")).toBeNull();
     expect(discoveryEyebrow({ basedOn: [null, "", "Dune"] }, realT("fr"), "fr")).toBe("D'après Dune");
+  });
+});
+
+// ---- Le Top 10 -------------------------------------------------------------------------------
+
+describe("le Top 10 : tendances du jour, ou bibliothèque (§213)", () => {
+  const top10 = { movies: [disc(92, "movie", "Tendance absente"), disc(1001, "movie", "Premier", 1)], series: [disc(93, "series", "Série tendance")] };
+  const ranked = () => cardsOf("top10-movies").map((card) => card.getAttribute("aria-label"));
+  const baseMovies = moviesPayload as { top10: unknown[] };
+  afterEach(() => {
+    discoverNow = discoverPayload;
+    baseMovies.top10 = [];
+  });
+
+  it("tendances : classées, l'absent porte la pastille et ouvre sa fiche TMDB, le présent la sienne", () => {
+    baseMovies.top10 = [F3];
+    discoverNow = { ...discoverPayload, top10 };
+    render(<CinemaClient />);
+    expect(ranked()).toEqual(["1. Tendance absente — player.notInLibrary", "2. Premier"]);
+    expect(screen.queryByText("cinema.top10")).toBeNull();
+    fireEvent.click(cardsOf("top10-movies")[0]);
+    expect(readCinemaRoute().discover).toBe(92);
+    act(() => cinemaNavigate({ discover: null }, "replace"));
+    fireEvent.click(cardsOf("top10-movies")[1]);
+    expect(readCinemaRoute().film).toBe(1);
+  });
+
+  it("coupées par l'administrateur (`null`) : le classement de la bibliothèque revient", () => {
+    baseMovies.top10 = [F3];
+    discoverNow = { ...discoverPayload, top10: null };
+    render(<CinemaClient />);
+    expect(ranked()).toEqual(["1. Troisième"]);
+    expect(screen.queryByText("cinema.top10Trending")).toBeNull();
+  });
+
+  it("le téléphone montre le même classement, par onglet", () => {
+    const onDiscover = vi.fn();
+    const phone = (trending: ReturnType<typeof trendingTop10>) =>
+      render(
+        <MobileTabRows tab="series" payload={{ ...seriesPayload, top10: [S2] } as unknown as CinemaSeriesPayload} myList={[]} myListPending={false}
+          discoveryRows={[]} trending={trending} onSelect={() => {}} onDiscover={onDiscover} />
+      );
+    const { unmount } = phone(trendingTop10({ rows: [], top10 }, false));
+    expect(screen.getByText("cinema.top10Trending")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "1. Série tendance — player.notInLibrary" }));
+    expect(onDiscover).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 93, type: "series" }));
+    unmount();
+    phone(null);
+    expect(screen.getByRole("button", { name: "1. Série Deux" })).toBeTruthy();
+  });
+
+  it("en attendant la réponse, aucun des deux ; en échec, la bibliothèque", () => {
+    expect(trendingTop10(undefined, false)).toEqual({ movies: [], series: [] });
+    expect(trendingTop10(undefined, true)).toBeNull();
   });
 });
 

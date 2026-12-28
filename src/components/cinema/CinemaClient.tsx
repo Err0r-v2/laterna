@@ -35,6 +35,7 @@ import { leaveCinema } from "@/lib/leaveCinema";
 import { unresolvedSheetRequest, useRepairUnresolvedSheet } from "@/lib/useRepairUnresolvedSheet";
 import { useCatalogueRefresh } from "@/lib/useCatalogueRefresh";
 import { useRetainedTitle, useRetiredTitleGuard } from "@/lib/useRetainedTitle";
+import { trendingTop10, type TrendingCard } from "@/lib/homeTop10";
 import { top10Label, genreLabel } from "@/lib/top10Label";
 import {
   useCinemaRoute,
@@ -117,6 +118,9 @@ const CARD_WIDTH = DESKTOP_CARD_WIDTH;
 // Same edge-fade mask as CinemaRow/CinemaSeriesRow (see their own doc comment) — the Continue
 // Watching row is hand-rolled here rather than going through either of those (it renders
 // ContinueCard, not CinemaCard/CinemaSeriesCard), so it needs its own copy of the same treatment.
+/** Hors du composant : une fonction neuve à chaque rendu réveillerait la rangée `memo`. */
+const trendingId = (item: TrendingCard) => item.tmdbId;
+
 // How many curated rails can sit above the genre rows (Continue, Top 10, Recently added, My
 // list). Only used as the genre rows' entrance-animation offset, which caps at 6 anyway — an
 // exact count per tab would buy nothing visible.
@@ -566,9 +570,10 @@ export function CinemaClient() {
   // Les rangées de découverte, sous les derniers ajouts comme sur le téléphone (`discoveryRowsFor`) :
   // chargées comme le reste, mais elles ne bloquent rien — la page est déjà utilisable sans elles,
   // et TMDB est le seul appel de cet écran qui sorte de la maison.
-  const { data: discovery } = useSWR<PlayerDiscoverPayload>("/api/player/discover", fetcher, {
+  const { data: discovery, error: discoveryError } = useSWR<PlayerDiscoverPayload>("/api/player/discover", fetcher, {
     revalidateOnFocus: false,
   });
+  const trending = useMemo(() => trendingTop10(discovery, Boolean(discoveryError)), [discovery, discoveryError]);
 
   // Un titre de découverte mène à sa fiche quand on l'a, à la fiche TMDB sinon — où « Lire » est
   // devenu « Demander ». Un seul chemin, quel que soit le côté de la frontière.
@@ -1508,14 +1513,24 @@ export function CinemaClient() {
                 />
               )}
 
-              {movies && (
+              {trending && (
+                <CinemaTop10Row
+                  label={t("cinema.top10Trending")}
+                  rowKey="top10-movies"
+                  rowIndex={2}
+                  items={trending.movies}
+                  idOf={trendingId}
+                  missingLabel={t("player.notInLibrary")}
+                  onSelectItem={openDiscovery}
+                />
+              )}
+              {movies && !trending && (
                 <CinemaTop10Row
                   label={top10Label(movies?.top10Theme ?? null, t)}
                   rowKey="top10-movies"
                   rowIndex={2}
                   items={movies.top10}
                   idOf={movieId}
-                  cardWidthClassName={CARD_WIDTH}
                   onFocusItem={focusMovie}
                   onSelectItem={openDetail}
                 />
@@ -1650,14 +1665,24 @@ export function CinemaClient() {
                 />
               )}
 
-              {series && (
+              {trending && (
+                <CinemaTop10Row
+                  label={t("cinema.top10Trending")}
+                  rowKey="top10-series"
+                  rowIndex={2}
+                  items={trending.series}
+                  idOf={trendingId}
+                  missingLabel={t("player.notInLibrary")}
+                  onSelectItem={openDiscovery}
+                />
+              )}
+              {series && !trending && (
                 <CinemaTop10Row
                   label={top10Label(series?.top10Theme ?? null, t)}
                   rowKey="top10-series"
                   rowIndex={2}
                   items={series.top10}
                   idOf={seriesId}
-                  cardWidthClassName={CARD_WIDTH}
                   onFocusItem={focusSeries}
                   onSelectItem={openSeriesDetail}
                 />

@@ -2847,6 +2847,7 @@
     "myList": "Meine Liste",
     "recentlyAdded": "Kürzlich hinzugefügt",
     "top10": "Top 10 heute",
+    "top10Trending": "Top 10 im Trend heute",
     "newBadge": "Neu",
     "newSeriesBadge": "Neue Serie",
     "newSeasonBadge": "Neue Staffel",
@@ -3543,6 +3544,7 @@
       "CAST_RECEIVER_APP_ID": "Chromecast-Empfänger (Anwendungs-ID, leer = der von Google)",
       "CHROMECAST_FOR_EVERYONE": "Chromecast für alle Konten (sonst nur Administratoren)",
       "HOME_CONTINUE_HERO": "Laufende Titel im Startseiten-Banner zeigen",
+      "HOME_TRENDING": "Top 10 der heutigen Trends, auch mit Titeln, die Sie nicht haben (sonst die Top 10 Ihrer Bibliothek)",
       "NEW_ACCOUNT_BLOCKED_TAGS": "Gesperrte Tags für neue Konten (durch Kommas getrennt)",
       "VAPID_SUBJECT": "Kontakt für Benachrichtigungen (mailto:…)",
       "TRUSTED_PROXIES": "Vertrauenswürdiger Reverse-Proxy",
@@ -3733,6 +3735,10 @@
     },
     "diffusion": {
       "hint": "Chromecast und auf dem Gerät gespeicherte Downloads. Gilt ohne Neustart."
+    },
+    "home": {
+      "title": "Startseite",
+      "why": "Was die Startseite zeigt, für alle Konten."
     },
     "cast": {
       "title": "Chromecast",

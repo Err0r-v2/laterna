@@ -98,6 +98,7 @@ export const CONFIG_LAYOUT = {
     // une seule carte : sans service, l'interrupteur n'a rien à allumer.
     { group: "salons", keys: ["SALONS_ENABLED", "SALONS_URL", "SALONS_KEY"], anchor: "salons" },
     { group: "app", keys: ["POSTER_PREWARM", "VAPID_SUBJECT"] },
+    { group: "app", keys: ["HOME_TRENDING"], titleKey: "config.home.title", whyKey: "config.home.why", anchor: "accueil" },
   ],
   /** Lecture : le lecteur intégré et son relais vers Jellyfin, rien d'autre. */
   playback: [

@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { onRealHover } from "@/lib/pointerHover";
 import { PosterImage } from "@/components/PosterImage";
 import { CinemaNewBadge } from "@/components/cinema/CinemaNewBadge";
@@ -31,6 +32,7 @@ export function CinemaTop10Card({
   onFocusItem,
   onSelectItem,
   backdropUrl,
+  missingLabel,
 }: {
   rank: number;
   title: string;
@@ -48,6 +50,8 @@ export function CinemaTop10Card({
   onSelectItem: () => void;
   /** Le visuel de la fiche, demandé dès l'appui (`data-sheet-backdrop`, DECISIONS.md §61). */
   backdropUrl?: string | null;
+  /** Présent : le titre n'est pas dans la bibliothèque, et porte la pastille des rangées de découverte. */
+  missingLabel?: string;
 }) {
   // Servi au relâchement du doigt, comme les autres affiches (`useTap`) : au `click`, iOS gardait le
   // premier appui juste après un défilement de la rangée, et la fiche du Top 10 semblait lente à
@@ -62,7 +66,7 @@ export function CinemaTop10Card({
       onMouseEnter={onFocusItem ? onRealHover(onFocusItem) : undefined}
       {...tap}
       data-sheet-backdrop={backdropUrl || undefined}
-      aria-label={`${rank}. ${title}`}
+      aria-label={missingLabel ? `${rank}. ${title} — ${missingLabel}` : `${rank}. ${title}`}
       className={`flex shrink-0 items-end transition duration-200 hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:scale-105 active:scale-[0.96] active:delay-75 ${TV_NAV_RING}`}
     >
       {/* The digit sizes its own box. A fixed-width slot was tried and reverted: right-aligning
@@ -87,6 +91,14 @@ export function CinemaTop10Card({
       <div className={`${widthClassName} relative -ml-3 overflow-hidden rounded-lg shadow-lg shadow-black/40`}>
         <PosterImage src={posterUrl} alt={title} subtle unoptimized sizes="150px" />
         {showNewBadge && <CinemaNewBadge addedAt={addedAt} />}
+        {missingLabel && (
+          <span
+            title={missingLabel}
+            className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-muted"
+          >
+            <Plus size={12} />
+          </span>
+        )}
       </div>
     </button>
   );

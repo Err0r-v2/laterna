@@ -166,6 +166,8 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "APP_LANGUAGE", group: "defaults", kind: "select", need: "optional", fallback: "en", inApp: true, options: ["fr", "en", "es", "de"] },
   { key: "HOME_CONTINUE_HERO", group: "defaults", kind: "boolean", need: "optional", fallback: "false", inApp: true },
   { key: "NEW_ACCOUNT_BLOCKED_TAGS", group: "defaults", kind: "text", need: "optional", fallback: "", inApp: true, placeholder: "prive" },
+  // Le Top 10 de l'accueil, pour toute l'installation (28/12/2026, §213) : tendances du jour, ou bibliothèque.
+  { key: "HOME_TRENDING", group: "app", kind: "boolean", need: "optional", fallback: "true", inApp: true },
   // Lu au démarrage seulement (`instrumentation.ts` lance la tâche) : `restart` le fait dire.
   { key: "POSTER_PREWARM", group: "app", kind: "boolean", need: "optional", fallback: "true", inApp: true, restart: true },
   { key: "VAPID_SUBJECT", group: "app", kind: "text", need: "optional", fallback: "mailto:admin@example.com", inApp: true, placeholder: "mailto:admin@example.com" },

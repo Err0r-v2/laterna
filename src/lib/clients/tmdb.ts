@@ -179,6 +179,11 @@ export interface TmdbTrendingTv {
   genre_ids: number[];
 }
 
+/** Les sorties d'un film, par pays — types 4 (numérique) et 5 (disque) lus par `trendingTop10`. */
+export interface TmdbReleaseDates {
+  results: { iso_3166_1: string; release_dates: { release_date: string; type: number }[] }[];
+}
+
 function enabled(): boolean {
   return Boolean(cfg.apiKey);
 }
@@ -279,6 +284,16 @@ function createTmdbClient(lang = "fr-FR") {
       fetchJson<{ results: TmdbTrendingTv[] }>(
         `${BASE}/trending/tv/week?api_key=${cfg.apiKey}&language=${lang}`
       ),
+    trendingMoviesToday: (page: number) =>
+      fetchJson<{ results: TmdbTrendingMovie[] }>(
+        `${BASE}/trending/movie/day?api_key=${cfg.apiKey}&language=${lang}&page=${page}`
+      ),
+    trendingTvToday: () =>
+      fetchJson<{ results: TmdbTrendingTv[] }>(
+        `${BASE}/trending/tv/day?api_key=${cfg.apiKey}&language=${lang}`
+      ),
+    movieReleaseDates: (tmdbId: number) =>
+      fetchJson<TmdbReleaseDates>(`${BASE}/movie/${tmdbId}/release_dates?api_key=${cfg.apiKey}`),
     movieGenres: () =>
       fetchJson<{ genres: { id: number; name: string }[] }>(
         `${BASE}/genre/movie/list?api_key=${cfg.apiKey}&language=${lang}`

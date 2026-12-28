@@ -98,8 +98,8 @@ describe("Laterna TV", () => {
       expect(document.querySelector("#name h1")?.textContent).toBe("Film 17");
       press(10009);
       expect(document.activeElement?.textContent).toBe("Film 17");
-      // Changer de page ne redemande rien : compte, deux catalogues, reprises, suite, Ma liste. Plus la fiche.
-      expect(fetcher).toHaveBeenCalledTimes(7);
+      // Changer de page ne redemande rien : compte, deux catalogues, reprises, suite, Ma liste, tendances. Plus la fiche.
+      expect(fetcher).toHaveBeenCalledTimes(8);
       const video = document.querySelector("video")!;
       const play = vi.spyOn(video, "play").mockResolvedValue();
       vi.spyOn(video, "load").mockImplementation(() => {});

@@ -46,7 +46,7 @@
   // `page` : 1 Accueil, 2 Films, 3 Séries, 4 Mon Laterna — le rang de l'entrée dans le menu.
   let page = 1, rows = [], spotlight = [], heroIndex = 0, detail, rowIndex = -1, column = 0;
   // Les deux catalogues restent en mémoire : passer de l'accueil aux films ne demande rien au réseau.
-  let library, byId, byKey, byJellyfin, ranks, shelves, genres, loadedAt = 0, feedsAt = 0;
+  let library, byId, byKey, byJellyfin, ranks, trending, shelves, genres, loadedAt = 0, feedsAt = 0;
   // Ce qui change pendant une soirée. `dirty` : les rangées sont à refaire au prochain retour.
   let ongoing = [], wanted, asked = [], dirty;
   let playingItem, progressTimer, imageTimer, previewTimer, artTimer, searchTimer, tileTimer, nameTimer;
@@ -490,12 +490,17 @@
 
   async function load() {
     const failed = error => ({ error });
-    const [movies, series, resume, nextUp, watchlist] = await Promise.all([
+    // Le seul flux qui sort de la maison (TMDB) : lent, il n'arrête pas l'accueil et arrive après coup.
+    let late = false;
+    const trends = api("/api/player/discover").catch(() => null).then(data => { if (late && data && data.top10) catchUp(); return data; });
+    const patience = new Promise(resolve => setTimeout(() => { late = true; resolve(null); }, 2500));
+    const [movies, series, resume, nextUp, watchlist, discover] = await Promise.all([
       api("/api/cinema/movies?view=tv").catch(failed),
       api("/api/cinema/series?view=tv").catch(failed),
       api("/api/jellyfin/resume").catch(() => null),
       api("/api/cinema/next-up").catch(() => null),
-      api("/api/watchlist").catch(() => null)
+      api("/api/watchlist").catch(() => null),
+      Promise.race([trends, patience])
     ]);
     // Une moitié de bibliothèque vaut mieux qu'un écran d'erreur, sauf séance expirée.
     [movies, series].forEach(data => { if (data.error && (data.error.code === 401 || (movies.error && series.error))) throw data.error; });
@@ -509,9 +514,13 @@
       byJellyfin.set(item.jellyfinItemId, item);
     }));
     ranks = new Map();
+    // Les tendances du jour, qu'on ait le titre ou non (§213) : celui qu'on a garde sa fiche. Coupées par
+    // l'administrateur, ou introuvables : le classement de la bibliothèque.
+    trending = !!(discover && discover.top10);
     shelves = [movies, series].map((data, index) => {
       const pick = ids => (ids || []).map(id => byId[index].get(id)).filter(Boolean);
-      const top = pick(data.top10);
+      const top = !trending ? pick(data.top10)
+        : discover.top10[index ? "series" : "movies"].map(entry => byKey.get(entry.type + ":" + entry.tmdbId) || reference(entry));
       top.forEach((item, i) => ranks.set(item, i + 1));
       return { top, recent: pick(data.recentlyAdded), spotlight: pick(data.spotlight).concat(library[index].slice(0, 8)) };
     });
@@ -659,8 +668,8 @@
     const mine = () => shelf(T("Ma liste"), wanted || []);
     if (page === 1) rows = [
       resume(() => true),
-      shelf(T("Top 10 des films aujourd’hui"), movies.top, "ranked"),
-      shelf(T("Top 10 des séries aujourd’hui"), series.top, "ranked"),
+      shelf(trending ? T("Top 10 des films tendance du jour") : T("Top 10 des films aujourd’hui"), movies.top, "ranked"),
+      shelf(trending ? T("Top 10 des séries tendance du jour") : T("Top 10 des séries aujourd’hui"), series.top, "ranked"),
       shelf(T("Ajouts récents"), mix(movies.recent, series.recent)),
       mine()
     ].concat(genreRows(2));
@@ -671,7 +680,7 @@
       rows = [
         shelf(index ? T("Toutes les séries") : T("Tous les films"), library[index]),
         resume(entry => (kindOf(entry) === "series") === !!index),
-        shelf(T("Top 10 aujourd’hui"), shelfOf.top, "ranked"),
+        shelf(trending ? T("Top 10 tendances du jour") : T("Top 10 aujourd’hui"), shelfOf.top, "ranked"),
         shelf(T("Ajouts récents"), shelfOf.recent)
       ].concat(genreRows(index));
     }

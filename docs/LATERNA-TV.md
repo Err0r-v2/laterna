@@ -49,7 +49,7 @@ Du bouton Lecture à la première image, un rond tourne ; « Connexion lente… 
 
 Après vingt secondes de pause, un voile gris léger couvre l'image et le logo du titre s'affiche en grand (le titre écrit quand Jellyfin n'a pas de logo). Les commandes disparaissent. Une flèche réveille l'image sans déplacer la position. Le premier OK lève le voile, le second reprend la lecture ; la touche Lecture reprend aussitôt. Le navigateur Samsung peut réserver certaines touches au système.
 
-**Accueil** mêle films et séries : reprises, Top 10 des films, Top 10 des séries, ajouts récents, Ma liste et genres. Seul l’accueil a un bandeau. **Films** et **Séries** commencent par toute la bibliothèque. **Mon Laterna** réunit les reprises, Ma liste et Mes demandes. Le profil, à gauche, sert à se déconnecter. La recherche a son propre clavier à l'écran (un clavier branché à la TV fonctionne aussi) et couvre les films, les séries et les titres absents. Droite passe du clavier aux résultats, Haut rejoint le menu.
+**Accueil** mêle films et séries : reprises, Top 10 des films, Top 10 des séries (tendances du jour, ou bibliothèque : DECISIONS §213), ajouts récents, Ma liste et genres. Seul l’accueil a un bandeau. **Films** et **Séries** commencent par toute la bibliothèque. **Mon Laterna** réunit les reprises, Ma liste et Mes demandes. Le profil, à gauche, sert à se déconnecter. La recherche a son propre clavier à l'écran (un clavier branché à la TV fonctionne aussi) et couvre les films, les séries et les titres absents. Droite passe du clavier aux résultats, Haut rejoint le menu.
 
 ## Séries
 
