@@ -49,7 +49,7 @@ function reauthRequired() {
 // Jellyfin version (verified against the real server — MediaSourceInfo has no such field of
 // its own), never as a separate JSON field — so it has to be parsed out of the URL rather than
 // read directly.
-function parseTranscodingUrlInfo(transcodingUrl: string): { videoCodecs: string[]; reasons: string[]; streamBitrate: number | null } {
+function parseTranscodingUrlInfo(transcodingUrl: string): { videoCodecs: string[]; reasons: string[]; streamBitrate: number | null; videoBitrate: number | null } {
   const parsed = new URL(transcodingUrl, "http://internal");
   const videoCodecs = (parsed.searchParams.get("VideoCodec") ?? "").split(",").filter(Boolean);
   const reasons = (parsed.searchParams.get("TranscodeReasons") ?? "").split(",").filter(Boolean);
@@ -59,7 +59,7 @@ function parseTranscodingUrlInfo(transcodingUrl: string): { videoCodecs: string[
   const audioBitrate = Number(parsed.searchParams.get("AudioBitrate"));
   const streamBitrate =
     Number.isFinite(videoBitrate) && videoBitrate > 0 ? videoBitrate + (Number.isFinite(audioBitrate) && audioBitrate > 0 ? audioBitrate : 0) : null;
-  return { videoCodecs, reasons, streamBitrate };
+  return { videoCodecs, reasons, streamBitrate, videoBitrate: videoBitrate > 0 ? videoBitrate : null };
 }
 
 // Jellyfin's PlayMethod isn't handed to us directly by PlaybackInfo (unlike /Sessions, which
@@ -98,10 +98,24 @@ const VIDEO_TRANSCODE_REASONS = new Set([
   "AnamorphicVideoNotSupported",
   "InterlacedVideoNotSupported",
 ]);
-/** Le débit de la source (vidéo + son retenu), ou `null` sans débit vidéo connu. */
-function sourceBitrate(video: number | null | undefined, audio: number | null | undefined): number | null {
-  if (typeof video !== "number" || !(video > 0)) return null;
-  return video + (typeof audio === "number" && audio > 0 ? audio : 0);
+const positive = (n: number | null | undefined): number | null => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null);
+
+/**
+ * Le débit d'image de la source. Une image disque (ISO) n'a que son débit total : sans ce repli, le besoin était inconnu et
+ * la version allégée ne se proposait jamais (signalé par Err0r-v2, issue 2 du dépôt, 27/12/2026).
+ */
+function sourceVideoBps(video: number | null | undefined, total: number | null | undefined, audio: number | null | undefined): number | null {
+  const [all, sound] = [positive(total), positive(audio) ?? 0];
+  return positive(video) ?? (all === null ? null : sound < all ? all - sound : all);
+}
+
+/**
+ * « Débit du conteneur trop élevé » ne dit pas si l'image est ré-encodée : le total peut dépasser à cause du son seul, et
+ * l'image reste copiée. Jellyfin ne la copie que si elle tient dans le débit qu'il s'est donné ; affichée « Direct stream »
+ * alors qu'elle passait en 1080p, sinon (même signalement).
+ */
+function videoOverBudget(reasons: string[], sourceBps: number | null, budgetBps: number | null): boolean {
+  return reasons.includes("ContainerBitrateExceedsLimit") && budgetBps !== null && (sourceBps === null || sourceBps > budgetBps);
 }
 
 type PlayMethod = "DirectPlay" | "DirectStream" | "Transcode";
@@ -377,6 +391,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
     let videoCodecs: string[] = [];
     let transcodeReasons: string[] = [];
     let streamBitrate: number | null = null;
+    let videoBitrate: number | null = null;
     let served: { codecs: string | null; videoRange: string | null } | null = null;
 
     if (isDirectPlay) {
@@ -408,7 +423,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
         keepAudioInUrl(parsed.searchParams, (kept.find((s) => s.Index === audioStreamIndex) ?? kept[0])?.BitRate, maxBitrate ?? 0);
       }
       manifestUrl = `/api/jellyfin/stream/${itemId}/${restPath}${stripAccessToken(parsed.search)}`;
-      ({ videoCodecs, reasons: transcodeReasons, streamBitrate } = parseTranscodingUrlInfo(source.TranscodingUrl));
+      ({ videoCodecs, reasons: transcodeReasons, streamBitrate, videoBitrate } = parseTranscodingUrlInfo(source.TranscodingUrl));
       // Un préchauffage (§78) : sa séance est retenue pour ce compte — la route d'arrêt `prewarm` ne
       // coupera qu'elle, sous l'appareil que Jellyfin a écrit dans l'adresse.
       const transcodeDevice = parsed.searchParams.get("DeviceId");
@@ -468,7 +483,8 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
     }
 
     const videoStream = (source.MediaStreams ?? []).find((s) => s.Type === "Video") ?? null;
-    const forcedByReason = transcodeReasons.some((r) => VIDEO_TRANSCODE_REASONS.has(r));
+    const sourceVideo = sourceVideoBps(videoStream?.BitRate, source.Bitrate, chosenAudioStream(source, audioStreamIndex)?.BitRate);
+    const forcedByReason = transcodeReasons.some((r) => VIDEO_TRANSCODE_REASONS.has(r)) || videoOverBudget(transcodeReasons, sourceVideo, videoBitrate);
     const isVideoCopied =
       isDirectPlay || (!forcedByReason && !!videoStream?.Codec && videoCodecs.includes(videoStream.Codec));
     const playMethod = derivePlayMethod(isDirectPlay, isVideoCopied);
@@ -671,7 +687,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
           height: videoStream.Height ?? null,
           bitDepth: videoStream.BitDepth ?? null,
           frameRate: videoStream.AverageFrameRate ?? null,
-          bitRate: videoStream.BitRate ?? null,
+          bitRate: sourceVideo,
           rangeType: videoStream.VideoRangeType ?? null,
         },
         audio: audioStreamForPlayback && {
@@ -689,7 +705,7 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
             ? transcodeTargetBps(streamBitrate, {
                 maxBitrate,
                 lighter,
-                sourceBps: sourceBitrate(videoStream?.BitRate, audioStreamForPlayback?.BitRate),
+                sourceBps: sourceVideo === null ? null : sourceVideo + (positive(audioStreamForPlayback?.BitRate) ?? 0),
               })
             : null,
         served,

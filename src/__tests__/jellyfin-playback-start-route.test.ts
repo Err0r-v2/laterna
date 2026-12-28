@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { streamNeedBps } from "@/lib/slowLink";
 import type { NextRequest } from "next/server";
 
 const mockJellyfin = {
@@ -668,6 +669,42 @@ describe("POST /api/jellyfin/playback/start", () => {
     mockJellyfin.getPlaybackInfo.mockResolvedValue(grinch(1_263_149, 1_900_000));
     body = await (await POST(fakeReq({ itemId: validId, nativeHls: false, maxBitrate: 1_500_000, lighter: true }))).json();
     expect(body.playbackInfo.streamBitrate).toBe(1_500_000);
+  });
+
+  // Issue 2 du dépôt (Err0r-v2, 27/12/2026).
+  it("une source sans débit par piste garde un besoin : le total du fichier, moins le son", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    mockJellyfin.getPlaybackInfo.mockResolvedValue({
+      PlaySessionId: "play-1",
+      MediaSources: [{
+        Id: "src-1",
+        Bitrate: 75_000_000,
+        TranscodingUrl: "/videos/aaaa/master.m3u8?VideoCodec=h264&VideoBitrate=94400000&AudioBitrate=5600000&TranscodeReasons=VideoCodecNotSupported",
+        MediaStreams: [{ Type: "Video", Index: 0, Codec: "hevc" }, { Type: "Audio", Index: 1, Codec: "truehd", BitRate: 5_000_000 }],
+      }],
+    });
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    const { playbackInfo } = await (await POST(fakeReq({ itemId: validId, nativeHls: false, maxBitrate: 100_000_000 }))).json();
+    expect(playbackInfo.video.bitRate).toBe(70_000_000);
+    expect(streamNeedBps(playbackInfo)).toBe(75_000_000);
+  });
+
+  it("débit du conteneur trop élevé : transcodée si l'image dépasse, copiée si seul le son dépassait", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    const method = async (sourceVideo: number, budget: number) => {
+      mockJellyfin.getPlaybackInfo.mockResolvedValue({
+        PlaySessionId: "play-1",
+        MediaSources: [{
+          Id: "src-1",
+          TranscodingUrl: `/videos/aaaa/master.m3u8?VideoCodec=h264,hevc&VideoBitrate=${budget}&AudioBitrate=640000&TranscodeReasons=AudioCodecNotSupported,ContainerBitrateExceedsLimit`,
+          MediaStreams: [{ Type: "Video", Index: 0, Codec: "hevc", BitRate: sourceVideo }, { Type: "Audio", Index: 1, Codec: "truehd", BitRate: 5_000_000 }],
+        }],
+      });
+      return (await (await POST(fakeReq({ itemId: validId, nativeHls: false }))).json()).playbackInfo.playMethod;
+    };
+    expect(await method(23_900_000, 5_760_000)).toBe("Transcode");
+    expect(await method(18_000_000, 19_360_000)).toBe("DirectStream");
   });
 
   it("skips the pre-warm for an hls.js client, so the response isn't held behind ffmpeg", async () => {
