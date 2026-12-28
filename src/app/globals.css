@@ -648,7 +648,15 @@
 @utility request-available {
   background: color-mix(in srgb, color-mix(in srgb, var(--color-success) 24%, var(--color-ink)) 86%, transparent);
 }
-@utility request-unreleased {
+@utility request-processing {
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-accent-500) 24%, var(--color-ink)) 86%, transparent);
+}
+/* Plus sombre que les autres : le rouge est moins lumineux, à 24 % et 86 % le mot restait à 3,3 de contraste. */
+@utility request-failed {
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-danger) 12%, var(--color-ink)) 92%, transparent);
+}
+/* Sans teinte propre : pas encore sorti, retiré. */
+@utility request-neutral {
   background: color-mix(in srgb, color-mix(in srgb, #fff 16%, var(--color-ink)) 86%, transparent);
 }
 
