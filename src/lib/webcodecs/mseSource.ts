@@ -1885,8 +1885,16 @@ export class MseSource {
 
   /** Un changement de source se tenterait-il maintenant ? Jamais au milieu d'un saut, d'une coupure ou d'une panne. */
   get canChangeSource(): boolean {
+    return this.canReloadSource && !this.networkHold && !this.outageHold;
+  }
+
+  /**
+   * Et recharger la position sur l'autre source ? Aussi pendant une coupure tenue : à l'arrêt, un segment allégé arrive bien
+   * avant les morceaux de l'original qui réessaient (22 s d'attente à 3 Mb/s, 28/12/2026). Le saut lève ces verrous.
+   */
+  private get canReloadSource(): boolean {
     return (
-      !this.destroyed && !this.stuck && !this.changing && this.join === null && !this.networkHold && !this.networkGaveUp && !this.outageHold &&
+      !this.destroyed && !this.stuck && !this.changing && this.join === null && !this.networkGaveUp &&
       !this.zones.zone && this.pendingStart === null && !this.sourceGone() && this.delaySeconds >= 0 && this.appendsTraced > 0
     );
   }
@@ -1898,7 +1906,7 @@ export class MseSource {
    * rechargée depuis la nouvelle source, comme un saut sur place.
    */
   async changeSource(choose: (ends: SourceEnds) => SourceJoin | null, hard = false): Promise<boolean> {
-    if (!this.canChangeSource || (!hard && (this.seekState.pending || this.video.seeking))) return false;
+    if (hard ? !this.canReloadSource : !this.canChangeSource || this.seekState.pending || this.video.seeking) return false;
     this.changing = true;
     const { generation } = this;
     let join: SourceJoin | null = null;

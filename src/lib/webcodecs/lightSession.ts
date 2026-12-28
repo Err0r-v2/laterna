@@ -8,6 +8,8 @@ import { diagRequest, diagRequestFailed } from "@/lib/webcodecs/playbackDiagnosi
  */
 
 const RETRY_MS = [500, 1000, 2000];
+/** Une demande sans réponse entière : la connexion est morte sans le dire. L'encodeur, lui, répond en moins de vingt secondes. */
+const ATTEMPT_LIMIT_MS = 30_000;
 /** Ce que la page garde en mémoire : de quoi basculer et rejouer un retour, pas davantage. */
 const KEPT_SEGMENTS = 6;
 
@@ -141,8 +143,10 @@ export class LightSession {
 async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false, onRate?: (bps: number) => void): Promise<Uint8Array> {
   for (let attempt = 0; ; attempt++) {
     const sentAt = performance.now();
+    const late = new AbortController();
+    const limit = setTimeout(() => late.abort(), ATTEMPT_LIMIT_MS);
     try {
-      const res = await fetch(url, { signal });
+      const res = await fetch(url, { signal: AbortSignal.any([signal, late.signal]) });
       const headersAt = performance.now();
       if (res.ok && headersOnly) {
         await res.body?.cancel().catch(() => {});
@@ -164,6 +168,8 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
       if (answered) throw error;
       diagRequestFailed();
       if (attempt >= RETRY_MS.length) throw new NetworkUnavailable(error instanceof Error ? error.message : String(error));
+    } finally {
+      clearTimeout(limit);
     }
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS[attempt]));
   }

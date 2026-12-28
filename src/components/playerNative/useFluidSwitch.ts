@@ -68,7 +68,8 @@ export function useFluidSwitch({
         needBps: () => needBpsRef.current,
         measure: diagLinkMeasure,
         allowed: () => autoLighterRef.current,
-        blocked: () => latest.current.blocked || networkUnstable() || document.visibilityState === "hidden",
+        blocked: () => latest.current.blocked || document.visibilityState === "hidden",
+        unstable: networkUnstable,
         audioStreamIndex: () =>
           jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1),
         log: () => slowLog,

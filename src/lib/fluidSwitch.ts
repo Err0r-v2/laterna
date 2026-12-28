@@ -5,6 +5,7 @@ import { touchHintHeaders } from "@/lib/deviceLabel";
 import {
   FluidPolicy,
   STAGE_ABORT_LEAD_S,
+  STALLED_LEAD_S,
   STAGE_LIMIT_S,
   STAGE_MAX_BYTES,
   STAGE_SECONDS,
@@ -44,6 +45,8 @@ export interface FluidHost {
   allowed(): boolean;
   /** Une coupure, une erreur à l'écran, une page cachée : rien à décider. */
   blocked(): boolean;
+  /** Des tentatives échouent : rien à préparer, mais ce qui est prêt peut servir. */
+  unstable(): boolean;
   audioStreamIndex(): number | undefined;
   log(): SlowLog;
   trace(text: string): void;
@@ -133,6 +136,10 @@ export class FluidSwitch {
       this.lastHead = video.currentTime;
       if (video.paused || this.failures >= MAX_FAILURES) return;
       const { preparation } = this;
+      if (host.unstable()) {
+        if (preparation?.state === "ready" && fluid.leadS <= STALLED_LEAD_S) void this.goLight(true);
+        return;
+      }
       if (preparation?.state === "failed") {
         this.preparation = null;
         this.backToSpare();
