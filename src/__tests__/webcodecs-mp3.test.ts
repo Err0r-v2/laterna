@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryByteSource } from "@/lib/webcodecs/byteSource";
-import { audioPacketsFrom, type DecodedFrame } from "@/lib/webcodecs/audioDemux";
+import { audioPacketsFrom } from "@/lib/webcodecs/audioDemux";
 import { audioDecoderExists, transcodableAudio } from "@/lib/webcodecs/audioTranscode";
 import { parseMatroska, type MatroskaTrack } from "@/lib/webcodecs/matroska";
-import { inAacBlocks } from "@/lib/webcodecs/mp3Blocks";
 import { __testing } from "@/lib/webcodecs/ownAudio";
 import { audioDelivery } from "@/lib/webcodecs/remuxer";
 
@@ -70,35 +69,6 @@ describe("le retard d'encodeur d'un Matroska (CodecDelay)", () => {
   it("pas de ceux d'un autre codec, ni quand il est absurde", async () => {
     expect(await firstPackets("A_AC3", 23_020_833)).toEqual([0, 24_000, 48_000]);
     expect(await firstPackets("A_MPEG/L3", 3_000_000_000)).toEqual([0, 24_000, 48_000]);
-  });
-});
-
-describe("inAacBlocks", () => {
-  const run = async (frames: DecodedFrame[]) => {
-    const out: DecodedFrame[] = [];
-    for await (const f of inAacBlocks((async function* () { yield* frames; })())) out.push(f);
-    return out;
-  };
-  const frame = (at: number, length: number, first: number): DecodedFrame => ({
-    planes: [Float32Array.from({ length }, (_, i) => first + i), Float32Array.from({ length }, (_, i) => -first - i)],
-    sampleRate: 48000,
-    timestampSeconds: at,
-  });
-
-  it("rend les mêmes échantillons aux mêmes instants, par 1 024", async () => {
-    const out = await run([0, 1, 2, 3].map((k) => frame(1 + (k * 1152) / 48000, 1152, k * 1152)));
-    expect(out.map((f) => f.planes[0].length)).toEqual([1024, 1024, 1024, 1024, 512]);
-    expect(out.flatMap((f) => [...f.planes[0]])).toEqual(Array.from({ length: 4608 }, (_, i) => i));
-    for (const f of out) expect(f.timestampSeconds).toBeCloseTo(1 + f.planes[0][0] / 48000, 9);
-    expect(out[1].planes[1][0]).toBe(-1024);
-  });
-
-  it("un trou ou un silence vide le reste, et la grille repart de l'instant suivant", async () => {
-    const silence: DecodedFrame = { planes: [new Float32Array(0), new Float32Array(0)], sampleRate: 48000, timestampSeconds: 5 };
-    const out = await run([frame(0, 1152, 0), frame(1, 1152, 0), silence, frame(6, 1152, 0)]);
-    expect(out.map((f) => [Math.round(f.timestampSeconds * 48000), f.planes[0].length])).toEqual([
-      [0, 1024], [1024, 128], [48000, 1024], [49024, 128], [240000, 0], [288000, 1024], [289024, 128],
-    ]);
   });
 });
 

@@ -11255,8 +11255,16 @@ mais `transcodableAudio` ne le nommait pas : la piste partait au lecteur serveur
 l'AudioDecoder du navigateur puis ré-encodée partout, jamais copiée (Chromium refuse le MP3 dans un MP4 ; un seul
 chemin à tenir). Sans AudioDecoder, elle reste refusée, et ne passe pas devant une piste lisible. Mesuré sur un bip calé
 sur un éclair, Chromium, Firefox et WebKit de Playwright : le `CodecDelay` du Matroska est retranché (`encoderDelayUs`,
-sinon 23 à 25 ms de retard), aucun instant négatif ne va au décodeur et le son part à l'encodeur par 1 024 échantillons
-(`mp3Blocks.ts`) — deux défauts du WebKit de Linux. Le MP2 reste refusé. Tests : `webcodecs-mp3`.
+sinon 23 à 25 ms de retard) et aucun instant négatif ne va au décodeur
+(défaut du WebKit de Linux). Le MP2 reste refusé. Tests : `webcodecs-mp3`.
+
+**Le PCM est lu (29/12/2026).** `pcmOpener` le convertissait depuis l'essai ; `transcodableAudio` ne le proposait pas, et la piste
+partait au lecteur serveur. `pcmAudio.ts` dit lesquelles sont prises : 1, 2, 6 et 8 canaux, dans l'ordre standard (comparé à ffmpeg
+échantillon par échantillon) ; 3, 4, 5 et 7 sont refusés, le nombre ne disant pas la disposition, comme un 5.1 de MOV ou de MP4 dont
+`chan` ou `chnl` ne dit pas cet ordre. Le son part à l'encodeur en blocs de 1 024 échantillons quelle que soit la taille de ceux du
+fichier (`pcmBlocks`), et un MOV se lit par morceaux d'un dixième de seconde (`pcmChunkTable`) : une trame y vaut un échantillon, et
+trois minutes épuisaient `MAX_SAMPLES`. Livré piste par piste, il ne compte pas dans `unifiedAudioChannels` : les autres pistes du
+fichier sortent comme avant. Tests : `webcodecs-pcmAudio`.
 
 ## 198. Le tri de la bibliothèque : ce qui n'a jamais été ouvert, qui l'a demandé, et la suppression complète (19/11/2026)
 
