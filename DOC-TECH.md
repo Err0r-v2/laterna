@@ -349,7 +349,7 @@ flowchart TB
     RX --> AQ{"Audio — deliveredAudio<br/>can it cross MediaSource as-is?"}
     AQ -->|"yes"| ACP["Copied bit for bit<br/>AAC · AC-3 · E-AC-3 · FLAC · Opus, per browser"]
     AQ -->|"no"| SWA["softwareAudio.ts — SoftwareAudioTrack<br/>samples(from) → Float32 planes"]
-    AQ -->|"nothing carries it: MP2, Vorbis"| FALL
+    AQ -->|"nothing carries it: MP2"| FALL
 
     subgraph ACHAIN["Sound decoded in the tab — §197"]
         direction TB
@@ -1068,9 +1068,10 @@ subtitles, seeking, the kept byte zone, rebuilds. See [`mp4Demux`](#mp4demux--mp
 **The container is detected on the file's own bytes** (`mediaFile.ts`: a `ftyp`, `moov`, `mdat`,
 `free`, `skip` or `wide` box at offset 0 means ISO BMFF), never on what the server calls it:
 Jellyfin names a container after the ffmpeg demuxer that reads it, so an ordinary MP4 comes back
-as `mov,mp4,m4a,3gp,3g2,mj2`.
+as `mov,mp4,m4a,3gp,3g2,mj2`. Anything else is parsed as Matroska, WebM included. A WebM recorded without an index
+plays from its start, without seeking.
 
-**The server player** in practice covers `.avi` files, in MPEG-4 ASP and MP3, which no browser decodes — and
+**The server player** in practice covers `.avi` files, whose container is not read and whose MPEG-4 ASP picture no browser decodes — and
 MP4s this player does not read (fragmented), which are refused before any path is tried and go to
 the server player.
 
@@ -1515,8 +1516,9 @@ Chromium. Packets come from the player's own container reader (`audioDemux.ts`),
 serves the picture (DECISIONS §197). MP3 also goes through the browser's `AudioDecoder`, then the
 re-encoder, never copied: its Matroska `CodecDelay` is subtracted (`encoderDelayUs`) and its timestamps
 reach the decoder from 0 (`lift`, `ownAudio.ts`); without `AudioDecoder` it goes to the server player.
-PCM is a byte conversion, re-encoded like DTS (`pcmAudio.ts`, DECISIONS §197). MP2 and Vorbis go to the
-server player.
+PCM is a byte conversion, re-encoded like DTS (`pcmAudio.ts`, DECISIONS §197). Vorbis is
+decoded by the browser's `AudioDecoder` where it has one for it, fed in its own way (`vorbisAudio.ts`): mono and stereo, 3.0 and
+5.1 except on WebKit, where their channel order was not measured. MP2 goes to the server player.
 
 The `start` line says which decoder produced the sound when a track was decoded (`lumenDecoder`:
 `ffmpeg-7.1.6-eac3`, `flac`, `navigateur`…, with `lumenThread` `worker` / `principal` and, on the main
@@ -1600,6 +1602,9 @@ may mirror its encoder's convention and hide it.
 **Default since 2026-09-21 (`perTrack` in `remuxer.ts`).** Each track is delivered in its best
 form — a Dolby track the browser takes is copied untouched, TrueHD, DTS and anything else it
 refuses is re-encoded.
+
+**A copied track the browser refuses after accepting it** (AAC with a PCE, AC-3, E-AC-3, FLAC) is remembered and decoded at the
+reopening, before the first picture only: one mechanism, `copyRefusal.ts` (DECISIONS §214).
 
 **AAC whose layout is a PCE** (`channelConfiguration` 0) goes through `aacPlan`
 (`aacConfig.ts`, DECISIONS §62): rewritten to the standard configuration and copied losslessly when
@@ -1911,7 +1916,7 @@ two languages (`cine:dual-subtitles`) and reapplied on the next title when both 
 **Overlapping lines** are shown together, in the order they appeared, two at most
 (`simultaneousText`, DECISIONS.md n°19); they stay at the top only if every one asks for it.
 
-**Internal text tracks** are collected in one pass by the remuxer (see above) and filtered by
+**Internal text tracks** (SRT, ASS/SSA, an MP4's `tx3g`, and WebVTT in a WebM or an MKV) are collected in one pass by the remuxer (see above) and filtered by
 language at display time. `subtitleMarkup.ts` strips markup, for internal tracks and external files
 alike.
 
@@ -2698,6 +2703,7 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 | `decodeOrder.ts` | Decode-time and duration reconstruction |
 | `mp4Boxes.ts`, `mp4Muxer.ts`, `mp4SampleEntries.ts` | Writing the fMP4 |
 | `codecConfig.ts` | Codec strings, and what a keyframe actually is |
+| `vp9Config.ts` | VP9: the `vpcC` and codec string, read from the first keyframe |
 | `remuxer.ts` | The core: segments, fragments, subtitles, audio tracks |
 | `remuxPlayback.ts` | Assembly: a file in, a playing `<video>` out |
 
@@ -2725,7 +2731,9 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 |---|---|
 | `audioTranscode.ts`, `softwareAudio.ts` | Audio decoding and re-encoding |
 | `truehd/truehdDecoder.ts`, `truehd/truehdWorker.mjs`, `truehd/truehdCore.ts` | TrueHD: the worker and its fallback, the batch decode both share, the main-thread decoder |
-| `audioDemux.ts`, `ownAudio.ts` | The audio packet reader (§197), and which decoder opens a track (FFmpeg module, libFLAC's `flacOpener`, the browser's `AudioDecoder`) |
+| `audioDemux.ts`, `ownAudio.ts` | The audio packet reader (§197), and which decoder opens a track (FFmpeg module, libFLAC's `flacOpener`, a plain conversion for PCM, the browser's `AudioDecoder`) |
+| `pcmAudio.ts`, `vorbisAudio.ts` | PCM: which tracks are read, in blocks of equal size; Vorbis: whether this browser decodes it, and how to feed it |
+| `copyRefusal.ts` | A copied track the browser refuses before the first picture: remembered, then decoded (DECISIONS §214) |
 | `ac3dts/ac3dtsCore.ts` | FFmpeg's AC-3, E-AC3 and DTS decoders (`tools/ac3dts-wasm`) on the thread that calls them: main-thread fallback, Node tests and benches |
 | `aac/aacCore.ts`, `aac/aacWasmAudio.ts` | FFmpeg's AAC decoder in WebAssembly (`tools/aac-wasm`), the twin of `truehdCore.ts`, and the track it opens |
 | `lumenFacts.ts` | Which decoder and thread the decoded sound used (`lumenDecoder`/`lumenThread`/`lumenWorkerError` on `start`) and the page's decoder counts (`lumenDec` on `stop`); loaded without the decoders |

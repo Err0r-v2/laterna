@@ -1,13 +1,13 @@
 # Lumen, le lecteur de Laterna
 
-**Un vrai lecteur de cinéma dans le navigateur : il prend le fichier MKV ou MP4 tel qu'il est sur le
+**Un vrai lecteur de cinéma dans le navigateur : il prend le fichier MKV, WebM, MP4 ou MOV tel qu'il est sur le
 disque, le remet en forme sur l'appareil et le confie à la puce vidéo — 4K, HDR, Dolby Vision et son
 multicanal compris, sans que le serveur réencode quoi que ce soit.**
 
 | | |
 |---|---|
 | 🎬 **0 transcodage serveur** | dans le cas courant : le serveur envoie des octets, l'appareil fait le reste |
-| 🔊 **10 familles audio** | lues sur l'appareil, copiées telles quelles ou décodées sur place — AAC, Dolby Digital, Dolby Digital Plus, Dolby TrueHD, MLP, DTS, DTS-HD, DTS Express, FLAC, Opus |
+| 🔊 **13 familles audio** | lues sur l'appareil, copiées telles quelles ou décodées sur place — AAC, Dolby Digital, Dolby Digital Plus, Dolby TrueHD, MLP, DTS, DTS-HD, DTS Express, FLAC, Opus, MP3, Vorbis, PCM |
 | 📱 **4K HDR10 et Dolby Vision** | sur iPhone, iPad et Mac, en natif, sans conversion de l'image |
 | 🧪 **Plus de 8 700 tests automatisés** | dans le dépôt, plus des bancs de mesure qui passent de vrais films au crible |
 
@@ -42,11 +42,11 @@ navigateur ne sait pas le lire.
 
 ```mermaid
 flowchart TD
-    F["Fichier MKV ou MP4<br/>sur le serveur"] -->|"lecture par plages d'octets"| R["Remultiplexage<br/>dans le navigateur<br/>(MP4 fragmenté)"]
-    R --> V["Image : copiée telle quelle<br/>H.264, HEVC, AV1, HDR, Dolby Vision"]
+    F["Fichier MKV, WebM, MP4 ou MOV<br/>sur le serveur"] -->|"lecture par plages d'octets"| R["Remultiplexage<br/>dans le navigateur<br/>(MP4 fragmenté)"]
+    R --> V["Image : copiée telle quelle<br/>H.264, HEVC, AV1, VP9, HDR, Dolby Vision"]
     R --> A{"Le navigateur lit-il<br/>cette piste audio ?"}
     A -->|"oui"| AC["Son copié tel quel"]
-    A -->|"non"| AD["Décodé sur l'appareil<br/>(WebAssembly)"]
+    A -->|"non"| AD["Décodé sur l'appareil<br/>(WebAssembly, ou le navigateur)"]
     AD --> AE["Réencodé en AAC ou Opus<br/>par le navigateur"]
     V --> N["Lecteur vidéo natif<br/>décodage matériel"]
     AC --> N
@@ -74,18 +74,20 @@ format, tu le prends ? », « cet encodeur, tu l'as ? ». La réponse décide du
 flowchart TD
     P["Piste audio du fichier"] --> Q{"Le navigateur l'accepte-t-il<br/>telle quelle ?"}
     Q -->|"oui"| C["Copiée bit pour bit<br/>AAC, Dolby Digital, Dolby Digital Plus,<br/>FLAC, Opus — selon le navigateur"]
-    Q -->|"non"| D{"Un décodeur embarqué<br/>la connaît-il ?"}
+    Q -->|"non"| D{"Quel décodeur,<br/>embarqué ou du navigateur ?"}
     D -->|"TrueHD, MLP"| W1["Décodeur TrueHD de FFmpeg<br/>en WebAssembly"]
     D -->|"Dolby Digital, Dolby Digital Plus,<br/>DTS, DTS-HD, DTS Express"| W2["Décodeurs Dolby et DTS de FFmpeg<br/>en WebAssembly (un seul module)"]
     D -->|"FLAC"| W4["libFLAC<br/>en WebAssembly"]
     D -->|"AAC à disposition spéciale"| W5["Décodeur AAC du navigateur<br/>ou de FFmpeg en WebAssembly"]
-    D -->|"Opus mono ou stéréo"| W6["Décodeur du navigateur"]
-    D -->|"aucun : MP3, MP2, Vorbis, PCM"| SV["Lecteur serveur"]
+    D -->|"Opus mono ou stéréo,<br/>MP3, Vorbis"| W6["Décodeur du navigateur"]
+    D -->|"PCM"| W7["Simple conversion"]
+    D -->|"aucun : MP2"| SV["Lecteur serveur"]
     W1 --> E{"Quel encodeur<br/>le navigateur offre-t-il ?"}
     W2 --> E
     W4 --> E
     W5 --> E
     W6 --> E
+    W7 --> E
     E -->|"AAC"| AAC["AAC multicanal<br/>Safari, Chrome, Edge"]
     E -->|"pas d'AAC"| OP["Opus stéréo ou 5.1<br/>Firefox"]
 ```
@@ -114,15 +116,17 @@ toute façon.
 | **H.264 / AVC** | ✅ | Décodage matériel, partout |
 | **H.265 / HEVC** 8 et 10 bits | ✅ | Là où l'appareil le décode : Apple, la plupart des PC et des Android récents |
 | **AV1** 8 et 10 bits | ✅ | Sur les puces qui le décodent |
-| **VP9, VP8** | ↪️ | Confiés au lecteur serveur |
+| **VP9** 8 et 10 bits (profils 0 et 2) | ✅ | Sur les navigateurs qui le lisent |
+| **VP8**, VC-1 | ↪️ | Confiés au lecteur serveur |
 | **MPEG-4 ASP** (anciens `.avi`), MPEG-2 | ↪️ | Aucun navigateur ne les décode : lecteur serveur |
 
 | Conteneur | |
 |---|---|
 | **MKV** | ✅ |
+| **WebM** (AV1 ou VP9) | ✅ — enregistré sans index, il se lit du début, sans saut |
 | **MP4 / MOV** | ✅ — par la même chaîne que le MKV, pour avoir menus de pistes et sous-titres |
 | **MP4 fragmenté** | ↪️ lecteur serveur |
-| **AVI** | ↪️ lecteur serveur |
+| **AVI, MPEG-TS** | ↪️ lecteur serveur |
 
 Le format est reconnu sur les octets du fichier, pas sur son nom ni sur ce que le serveur en dit.
 
@@ -138,13 +142,19 @@ Le format est reconnu sur les octets du fichier, pas sur son nom ni sur ce que l
 | **DTS**, **DTS-HD** MA / HR, **DTS Express** | ❌ aucun navigateur | 🔁 décodé | AAC / Opus |
 | **FLAC** 16 et 24 bits | ✅ Chrome, Edge, Firefox | 🔁 décodé sur Safari (libFLAC) | FLAC d'origine, ou AAC |
 | **Opus** | ✅ Chrome, Edge, Firefox | 🔁 mono et stéréo décodés sur Safari ; ↪️ multicanal au serveur | Opus d'origine, ou AAC |
-| **MP3, MP2, Vorbis, PCM** | — | ↪️ lecteur serveur | — |
+| **MP3** | — | 🔁 décodé par le navigateur, puis réencodé | AAC / Opus |
+| **Vorbis** | — | 🔁 décodé par le navigateur s'il le connaît : mono et stéréo ; 3.0 et 5.1 sauf sur Safari | AAC / Opus |
+| **PCM** mono, stéréo, 5.1, 7.1 | — | 🔁 converti ; dans un MOV ou un MP4, un 5.1 ou un 7.1 seulement si le fichier dit l'ordre de ses canaux | AAC / Opus |
+| **MP2** | — | ↪️ lecteur serveur | — |
 
 | Canaux | |
 |---|---|
 | Mono, stéréo, 5.1, 7.1 | ✅ restitués à leur place |
 | 7.1 sur appareil Apple | ⚠️ replié en 5.1 : l'encodeur AAC d'Apple s'arrête à six canaux |
 | Dispositions rares (5.0, 4.1, 6.1…) | ⚠️ gauche, droite et centre gardés à coup sûr ; le reste n'est pas deviné |
+
+**Quand le navigateur se trompe sur ce qu'il sait faire.** Si son encodeur échoue, le lecteur essaie le suivant. S'il refuse un
+Dolby ou un FLAC copié qu'il disait prendre, le film se rouvre au même endroit et la piste est décodée.
 
 Les décodeurs embarqués ont été comparés à `ffmpeg` canal par canal sur de vrais fichiers : à
 **0,01 dB** près pour le TrueHD, à **0,05 dB** pour le FLAC.
@@ -168,11 +178,11 @@ recopiées telles quelles : rien n'est inventé.
 
 | Format | |
 |---|---|
-| **SRT** et texte MP4, dans le fichier | ✅ taille et position réglables |
+| **SRT**, texte MP4 et WebVTT (dans un WebM ou un MKV), dans le fichier | ✅ taille et position réglables |
 | **ASS / SSA** | ⚠️ le texte, sans la mise en forme |
 | **Fichiers texte à côté du film** (`.srt`, `.ass`…) | ✅ proposés avec ceux du fichier |
 | **Sous-titres forcés** | ✅ reconnus par leur drapeau, ou par leur seul titre |
-| **PGS, VobSub** (sous-titres en image) | ✅ dessinés sur l'appareil, à choisir à la main — absents du lecteur serveur ; en diffusion Chromecast, ils sont incrustés par le serveur |
+| **PGS, VobSub** (sous-titres en image, dans un MKV) | ✅ dessinés sur l'appareil, à choisir à la main — absents du lecteur serveur ; en diffusion Chromecast, ils sont incrustés par le serveur |
 | **Sous-titres générés** | ✅ voir plus bas |
 
 **Bandes noires recadrées.** Beaucoup de films 2.39:1 sont livrés dans une image 16:9, bandes noires
@@ -325,7 +335,7 @@ images clés, livraison audio, ordre des canaux — est dans [`DOC-TECH.md`](DOC
 - **TrueHD Atmos** : le 7.1 de base est restitué, pas les effets en hauteur.
 - **Sous-titres en image** (PGS, VobSub) : non repris quand le film passe au lecteur serveur ou sur un téléviseur, et jamais choisis d'office.
 - **ASS / SSA** : texte seul, sans mise en forme.
-- **Anciens formats** (`.avi` en MPEG-4 ASP, VP9, MP3…) : lus par le lecteur serveur, qui
-  réencode.
+- **Autres formats** (AVI, MPEG-TS, MP4 fragmenté, VP8, MPEG-2, MPEG-4 ASP, VC-1, MP2) : lus par le lecteur serveur, qui
+  réencode si besoin.
 - **Changer de sous-titres pendant un AirPlay** : le sous-titre est incrusté au lancement de la
   diffusion ; pour en changer, on revient sur le téléphone et on relance la diffusion.

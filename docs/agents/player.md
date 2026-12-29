@@ -82,6 +82,10 @@ they are what the activity page's file-or-device diagnosis groups by — and kee
 predicate** that refuses at runtime: `playableAudio` means "cannot cross MediaSource", and
 `audioDecoderExists` only names the MP2 case more precisely in the log.
 
+**What is read** (tables in `PRESENTATION-LECTEUR.md`): MKV, WebM, MP4 and MOV; H.264, HEVC, AV1 and VP9, copied. MP3, PCM and
+Vorbis are always re-encoded, never copied (`ownAudio.ts`, `pcmAudio.ts`, `vorbisAudio.ts`; DECISIONS §197). A copied track the browser
+refuses before the first picture is decoded at the reopening: one mechanism for every codec, `copyRefusal.ts` (DECISIONS §214).
+
 ## Decoders
 
 **TrueHD is decoded by FFmpeg's own decoder, compiled to WebAssembly and committed**

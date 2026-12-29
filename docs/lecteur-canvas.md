@@ -56,7 +56,8 @@ en essai, et aucune après le 21 septembre. Aucune n'a servi à regarder un film
 | 4 | TrueHD : échec en 1 s (« pas de son ») | le décodeur TrueHD de FFmpeg, compilé en WebAssembly |
 | 2 | FLAC : le décodeur audio casse dans la même seconde | FLAC décodé par libFLAC, livraison par piste |
 
-Les seuls fichiers qu'il savait encore lire et que le chemin natif refuse sont en VP8 ou VP9 :
+Les seuls fichiers qu'il savait encore lire et que le chemin natif refusait alors sont en VP8 ou VP9 (le VP9 y est lu depuis le
+29/12/2026) :
 la bibliothèque n'en contient aucun (5 150 HEVC, 1 215 H.264, 21 AV1, un MPEG-4), et le lecteur
 serveur les lit.
 

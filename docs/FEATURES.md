@@ -193,11 +193,12 @@ skip-intro and automatic next-episode advance, AirPlay and Chromecast, and
 In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now works:
 
 - **The native player** is the ordinary path. It asks the server for nothing beyond the file
-  itself: the browser fetches the file (MKV or MP4) by byte ranges, repackages it into fragmented MP4 in the
+  itself: the browser fetches the file (MKV, WebM, MP4 or MOV) by byte ranges, repackages it into fragmented MP4 in the
   tab, and hands it to a real `<video>` — hardware decoding, native HDR, no transcoding at all: a
   4K Dolby Vision HEVC film with E-AC3 Atmos plays on an iPhone while the server only
   sends the file. Audio the device cannot play — TrueHD (FFmpeg's own decoder, compiled to
-  WebAssembly), DTS, FLAC — is decoded in the browser and re-encoded. Each audio track is delivered
+  WebAssembly), DTS, FLAC, MP3, PCM, Vorbis where the browser decodes it — is decoded in the browser and re-encoded. AVI,
+  MPEG-TS, fragmented MP4, VP8, MPEG-2 and MP2 go to the server-side player below. Each audio track is delivered
   in its best form, and switching to a track of another format rebuilds the player at the same
   position.
 - **The server-side player** is the safety net underneath. A file the native player cannot carry is

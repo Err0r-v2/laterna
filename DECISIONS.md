@@ -3405,7 +3405,7 @@ jusqu'à 3.0 partout, et le 5.1 sur Firefox seulement. Mesuré dans de vrais nav
 (`tools/channel-order-bench`) : Chromium 153 rend un Opus 5.1 **désordonné** (L Rs C R Ls LFE), et
 Firefox 155 dans l'ordre standard ; un 3.0 sort L R C sur les deux, un AAC 5.1 dans l'ordre standard
 sur les deux. Restent copiés : un AAC 7.1 (« 7.1 larges avant » non mesuré), un AAC à PCE (§62), un
-Opus 5.1 sur Chromium et un MP3. Pour eux, le menu dit « Sans effet sur cette piste audio ».
+Opus 5.1 sur Chromium. Un MP3, toujours ré-encodé depuis le 29/12/2026 (§197), y passe. Pour les pistes copiées, le menu dit « Sans effet sur cette piste audio ».
 
 **Désactivé, rien ne change, à l'octet près.** Aucun processeur n'est instancié, et `audioDelivery`
 rend la décision d'avant (`fileAudioDelivery`). Prouvé avant le déploiement par
@@ -11266,6 +11266,11 @@ fichier (`pcmBlocks`), et un MOV se lit par morceaux d'un dixième de seconde (`
 trois minutes épuisaient `MAX_SAMPLES`. Livré piste par piste, il ne compte pas dans `unifiedAudioChannels` : les autres pistes du
 fichier sortent comme avant. Tests : `webcodecs-pcmAudio`.
 
+**Le Vorbis se lit là où le navigateur le décode (29/12/2026).** Jamais copié (MediaSource ne le prend que dans un WebM, et nous
+écrivons du MP4), aucun décodeur livré. Tout ce qu'il a de particulier est dans `vorbisAudio.ts`, le décodeur commun n'en sait rien :
+la question posée au navigateur avant le classement des pistes (`askVorbis`), l'avance de 0,2 s, le premier paquet retenu, un décodeur
+neuf après un trou. Mono et stéréo partout ; 3.0 et 5.1 sauf sur WebKit, où l'ordre des canaux n'est pas mesuré. Tests : `vorbisAudio`.
+
 ## 198. Le tri de la bibliothèque : ce qui n'a jamais été ouvert, qui l'a demandé, et la suppression complète (19/11/2026)
 
 **La règle.** Infrastructure → Tri (`/tri`, administrateur seul : `ADMIN_ONLY_PAGES`, `ADMIN_ONLY_READS`, et
@@ -12394,9 +12399,12 @@ s'exécute qu'après un échec réel : quand rien n'échoue, le chemin et les oc
 
 - **L'encodeur** (`AudioTranscoder.open`) : le plan suivant est essayé pour de vrai, et l'échec retenu pour la page (`failedPlans`).
   Au plus deux encodeurs muets, seize secondes. Si rien ne marche, l'erreur est celle du premier plan et les échecs sont oubliés.
-- **La copie** d'un AC-3, d'un E-AC-3 ou d'un FLAC refusée avant la première image : une reprise, décodée, par le mécanisme du PCE (§62,
-  `takePceCopyRefusal`). Seulement si la panne désigne le son : tampon audio refusé (`noteAudioRefused`), ou message du décodeur audio.
+- **La copie** d'un AC-3, d'un E-AC-3 ou d'un FLAC refusée avant la première image : une reprise, décodée, par le même mécanisme que le PCE
+  (§62). Seulement si la panne désigne le son : tampon audio refusé (`noteAudioRefused`), ou message du décodeur audio.
   Retenu par codec, canaux et fréquence, pour ce build.
+- **Un seul mécanisme** : `copyRefusal.ts` (`takeCopyRefusal`, `noteCopyWorked`). Chaque copie y dit sa clé et ce qui l'accuse ; le PCE
+  s'y inscrit depuis `aacPceProbe.ts`. Les anciens noms, `takePceCopyRefusal` et `notePceCopyWorked`, restent exportés et l'hôte les
+  appelle encore. La clé de stockage garde son nom : la changer oublierait les refus déjà constatés.
 
 **Pourquoi.** WebKit sous Linux annonce l'AAC 5.1 et répond « Encoding failed » : un DTS partait au lecteur serveur alors que la stéréo
 marchait.
