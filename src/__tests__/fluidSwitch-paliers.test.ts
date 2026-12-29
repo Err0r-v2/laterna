@@ -823,6 +823,18 @@ describe("la version préparée pendant l'ouverture, reprise", () => {
     refused.clear();
   });
 
+  it.each([0.5, 1.5, 2.5])("le lien revient après %s s : l'original part, elle est rendue une fois", async (after) => {
+    const w = world({ opening: 0, need: 64e6 });
+    await w.run(0.5, 3);
+    const version = given();
+    w.fluidSwitch.adopt(STEP, version);
+    await w.run(after, 3);
+    await w.run(30, 200);
+    expect([w.to(), w.frozen() < after + 2.5]).toEqual([[], true]);
+    w.fluidSwitch.close();
+    expect(version.stop).toHaveBeenCalledTimes(1);
+  });
+
   it("le film quitté pendant sa reprise : rendue une fois", async () => {
     const w = world({ opening: 0, need: 64e6 });
     const version = given();
@@ -830,6 +842,18 @@ describe("la version préparée pendant l'ouverture, reprise", () => {
     w.fluidSwitch.close();
     await w.run(10, 3);
     expect(version.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+// La relecture du 29/12/2026 : l'original suspendu dès quatre secondes ne pouvait plus montrer que le lien était bon.
+describe.each([20e6, 64e6])("un départ lent, puis un bon lien, film de %s", (need) => {
+  it.each([4.7, 5.5, 6.5])("trois Mb/s pendant %s s : l'original, pas de version allégée", async (slow) => {
+    const w = world({ opening: 0, need });
+    await w.run(slow, 3);
+    await w.run(30, 100);
+    expect(w.to()).toEqual([]);
+    expect(w.frozen()).toBeLessThan(slow + 1.5);
+    w.fluidSwitch.close();
   });
 });
 
@@ -929,5 +953,20 @@ describe("la demande au serveur", () => {
     expect(bodies[0]).toMatchObject({ keepAudio: true, soundFixed: true });
     expect(bodies[1]).not.toHaveProperty("keepAudio");
     expect(bodies[1]).not.toHaveProperty("soundFixed");
+  });
+
+  // Un fichier son à côté du film : Jellyfin servait sa piste par défaut, sous un menu qui en cochait une autre.
+  it("une autre piste que celle demandée : refusée pour ce film, et sa séance arrêtée", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("location", { href: "https://film.test/" });
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({ manifestUrl: "/m.m3u8?DeviceId=d", playSessionId: "s", audioStreamIndex: 2 }), { status: 200 });
+    });
+    const ask = (index: number) => negotiateLight("film", index, { targetBps: 1_500_000, tier: 1 }, 10, null, new AbortController().signal);
+    await expect(ask(2)).resolves.toMatchObject({ manifestUrl: "/m.m3u8?DeviceId=d" });
+    expect(urls).toHaveLength(1);
+    await expect(ask(3)).rejects.toBeInstanceOf(LightUnfit);
+    expect(urls.at(-1)).toBe("/api/jellyfin/playback/stop");
   });
 });

@@ -419,6 +419,15 @@ describe("changer de piste pendant une version allégée", () => {
     b.sw.close();
   });
 
+  it("la même, Jellyfin muet : au bout du délai, le lecteur serveur, pas l'original sur ce lien", async () => {
+    const b = await bench({ until: "preparing", ask: (track) => (track === 2 ? Promise.resolve() : new Promise(() => {})) });
+    const done = b.change(3);
+    await b.run(65);
+    expect(await done).toBe("failed");
+    expect(b.original.at(-1)).toBe(false);
+    b.sw.close();
+  });
+
   it("la même, le lien largement revenu : rien d'allégé, la reconstruction ordinaire", async () => {
     const b = await bench({ until: "preparing" });
     b.state.mbps = 80;

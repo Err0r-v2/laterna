@@ -377,9 +377,13 @@ export class FluidSwitch {
     const state = this.preparation?.state;
     const waiting = !this.playing && !this.paused(video) && (state === "running" || state === "ready");
     let wanted = waiting && this.cut && (this.cutLinkBps() ?? 0) < needBps;
-    if (waiting && !this.cut && fluid.leadS <= CUT_LEAD_S) {
+    // Rien n'est encore arrivé : un départ lent n'est pas un lien lent. Coupé, l'original ne pouvait plus montrer que le lien était bon, et
+    // cinq secondes à 3 Mb/s devant cent finissaient en 1,5 (relecture du 29/12/2026).
+    const early = this.policy?.led === false && !this.policy.openingStalled(performance.now() / 1000);
+    if (waiting && !this.cut && !early && fluid.leadS <= CUT_LEAD_S) {
       const { bps, quiet } = this.link();
-      wanted = quiet || bps === null || bps < HOPELESS_SHARE * needBps;
+      // La moyenne garde le début lent d'un lien qui vient de se remettre : les deux dernières secondes suffisent à le montrer.
+      wanted = quiet || bps === null || Math.max(bps, this.latestBps() ?? 0) < HOPELESS_SHARE * needBps;
     }
     if (wanted !== this.cut) this.cut = fluid.suspendOriginal(wanted);
   }
@@ -436,6 +440,12 @@ export class FluidSwitch {
   /** Le lien porte de nouveau l'original, largement : le creux est passé. */
   private recovered(): boolean {
     return (this.latestBps() ?? 0) >= STAGE_RATIO * Math.max(this.host.needBps() ?? Infinity, this.host.playback()?.fluid?.sceneBps ?? 0);
+  }
+
+  /** Mesuré, et sous le quart du film. */
+  private hopeless(): boolean {
+    const bps = this.latestBps() ?? this.linkBps();
+    return bps !== null && bps < HOPELESS_SHARE * (this.host.needBps() ?? 0);
   }
 
   /** Pendant une version allégée : ce que ses segments ont montré, s'ils ont montré mieux. */
@@ -616,8 +626,8 @@ export class FluidSwitch {
         clearInterval(limit);
         // Remplacée en route : c'est à la suivante de rendre le lien.
         if (!this.playing && (this.preparation === preparation || !this.preparation)) fluid?.yieldLink(false);
-        // Reprise de l'ouverture : rien ne joue, et la lenteur est prouvée depuis longtemps.
-        if (given && preparation.state === "ready" && this.preparation === preparation && fluid && fluid.leadS <= STALLED_LEAD_S) void this.goLight(true);
+        // Reprise de l'ouverture : rien ne joue, et le lien est toujours aussi lent. Sinon la règle décide, sur ce qu'il montre.
+        if (given && preparation.state === "ready" && this.preparation === preparation && fluid && fluid.leadS <= STALLED_LEAD_S && this.hopeless()) void this.goLight(true);
         // L'avance courte n'attend pas le tour suivant.
         if (preparation.state === "ready") this.tick();
       });
@@ -850,6 +860,8 @@ export class FluidSwitch {
         if (instead) return;
         if (this.closed || preparation.cancelled || this.host.playback()?.fluid !== fluid) return;
       }
+      // Le lien est revenu pendant l'attente de ce segment : rien n'a encore joué, l'original part plus vite que ce rechargement.
+      if (!before && !this.host.trial && this.policy?.led === false && this.recovered()) return;
       // Rendue pendant que la lecture en cours s'arrête (la piste change) : sa séance est déjà fermée, elle ne doit plus prendre la place.
       const cancelled = () => preparation.cancelled;
       const change = rebuild ? () => rebuildOn(fluid, opened.session, { cancelled }) : () => fluid.toLight(opened.session, reload, cancelled);
@@ -1066,6 +1078,7 @@ export class FluidSwitch {
     this.cancel("la piste change");
     let mine = false;
     let accepted = false;
+    let late = false;
     try {
       // Un passage ou un essai en cours se retire de lui-même, coupé dans ce qu'il attend.
       while (this.busy && !replaced()) {
@@ -1115,7 +1128,7 @@ export class FluidSwitch {
           if (!accepted) await pause(200);
         }
         if (replaced()) return "replaced";
-        if (!accepted) return before ? "failed" : "original";
+        if (!accepted) throw new Error("trop long");
         this.known.set(opened.session, { step: opened.step, at: fluid.lastJoin?.joinAt ?? null });
         if (before) this.policy?.trackChanged(performance.now() / 1000);
         else {
@@ -1129,12 +1142,14 @@ export class FluidSwitch {
         return "done";
       } finally {
         clearInterval(limit);
+        late = preparation.state === "failed" && !asked.aborted;
         if (!accepted) preparation.opened?.stop();
       }
     } catch (error) {
       if (replaced()) return "replaced";
       this.host.log().note(`piste ${track} impossible ici (${(error instanceof Error ? error.message : String(error)).slice(0, 80)})`);
-      return this.playing ? "failed" : "original";
+      // Le délai est passé sans réponse : l'original, reconstruit sur ce lien-là, ne partirait pas non plus.
+      return this.playing || (late && !this.recovered()) ? "failed" : "original";
     } finally {
       if (mine) this.busy = false;
       if (!replaced()) {

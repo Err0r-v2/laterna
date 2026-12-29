@@ -91,7 +91,7 @@ const FAILED_RETURN_S = 180;
  * restait figée jusqu'au retour du lien (28/12/2026). Un bon lien, même mal mesuré, a de l'avance bien avant.
  */
 export const OPENING_STALLED_S = 8;
-/** Et sur un lien qui ne porte pas le quart du film : la mesure d'une ouverture est toujours trop basse, jamais à ce point. */
+/** Et sur un lien qui ne porte pas le quart du film : on prépare plus tôt, sans rien ôter à l'original (`clearTheWay`) : le lien peut encore se révéler bon. */
 export const OPENING_HOPELESS_S = 4;
 /** Sous cette part du besoin, un morceau de l'original prend plus de quatre fois le temps qu'il fait jouer. */
 export const HOPELESS_SHARE = 0.25;
@@ -353,6 +353,10 @@ export class FluidPolicy {
   private everLed = false;
   get led(): boolean {
     return this.everLed;
+  }
+  /** Lecteur ouvert depuis `OPENING_STALLED_S`, et toujours rien à jouer. */
+  openingStalled(now: number): boolean {
+    return this.emptySince !== null && now - this.emptySince >= OPENING_STALLED_S;
   }
 
   /**

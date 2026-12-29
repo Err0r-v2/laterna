@@ -12088,11 +12088,14 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Perdue sur une panne, le film presque arrêté, une préparation se redemande après 3 s**, sans compter d'échec.
 - **Une réouverture qui n'a rien joué demande la version allégée après 8 s** (`OPENING_STALLED_S`), et rend la main à l'hôte après 48 s
   de silence comme les autres (`watchForOutage`, §97).
-- **Sous le quart du besoin, quatre secondes suffisent** (`OPENING_HOPELESS_S`, `HOPELESS_SHARE`, 29/12/2026) : la mesure d'une ouverture
-  est toujours trop basse, jamais à ce point. Au-dessus, les huit restent.
+- **Sous le quart du besoin, on prépare dès quatre secondes** (`OPENING_HOPELESS_S`, `HOPELESS_SHARE`, 29/12/2026), **sans rien ôter à
+  l'original** : il n'est suspendu qu'après huit, s'il n'a rien livré (`FluidPolicy.openingStalled`), ni tant que les deux dernières
+  secondes montrent mieux que la moyenne. Suspendu d'emblée, il ne pouvait plus prouver que le lien était bon : cinq secondes à 3 Mb/s
+  puis cent finissaient en version à 1,5, l'image trois secondes plus tard.
 - **La version préparée pendant l'ouverture passe à la bascule fluide** (29/12/2026 : `handOverPrewarm`, `SlowLinkRunner.handOver`,
   `FluidSwitch.adopt`). Un film de 64 Mb/s ouvert sur une 4G de 3 : elle était prête à 15 s, à l'instant où le lecteur s'ouvrait, et
-  jetée ; première image à 42 s. Trois conditions : un lien sous le quart du besoin, aucune avance, et la piste qui joue. Cette piste
+  jetée ; première image à 42 s. Trois conditions : un lien sous le quart du besoin (relu quand elle
+  est prête), aucune avance, et la piste qui joue. Cette piste
   est donc prévue avant d'avoir lu le fichier (`guessOpeningAudio`, la règle de `preferredAudio` sur ce que Jellyfin décrit), puis
   vérifiée. Donnée, sa séance n'est plus arrêtée que par la bascule. Inutilisable, une autre est demandée aussitôt, sans compter d'échec.
 - **Une préparation n'est refaite plus bas que sur un lien qui a vraiment travaillé** (`receiving`, la moitié des deux dernières
@@ -12166,8 +12169,11 @@ Qui fait quoi, et rien d'autre ne décide :
     l'avance et la préparation, dix à dix-neuf secondes figées (Chromium, Firefox à 3 Mb/s). Lien revenu (`recovered`) : l'original.
   - Une version rendue ne prend plus la place, même si la lecture en cours finissait de s'arrêter (`cancelled`, relu au dernier instant) ;
     acceptée, l'abandon de la demande qui l'a créée ne la coupe plus.
-  - Trente secondes (`TRACK_LIMIT_MS`, page cachée non comptée), un refus de Jellyfin ou une source qui ne se refait pas : le lecteur
-    serveur porte la piste, comme avant, avec la même raison (`linkClimb.ts` la lit).
+  - Trente secondes sans réponse (`TRACK_LIMIT_MS`, page cachée non comptée) : le lecteur serveur porte la piste, comme avant, avec la
+    même raison (`linkClimb.ts` la lit). Un refus ou une source qui ne se refait pas : lui aussi si une version allégée jouait ; si
+    l'original jouait encore, la reconstruction ordinaire.
+  - Jamais une autre piste que celle du menu : `negotiateLight` refuse ce que Jellyfin sert d'autre, et un fichier dont il ne compte pas
+    les mêmes pistes audio (un son à côté du film) garde le lecteur serveur, qui montre ce qu'il a reçu.
 
 **À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
 description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.

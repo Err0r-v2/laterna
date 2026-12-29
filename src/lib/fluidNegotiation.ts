@@ -1,7 +1,7 @@
 import { detectCodecSupport } from "@/lib/codecSupport";
 import { touchHintHeaders } from "@/lib/deviceLabel";
 import { simulateRequestGate, simulateSilence, simulatorActive } from "@/lib/linkSimulator";
-import { SoundTooHeavy, type FluidHost, type Negotiated } from "@/lib/fluidSwitch";
+import { LightUnfit, SoundTooHeavy, type FluidHost, type Negotiated } from "@/lib/fluidSwitch";
 import { isWebKit } from "@/lib/webkitEngine";
 
 /** La version allégée de la bascule fluide (DECISIONS.md §210), demandée par la route de lecture ordinaire. */
@@ -36,11 +36,16 @@ export async function negotiateLight(
   });
   if (res.status === 409) throw new SoundTooHeavy("son trop lourd pour ce palier");
   if (!res.ok) throw new Error(`négociation ${res.status}`);
-  const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string };
+  const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string; audioStreamIndex?: number | null };
   const stop = () => stopAtJellyfin(itemId, data);
   if (data.isDirectPlay || !data.manifestUrl) {
     stop();
     throw new Error("rien à alléger");
+  }
+  // Une autre piste que celle du menu : jamais, quoi qu'il en coûte.
+  if (audioStreamIndex !== undefined && typeof data.audioStreamIndex === "number" && data.audioStreamIndex !== audioStreamIndex) {
+    stop();
+    throw new LightUnfit("Jellyfin sert une autre piste audio");
   }
   return { manifestUrl: data.manifestUrl, stop };
 }

@@ -5,7 +5,7 @@ import { useT } from "@/components/TranslationProvider";
 import type { DirectPlayInfo } from "@/app/api/jellyfin/direct/[itemId]/route";
 import { jellyfinAudioIndex, jellyfinSubtitleIndex } from "@/components/player/nativeHostHelpers";
 import { negotiateLight } from "@/lib/fluidNegotiation";
-import { FluidSwitch, type FluidState, type TrackChange } from "@/lib/fluidSwitch";
+import { FluidSwitch, LightUnfit, type FluidState, type TrackChange } from "@/lib/fluidSwitch";
 import { fluidTrialMode, runWeakLink } from "@/lib/fluidTrial";
 import { timedTrialMode } from "@/lib/labTimedTrial"; // Labo (§207)
 import { networkUnstable } from "@/lib/networkTrouble";
@@ -108,12 +108,13 @@ export function useFluidSwitch({
         allowed: () => autoLighterRef.current,
         blocked: () => latest.current.blocked || document.visibilityState === "hidden",
         unstable: networkUnstable,
-        negotiate: (...asked) =>
-          negotiateLight(
-            itemId,
-            jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1),
-            ...asked
-          ),
+        negotiate: async (...asked) => {
+          const index = jellyfinAudioIndex(latest.current.audioTracks, latest.current.info?.audio, wantedAudioRef.current ?? playback.currentAudioTrack ?? -1);
+          // Jellyfin et le fichier ne comptent pas les mêmes pistes (un son à côté du film) : il servirait la sienne, sous un menu qui en
+          // annonce une autre. Le lecteur serveur, lui, montre celle qu'il a reçue.
+          if (index === undefined && latest.current.audioTracks.length > 1) throw new LightUnfit("piste audio inconnue de Jellyfin");
+          return negotiateLight(itemId, index, ...asked);
+        },
         log: () => slowLog,
         trace,
         report: (fields) => {
