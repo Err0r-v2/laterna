@@ -4465,6 +4465,12 @@ quand il en est un (`transcodeTargetBps`, `slowLink.ts` : une somme à 95 % du p
 allégée et sans source plus lourde, rend `null` — le besoin retombe sur la source) ; le panneau ne dit plus
 « Diffusé 100 Mb/s » pour un fichier de 2,5.
 
+**Le débit réel d'un transcodage (PR 4 d'Err0r-v2, 29/12/2026).** Jellyfin livre parfois bien plus que la source (1,6 Mb/s annoncés, 7,2 livrés) :
+le besoin était sous-estimé et la bascule ne venait jamais. Avec hls.js, `TranscodeRate` (`transcodeRate.ts`) mesure les segments reçus,
+taille sur durée, dix-huit secondes au plus ; `streamNeedRef` prend le plus grand de la mesure et de l'estimation d'ouverture, une scène calme ne
+l'abaisse pas. Voulu : rien pour le HLS natif de Safari, qui ne montre pas ses segments, ni pour une lecture directe. Banc à 3 Mb/s : 54 s
+figées sur 100 avant, 18 après. Tests : `transcodeRate.test.ts`, `PlayerHost-connexion-lente.test.tsx`.
+
 *Ce qui décide d'une action, et ce qui la déclenche* (relu dans les deux hôtes le 15/10/2026) :
 - ouverture, chaque seconde tant qu'aucune image (`decideOpening` ; natif : intervalle arrêté à `ready` ;
   serveur hls.js : `linkWatch`, arrêté à `loadeddata`) — préchauffage à 8 s, bascule à 10 s / 20 s :

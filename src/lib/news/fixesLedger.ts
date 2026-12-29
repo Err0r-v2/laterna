@@ -2032,6 +2032,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.82",
+    version: "10.82.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Quand le serveur convertit un film et que la connexion ne suit pas, la version allégée arrive aussi si le film converti pèse plus lourd que prévu. Il restait à saccader.",
+        en: "When the server converts a film and the connection cannot keep up, the lighter version now also comes if the converted film is heavier than expected. It used to keep stuttering.",
+        es: "Cuando el servidor convierte una película y la conexión no basta, la versión aligerada llega también si la película convertida pesa más de lo previsto. Antes seguía a tirones.",
+        de: "Wenn der Server einen Film umwandelt und die Verbindung nicht ausreicht, kommt die leichtere Version jetzt auch, wenn der umgewandelte Film größer ist als erwartet. Bisher ruckelte er weiter.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
