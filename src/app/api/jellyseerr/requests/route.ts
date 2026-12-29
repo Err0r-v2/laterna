@@ -8,6 +8,7 @@ import { verifySessionFull } from "@/lib/session";
 import { pendingRequestDb } from "@/lib/db";
 import { resolveJellyseerrIdentity } from "@/lib/jellyseerrIdentity";
 import { withRequestRefusalCode } from "@/lib/requestRefusal";
+import { requestedSeasons } from "@/lib/requestSeasons";
 
 export async function GET(req: NextRequest) {
   const filter = (req.nextUrl.searchParams.get("filter") as "pending" | "approved" | "all") || "pending";
@@ -41,12 +42,13 @@ export async function POST(req: NextRequest) {
   // Required for "tv" — Jellyseerr's own request handler crashes without it (root cause of the
   // "Cannot read properties of undefined (reading 'filter')" 500 reported live: a tv request was
   // being sent with no seasons field at all). Never sent for "movie", which has no such concept.
-  const seasons = Array.isArray(body?.seasons) ? (body.seasons as number[]) : undefined;
+  // The same rule as `/api/player/requests` (DECISIONS.md §215): whole numbers above 0, once each.
+  const seasons = mediaType === "tv" ? requestedSeasons(body?.seasons) : undefined;
 
   if (!mediaType || !mediaId) {
     return NextResponse.json(errorBody("Paramètres invalides", "invalid_request"), { status: 400 });
   }
-  if (mediaType === "tv" && (!seasons || seasons.length === 0)) {
+  if (seasons === null) {
     return NextResponse.json(errorBody("Sélectionne au moins une saison", "request_seasons_required"), { status: 400 });
   }
 

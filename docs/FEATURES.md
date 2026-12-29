@@ -439,8 +439,9 @@ Lists, discovery and recommendations are Cinema's: Management has no watchlist o
   admin key, so status and history are attributed to the right person
   - Movies — one-click request with confirmation
   - Series — pick specific seasons, based on their actual current status in Jellyseerr
-    (already-requested and available seasons are shown as such and excluded); asking for more
-    seasons later is a normal follow-up request, not a rejected duplicate
+    (already-requested and available seasons are shown as such and excluded); nothing is
+    ticked in advance, and three seasons or more get a gentle warning. Asking for more seasons
+    later is a normal follow-up request, offered on the series' own page
   - Admins see every pending request instance-wide; users see their own
 - **qBittorrent monitoring** — live torrent list with section separators (En cours / Seed /
   Pausés), progress bars, speed indicators, start/stop/remove

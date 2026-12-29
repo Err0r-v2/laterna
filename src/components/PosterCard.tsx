@@ -335,6 +335,7 @@ export function PosterCard({ item, mediaType, size = "grid", onAdded }: Props) {
           mediaType={mediaType}
           tmdbId={item.tmdbId}
           title={item.title}
+          poster={item.posterUrl}
           onClose={() => setRequestModalOpen(false)}
           onSuccess={() => setRequested(true)}
         />
