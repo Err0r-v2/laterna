@@ -26,6 +26,7 @@ export { appleAudioToolbox };
 import { audioConfigFor } from "./codecConfig";
 import { containerAccepts } from "./mseSource";
 import { extractAudioSpecificConfig, opusSampleEntry, parseAacConfig } from "./mp4SampleEntries";
+import { pcmTrackKnown } from "./pcmAudio";
 
 /** AAC-LC. The one encoder both an iPhone and a desktop browser were measured to offer. */
 const TARGET_CODEC = "mp4a.40.2";
@@ -155,6 +156,8 @@ export function transcodableAudio(track: MatroskaTrack): boolean {
   // standard ne décrit (DECISIONS.md §62) : décodé par l'AudioDecoder du navigateur, comme l'Opus
   // (ownAudio.ts).
   if (track.codecId === "A_AAC") return aacPlan(track.codecPrivate, { pceAccepted: effectivePceAnswer(track.codecPrivate) }).action === "decode";
+  // Le PCM : aucun navigateur ne le prend dans MediaSource. Seulement là où le format et la disposition sont sûrs.
+  if (track.codecId.startsWith("A_PCM/")) return pcmTrackKnown(track);
   return DECODABLE_HERE.has(track.codecId);
 }
 

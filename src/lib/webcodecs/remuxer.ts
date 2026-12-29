@@ -440,7 +440,8 @@ export function unifiedAudioChannels(file: MatroskaFile, options?: AudioDelivery
   // — elles sortent toutes dans le même codec — et c'est entre elles seulement que le nombre de
   // canaux doit être le même. Une piste copiée garde évidemment les siens.
   const carried = file.tracks.filter(
-    (t) => t.type === "audio" && (perTrack ? naturalDelivery(t) === "transcode" : naturalDelivery(t) !== "none")
+    // Le PCM n'y compte pas, piste par piste : les autres pistes du fichier sortent comme avant sa prise en charge.
+    (t) => t.type === "audio" && (perTrack ? naturalDelivery(t) === "transcode" && !t.codecId.startsWith("A_PCM/") : naturalDelivery(t) !== "none")
   );
   if (carried.length < 2) return null;
 

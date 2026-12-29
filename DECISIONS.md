@@ -11250,6 +11250,14 @@ identiques à celles de 10.62.2, d'avant Lumen.
 décodeurs AC-3, E-AC3 et DTS sont les mêmes à l'octet entre les deux versions, et `audio-ref-bench` redonne la
 référence du 19/11/2026 sur ses 143 pistes, plus 82 autres (DTS-HD, DTS:X, Atmos, FLAC) avant et après.
 
+**Le PCM est lu (29/12/2026).** `pcmOpener` le convertissait depuis l'essai ; `transcodableAudio` ne le proposait pas, et la piste
+partait au lecteur serveur. `pcmAudio.ts` dit lesquelles sont prises : 1, 2, 6 et 8 canaux, dans l'ordre standard (comparé à ffmpeg
+échantillon par échantillon) ; 3, 4, 5 et 7 sont refusés, le nombre ne disant pas la disposition, comme un 5.1 de MOV ou de MP4 dont
+`chan` ou `chnl` ne dit pas cet ordre. Le son part à l'encodeur en blocs de 1 024 échantillons quelle que soit la taille de ceux du
+fichier (`pcmBlocks`), et un MOV se lit par morceaux d'un dixième de seconde (`pcmChunkTable`) : une trame y vaut un échantillon, et
+trois minutes épuisaient `MAX_SAMPLES`. Livré piste par piste, il ne compte pas dans `unifiedAudioChannels` : les autres pistes du
+fichier sortent comme avant. Tests : `webcodecs-pcmAudio`.
+
 ## 198. Le tri de la bibliothèque : ce qui n'a jamais été ouvert, qui l'a demandé, et la suppression complète (19/11/2026)
 
 **La règle.** Infrastructure → Tri (`/tri`, administrateur seul : `ADMIN_ONLY_PAGES`, `ADMIN_ONLY_READS`, et

@@ -24,6 +24,7 @@ import {
 import { openAc3DtsDecoder } from "./truehd/truehdDecoder";
 import { noteLumenFacts } from "./lumenFacts";
 import { streamInfoHeader } from "./flacHeader";
+import { pcmBlocks } from "./pcmAudio";
 
 /** Combien de son par message au worker : un quart de seconde, comme le TrueHD (truehdAudio.ts). */
 const BATCH_S = 0.25;
@@ -230,8 +231,9 @@ function stoppable<T>(inner: AsyncGenerator<T>, cancel: { stopped: boolean }): A
  * épisode de la bibliothèque en porte (19/11/2026).
  */
 function pcmOpener(codecId: string, bitDepth: number, channels: number, sampleRate: number) {
-  const big = codecId === "A_PCM/INT/BIG";
-  const float = codecId === "A_PCM/FLOAT/IEEE";
+  // « A_PCM/FLOAT/BIG » n'existe pas dans un Matroska : c'est le nom que mp4Demux.ts donne au flottant d'un MOV.
+  const big = codecId.endsWith("/BIG");
+  const float = codecId.startsWith("A_PCM/FLOAT/");
   const bytes = bitDepth / 8;
   if (![1, 2, 3, 4, 8].includes(bytes) || (float && bytes < 4)) throw new Error(`PCM ${bitDepth} bits hors de ce chemin`);
   const read = (view: DataView, at: number): number => {
@@ -323,7 +325,9 @@ export async function openOwnAudioTrack(source: ByteSource, file: MatroskaFile, 
       // Un saut ailleurs abandonne cette lecture par `return()` : levé tout de suite, pour que la
       // lecture des paquets cesse au tour suivant au lieu de chercher encore.
       const cancel = { stopped: false };
-      return stoppable(decodedFrom(audioPacketsFrom(source, file, trackNumber, fromSeconds, stats, cancel), opener, fromSeconds, sampleRate, cancel, numberOfChannels), cancel);
+      const read = audioPacketsFrom(source, file, trackNumber, fromSeconds, stats, cancel);
+      const packets = names.name === "pcm" ? pcmBlocks(read, (numberOfChannels * (track.audio?.bitDepth ?? 16)) / 8, sampleRate) : read;
+      return stoppable(decodedFrom(packets, opener, fromSeconds, sampleRate, cancel, numberOfChannels), cancel);
     },
     stats,
     decoder: decoderName,
