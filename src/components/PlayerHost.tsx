@@ -1578,9 +1578,8 @@ function ActivePlayer({
       // lui-même, sans rien en dire). Une connexion trop lente, validée par ses chiffres, est nommée
       // au journal et à l'écran (§77) ; sans preuve, tout reste comme avant.
       const linkMeter = new LinkMeter();
-      const needBps = streamNeedBps(data.playbackInfo);
       linkMeterRef.current = linkMeter;
-      streamNeedRef.current = needBps;
+      streamNeedRef.current = streamNeedBps(data.playbackInfo);
       setLinkFailure(null);
       setHlsJs(!nativeHls && !data.isDirectPlay);
       measureStartRef.current = startedAtWall;
@@ -1616,7 +1615,7 @@ function ActivePlayer({
         setLinkSignal,
         unstableRef,
         linkMeterRef,
-        needBps,
+        streamNeedRef,
         nativeHls,
         directPlay: !!data.isDirectPlay,
         video,
@@ -1677,7 +1676,7 @@ function ActivePlayer({
           errorRef,
           linkMeterRef,
           measureStartRef,
-          needBps,
+          streamNeedRef,
           unstableRef,
           autoLighterRef,
           runner,
@@ -1844,6 +1843,11 @@ function ActivePlayer({
         linkMeterRef,
         hlsRef,
         setServedCodecs,
+        onTranscodeRate: data.playbackInfo?.playMethod === "Transcode" ? (bps) => {
+          // Jamais sous l'estimation de l'ouverture : une scène calme ferait oublier la scène lourde qui la suit.
+          streamNeedRef.current = Math.max(bps, streamNeedBps(data.playbackInfo) ?? 0);
+          setPlaybackInfo({ ...data.playbackInfo, streamBitrate: bps });
+        } : undefined,
         startup,
         outageTimer,
         networkRetryTimer,
