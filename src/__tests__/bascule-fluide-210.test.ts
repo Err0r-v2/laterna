@@ -468,7 +468,7 @@ describe("d'une version allégée à l'autre", () => {
       for (let now = 0; now < 30; now += 0.5) if (policy.original({ now, leadS: 0, linkBps, lowBps: linkBps, prepared: "none", lightBps: null, ...over }) === "prepare") return now;
       return null;
     };
-    expect([asked(0.24 * NEED), asked(0.26 * NEED), asked(null)]).toEqual([4, 8, 8]);
+    expect([asked(0.24 * NEED), asked(0.26 * NEED), asked(1.3e6), asked(null)]).toEqual([4, 8, 8, 8]);
     expect([asked(60e6), asked(null, { idle: true })]).toEqual([null, null]);
   });
 

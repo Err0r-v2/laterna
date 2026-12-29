@@ -93,6 +93,8 @@ const FAILED_RETURN_S = 180;
 export const OPENING_STALLED_S = 8;
 /** Et sur un lien qui ne porte pas le quart du film : on prépare plus tôt, sans rien ôter à l'original (`clearTheWay`) : le lien peut encore se révéler bon. */
 export const OPENING_HOPELESS_S = 4;
+/** À condition de porter nettement 1,5 Mbit/s : à 1,3 mesurés, cette version-là passait mal, et il fallait redescendre, l'image figée. */
+const SURE_LIGHT_BPS = 1.9e6;
 /** Sous cette part du besoin, un morceau de l'original prend plus de quatre fois le temps qu'il fait jouer. */
 export const HOPELESS_SHARE = 0.25;
 
@@ -410,7 +412,7 @@ export class FluidPolicy {
     if (prepared !== "none" || leadS > NEARLY_STOPPED_S) this.askAgain = false;
     if (this.askAgain && !resting && this.slowOrSilent(now, linkBps)) return "prepare";
     this.emptySince = !this.settledLead && leadS <= STALLED_LEAD_S && !tick.idle ? (this.emptySince ?? now) : null;
-    const hopeless = linkBps !== null && linkBps < HOPELESS_SHARE * this.needBps;
+    const hopeless = linkBps !== null && linkBps >= SURE_LIGHT_BPS && linkBps < HOPELESS_SHARE * this.needBps;
     const stuckOpening = this.emptySince !== null && now - this.emptySince >= (hopeless ? OPENING_HOPELESS_S : OPENING_STALLED_S);
     if (stuckOpening && prepared === "none" && !resting && this.slowOrSilent(now, linkBps)) return "prepare";
     this.silentSince = (linkBps === null || quiet) && !tick.idle ? (this.silentSince ?? now) : null;

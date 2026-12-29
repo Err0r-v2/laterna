@@ -12090,7 +12090,8 @@ Qui fait quoi, et rien d'autre ne décide :
   de silence comme les autres (`watchForOutage`, §97).
 - **Sous le quart du besoin, on prépare dès quatre secondes** (`OPENING_HOPELESS_S`, `HOPELESS_SHARE`, 29/12/2026), **sans rien ôter à
   l'original** : il n'est suspendu qu'après huit, s'il n'a rien livré (`FluidPolicy.openingStalled`), ni tant que les deux dernières
-  secondes montrent mieux que la moyenne. Suspendu d'emblée, il ne pouvait plus prouver que le lien était bon : cinq secondes à 3 Mb/s
+  secondes montrent mieux que la moyenne. Et seulement si le lien porte nettement 1,5 (`SURE_LIGHT_BPS`) : mesuré à 1,3, il en recevait
+  une trop lourde, 16 s figées contre 8. Suspendu d'emblée, il ne pouvait plus prouver que le lien était bon : cinq secondes à 3 Mb/s
   puis cent finissaient en version à 1,5, l'image trois secondes plus tard.
 - **La version préparée pendant l'ouverture passe à la bascule fluide** (29/12/2026 : `handOverPrewarm`, `SlowLinkRunner.handOver`,
   `FluidSwitch.adopt`). Un film de 64 Mb/s ouvert sur une 4G de 3 : elle était prête à 15 s, à l'instant où le lecteur s'ouvrait, et

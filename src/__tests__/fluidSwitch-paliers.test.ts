@@ -759,13 +759,13 @@ describe("une chute juste après l'ouverture : peu d'avance, six morceaux de l'o
   });
 });
 
-it("une ouverture qui retient son départ n'est pas une pause : la version allégée se demande après quatre secondes sous le quart du besoin", async () => {
+it("une ouverture qui retient son départ n'est pas une pause : la version allégée se demande après huit secondes", async () => {
   const w = world({ opening: 0 });
   w.video.paused = true;
   await w.run(12, 0.3);
   expect(w.asked).toEqual([]);
   w.startHeld.on = true;
-  await w.run(3, 0.3);
+  await w.run(7, 0.3);
   expect(w.asked).toEqual([]);
   await w.run(5, 0.3);
   expect(w.asked.length).toBeGreaterThan(0);
