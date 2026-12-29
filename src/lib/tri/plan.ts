@@ -161,8 +161,11 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     if (!content || content === (t.save_path ?? "").replace(/\/+$/, "")) return [];
     const local = localPath(content);
     // Ni une racine, ni un dossier de catégorie (enfant direct des partages) : ce serait les fichiers de
-    // tous les torrents de la catégorie.
-    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH].includes(local) || local === path.join(SEEDS_PATH, t.category)) return [];
+    // tous les torrents de la catégorie. Le nom du dossier n'est pas toujours celui de la catégorie
+    // (« movies » pour « prive_movie ») : on ne le compare pas. Seul un fichier posé là, connu de l'index
+    // — un torrent d'un seul fichier —, est accepté.
+    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH].includes(local)) return [];
+    if (path.dirname(local) === SEEDS_PATH && !byPath.has(local)) return [];
     return filesUnder(local);
   };
 

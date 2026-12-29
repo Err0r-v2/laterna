@@ -137,6 +137,25 @@ describe("plan de suppression", () => {
     expect(plan.torrents.find((t) => t.hash[0] === "9")?.why).toBe("historique");
   });
 
+  it("retrouve un torrent d'un seul fichier posé à la racine des partages", () => {
+    const single = file(`${R}/downloads/seeds/Film.2019.WEB.mkv`, "1:10", 5, 100);
+    const all = [...files, single];
+    const t = torrent("8".repeat(40), "Film.2019.WEB.mkv", "/media/downloads/seeds/Film.2019.WEB.mkv");
+    const plan = buildPlan({ ...base, index: { files: all, byInode: indexFiles(all) }, torrents: [t], kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
+    expect(plan.torrents.map((x) => [x.hash[0], x.why])).toEqual([["8", "fichier commun"]]);
+  });
+
+  it("ne prend jamais un dossier de catégorie pour un torrent, quel que soit le nom de la catégorie", () => {
+    // Rien n'y est partagé avec un autre titre : sans le garde-fou, le torrent serait emporté avec tout le dossier.
+    const own = files.filter((f) => !f.path.includes("Autre"));
+    for (const category of ["movies", "prive_movie", ""]) {
+      const magnet = torrent("0".repeat(40), "Magnet", "/media/downloads/seeds/movies", category);
+      const plan = buildPlan({ ...base, index: { files: own, byInode: indexFiles(own) }, torrents: [magnet], kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
+      expect(plan.torrents).toEqual([]);
+      expect(plan.skipped).toEqual([]);
+    }
+  });
+
   it("change d'empreinte quand un torrent arrive", () => {
     const a = buildPlan({ ...base, kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
     const b = buildPlan({ ...base, torrents: torrents.slice(0, 2), kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
