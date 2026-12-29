@@ -11859,8 +11859,11 @@ bloqué, le navigateur dit ce qu'il refuserait.
 - **Les styles en ligne restent permis** : React en écrit partout, et le risque n'est pas le même.
 - **Preuve** : `tools/csp-pages/` ouvre toutes les pages dans Chromium, Firefox et WebKit, en observation puis avec la
   politique réellement appliquée (la réponse réécrite par le banc), témoin compris.
-- **Avant de bloquer** : plusieurs jours sans ligne `csp` venue de notre code, et l'écran d'erreur général
-  (`_global-error`), la seule page rendue au build, donc sans jeton.
+- **L'écran d'erreur général a son jeton** (29/12/2026) : quand le layout racine tombe, Next rend la page à la demande, jeton
+  compris ; vérifié en faisant tomber le layout dans une copie, trois navigateurs, politique appliquée. L'essai a montré un
+  autre défaut : « Réessayer » appelait `reset()`, qui ne redemande rien au serveur. Il recharge (`global-error.test.tsx`).
+- **Relevé du 22 au 29/12/2026** : 313 ouvertures observées sur 317, aucun refus.
+- **Avant de bloquer** : une vraie diffusion Chromecast et une vraie diffusion AirPlay, puis `tools/csp-pages` rejoué.
 
 ## 205. La connexion administrateur, cachée tant que Jellyfin répond (22/12/2026)
 

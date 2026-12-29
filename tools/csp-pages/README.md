@@ -15,4 +15,4 @@ pas d'exemple (`SAMPLES`, `pages.mjs`).
 
 Les sessions d'administrateur et de partage n'existent que dans la base jetable ; les écritures du navigateur sont
 coupées, sauf ses journaux et la lecture (compte de test, `CREDS`). Non couvert : un vrai iPhone, une vraie diffusion
-Chromecast ou AirPlay, l'écran d'erreur général (`_global-error`).
+Chromecast ou AirPlay. L'écran d'erreur général a été vérifié à part (DECISIONS.md §204).

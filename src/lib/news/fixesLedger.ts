@@ -2058,6 +2058,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.83",
+    version: "10.83.2",
+    group: { fr: "Accueil et fiches", en: "Home and title pages", es: "Inicio y fichas", de: "Startseite und Titelseiten" },
+    items: [
+      {
+        fr: "Sur l'écran « Erreur inattendue », « Réessayer » recharge vraiment la page.",
+        en: "On the “Unexpected error” screen, “Try again” now actually reloads the page.",
+        es: "En la pantalla de error inesperado, «Reintentar» ahora sí vuelve a cargar la página.",
+        de: "Auf dem Bildschirm „Unerwarteter Fehler“ lädt „Erneut versuchen“ die Seite jetzt wirklich neu.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
