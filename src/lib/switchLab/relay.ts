@@ -1,7 +1,7 @@
 import type { StreamShape } from "@/lib/streamQuery";
 
 /**
- * Ce que le relais de flux sait d'un essai du labo de bascule (`/labo-bascule`, DECISIONS.md §207).
+ * Ce que le relais de flux sait d'un essai du labo de bascule (`/labo?essai=bascule`, DECISIONS.md §207).
  *
  * Une séance Jellyfin est inscrite ici par la route du labo, réservée à l'administrateur, et par elle seule. Pour
  * cette séance le relais fait deux choses de plus : il pose `EXT-X-START` dans la liste maître si l'essai le demande,
@@ -69,6 +69,12 @@ export function noteLabRequest(run: LabRelayRun, shape: StreamShape, path: reado
     request.ms = Date.now() - now;
     request.status = status;
   };
+}
+
+/** Tout ce que le relais demande au labo : `null` pour une lecture ordinaire, sinon où partir et à qui dire la réponse. */
+export function labStreamOf(playSessionId: string | null | undefined, itemId: string, shape: StreamShape, path: readonly string[]): { startAt: number | null; answered: (status: number) => void } | null {
+  const run = labRunOf(playSessionId, itemId);
+  return run && { startAt: run.startAt, answered: noteLabRequest(run, shape, path) };
 }
 
 /** Pour les tests. */

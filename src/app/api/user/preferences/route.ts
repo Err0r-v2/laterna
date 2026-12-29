@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const showBooks = userPrefsDb.getShowBooks(userId);
   // « Précédemment » (DECISIONS.md §137) : coupé, rien n'est ni affiché ni préparé pour ce compte.
   const showRecap = userPrefsDb.getShowRecap(userId);
-  // Le Top 10 des tendances du jour (DECISIONS.md §213) : coupé tant que le compte ne l'a pas choisi.
+  // Le Top 10 des tendances du jour (DECISIONS.md §214) : coupé tant que le compte ne l'a pas choisi.
   const trendingTop10 = userPrefsDb.getTrendingTop10(userId);
   return NextResponse.json({ lang, guidedScroll, showBooks, showRecap, trendingTop10, homeOwn: own, homeDefaults });
 }
@@ -53,7 +53,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ ok: true, showRecap: body.showRecap });
   }
 
-  // Le Top 10 des tendances du jour (DECISIONS.md §213) : une mise à jour à elle seule.
+  // Le Top 10 des tendances du jour (DECISIONS.md §214) : une mise à jour à elle seule.
   if (typeof body?.trendingTop10 === "boolean") {
     userPrefsDb.setTrendingTop10(userId, body.trendingTop10);
     return NextResponse.json({ ok: true, trendingTop10: body.trendingTop10 });

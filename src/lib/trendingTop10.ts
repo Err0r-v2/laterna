@@ -3,7 +3,7 @@ import { withCache } from "@/lib/server-cache";
 
 /**
  * Le Top 10 de l'accueil : les tendances du jour de TMDB, toutes plateformes, qu'on ait le titre ou
- * non (28/12/2026, DECISIONS.md §213). Des tendances, pas des vues : personne ne publie celles de
+ * non (28/12/2026, DECISIONS.md §214). Des tendances, pas des vues : personne ne publie celles de
  * toutes les plateformes réunies.
  */
 

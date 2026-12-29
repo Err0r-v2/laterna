@@ -3,7 +3,7 @@ import { LightSession } from "@/lib/webcodecs/lightSession";
 import { SameSource } from "@/components/mseLab/sameSource";
 import { jellyfinAudioIndex } from "@/components/player/nativeHostHelpers";
 import { negotiationBody } from "@/components/player/server/negotiationBody";
-import { stopLabStream, type LabStream } from "@/components/switchLab/phases";
+import { stopStream, type LabStream } from "@/components/lab/labStream";
 import { detectCodecSupport } from "@/lib/codecSupport";
 import { touchHintHeaders } from "@/lib/deviceLabel";
 import { fetchDirectInfo } from "@/lib/directInfo";
@@ -158,7 +158,7 @@ export class MseLabRun {
   private release(): void {
     for (const session of this.sessions.values()) void session.then((s) => s.close(), () => {});
     this.sessions.clear();
-    for (const stream of this.streams.splice(0)) void stopLabStream(stream);
+    for (const stream of this.streams.splice(0)) void stopStream(stream);
   }
 
   // ——— les trois façons ———
@@ -335,7 +335,7 @@ export class MseLabRun {
       deviceId: new URL(data.manifestUrl, location.href).searchParams.get("DeviceId") ?? "",
     };
     // Arrêté pendant la négociation : la séance vient de naître, personne d'autre ne la refermera.
-    if (this.abort.signal.aborted) void stopLabStream(stream);
+    if (this.abort.signal.aborted) void stopStream(stream);
     this.check();
     this.streams.push(stream);
     return LightSession.open(data.manifestUrl, at);

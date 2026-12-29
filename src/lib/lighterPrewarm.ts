@@ -24,6 +24,16 @@ import type { LighterStep, PrewarmStatus, SwitchCause } from "@/lib/slowLinkPoli
 
 export type PrewarmState = "running" | "ready" | "failed" | "cancelled" | "used";
 
+/** Une version préparée pendant l'ouverture, donnée à la bascule fluide : c'est elle qui l'arrêtera. */
+export interface HandedOver {
+  step: LighterStep;
+  startSeconds: number;
+  /** L'index Jellyfin de la piste audio qu'elle porte. */
+  audioStreamIndex: number | null;
+  manifestUrl: string;
+  stop: () => void;
+}
+
 /** Ce que `/api/jellyfin/playback/start` a répondu — repris tel quel par le lecteur serveur. */
 export type PrewarmedStart = Record<string, unknown> & { playSessionId?: string; mediaSourceId?: string; manifestUrl?: string; castUrl?: string | null };
 
@@ -63,6 +73,8 @@ export interface Prewarm {
    * bascule rechargera la page (HLS natif) ; ailleurs, le préchauffage par la page de toujours.
    */
   key?: string;
+  /** Donnée à la bascule fluide (`handOverPrewarm`) : plus rien d'ici n'arrête sa séance. */
+  handedOver?: boolean;
   /** Le temps que Jellyfin a mis, vu du serveur : l'écart avec `readyMs` est ce que le lien a coûté. */
   serverMs?: number;
 }
@@ -206,8 +218,8 @@ export function startPrewarm(options: {
       prewarm.segment = segment;
       settleReady(prewarm, settle);
     } catch {
-      // Annulé : `cancelPrewarm` a déjà refermé la séance — une seule fois.
-      if (prewarm.state === "cancelled") return settle(false);
+      // Annulé : `cancelPrewarm` a déjà refermé la séance — une seule fois. Donné : elle joue, ou va jouer.
+      if (prewarm.state === "cancelled" || prewarm.handedOver) return settle(false);
       // Pris en cours par le lecteur serveur (`used`) puis en échec : il n'en fera rien
       // (`discardTakenPrewarm` ne refermera pas une seconde fois une séance déjà refermée ici).
       if (prewarm.state === "running" || prewarm.state === "used") prewarm.state = "failed";
@@ -275,7 +287,7 @@ async function prepareOnServer(prewarm: Prewarm, step: LighterStep, settle: (ok:
   } catch {
     /* compté comme un échec, ci-dessous */
   }
-  if (gone()) return settle(false);
+  if (gone() || prewarm.handedOver) return settle(false);
   if (prewarm.state === "running" || prewarm.state === "used") prewarm.state = "failed";
   void stopAtJellyfin(prewarm);
   settle(false);
@@ -331,6 +343,28 @@ export function takePrewarm(itemId: string): Prewarm | null {
   prewarm.state = "used";
   current = null;
   return prewarm;
+}
+
+/**
+ * Le lecteur s'ouvre alors qu'une version allégée se prépare : la bascule fluide la lira (§210), sans rien redemander. `null` tant que
+ * Jellyfin n'a pas répondu, ou si rien n'est transcodé. Ce que la page téléchargeait encore pour la préparer est coupé : la bascule
+ * demande ses propres segments, et Jellyfin poursuit le même encodage.
+ */
+export function handOverPrewarm(prewarm: Prewarm): HandedOver | null {
+  const { step, data } = prewarm;
+  if (prewarm !== current || !step || !data?.manifestUrl || data.isDirectPlay === true) return null;
+  if (prewarm.state !== "ready" && prewarm.state !== "running") return null;
+  prewarm.state = "used";
+  prewarm.handedOver = true;
+  current = null;
+  prewarm.abort.abort();
+  return {
+    step,
+    startSeconds: prewarm.startSeconds,
+    audioStreamIndex: typeof data.audioStreamIndex === "number" ? data.audioStreamIndex : null,
+    manifestUrl: data.manifestUrl,
+    stop: () => void stopAtJellyfin(prewarm),
+  };
 }
 
 /** L'écart toléré entre la position préchauffée d'un relais ordinaire et celle où il reprend. */

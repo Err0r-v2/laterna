@@ -69,6 +69,9 @@ stays drawn under the one above it.
   a time; a `stale` fallback (§92) older than the held catalogue only lends its marks. Rows show the
   change through `useCatalogueRow` (arrival settles, departure fades, nothing moves under a finger,
   a scroll or focus); an open sheet on a removed title stays and its Play says so (`useRetainedTitle`).
+  **Since 28/12/2026 (DECISIONS §211) an arrival does not wait for those 15 minutes**: `/api/maintenance` carries
+  `library`, an opaque version; when it changes, `libraryArrival.ts` marks both catalogues due and they are re-read
+  through the same conditional request, under the same prohibitions (never during a film or under the grid).
   Since 2026-10-08 the catalogue also carries what a sheet and the desktop banner used to fetch
   per title (DECISIONS §55): `tagline`, `trailerKey`, `castNames` (from the same TMDB call as the
   translations, `append_to_response=translations,videos,credits`), and for series `episodeRuntime`,

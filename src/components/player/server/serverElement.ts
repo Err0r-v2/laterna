@@ -16,6 +16,12 @@ export function releaseHlsElement(video: HTMLVideoElement): void {
   video.load();
 }
 
+/** L'élément est montré hors de la page : image dans l'image, ou plein écran d'iOS, où c'est la vidéo seule qui l'occupe. */
+export function elementPresentedAlone(video: HTMLVideoElement): boolean {
+  const { webkitPresentationMode: mode } = video as HTMLVideoElement & { webkitPresentationMode?: string };
+  return (mode !== undefined && mode !== "inline") || video.ownerDocument.pictureInPictureElement === video;
+}
+
 /**
  * L'adresse du flux pour Safari (HLS natif), avec la position de départ en fragment (`#t=`, Media
  * Fragments) quand la séance reprend au milieu (26/10/2026).

@@ -192,19 +192,35 @@ export const SEEK_GIVE_UP_MS = 35_000;
 export type SwitchCause = "ouverture" | "saut" | "lecture";
 
 /**
- * Les paliers fixes des liens faibles, vidéo et son compris : 720p, 480p, 360p, 240p (27/12/2026).
+ * Le plus bas palier d'une première bascule, d'une réparation, et de ce qui est repris à la lecture suivante : 1,5 Mbit/s.
+ * En dessous, on n'arrive que par une descente prouvée (`LOW_STEPS_BPS`).
+ */
+export const LIGHTER_FLOOR_BPS = CRAWL;
+
+/**
+ * Les paliers fixes des liens très faibles, image et son compris : 720p, 480p, 360p, 240p (d'après Err0r-v2, 27/12/2026).
  * Au-dessus du premier, le débit reste libre (la moitié du débit mesuré).
  */
 export const LOW_STEPS_BPS = [CRAWL, 1_000_000, 600_000, 350_000] as const;
-/** Le plus bas débit demandé au serveur. */
-export const LIGHTER_FLOOR_BPS = LOW_STEPS_BPS[LOW_STEPS_BPS.length - 1];
-/** La part du débit mesuré qu'un palier fixe peut prendre : la moitié laisserait trop d'image sur un lien déjà faible. */
-export const LOW_STEP_SHARE = 0.75;
+export const LOWEST_STEP_BPS = LOW_STEPS_BPS[LOW_STEPS_BPS.length - 1];
+/**
+ * La part du débit mesuré qu'un palier fixe peut prendre. La moitié laisserait trop d'image sur un lien déjà faible ; le pire
+ * segment pèse 1,34 fois la moyenne, que l'avance absorbe. À 0,75, un lien de 0,8 tombait en 240p au moindre écart.
+ */
+export const LOW_STEP_SHARE = 0.8;
 
-/** Le débit du son, en stéréo AAC, sous 1,5 Mbit/s — ou `null` : Jellyfin choisit (384 kbit/s à 1 Mbit/s, 128 à 350 kbit/s). */
+/**
+ * Le débit du son d'un palier sous 1,5 Mbit/s, en stéréo **AAC** — `null` au-dessus : Jellyfin choisit. Jamais d'AC-3 : ré-encodé
+ * en stéréo par Jellyfin, il sort 6 dB plus fort et sature, là où l'AAC reste à 0,4-1,7 dB de l'original (six films, 28/12/2026).
+ */
 export function lighterAudioBps(targetBps: number): number | null {
   if (targetBps >= CRAWL) return null;
   return targetBps >= 1_000_000 ? 128_000 : targetBps >= 600_000 ? 96_000 : 64_000;
+}
+
+/** Le débit d'un palier pour le journal, en Mb/s : 0,35 ne s'y écrit pas 0,4. */
+export function stepMbps(targetBps: number): number {
+  return targetBps < CRAWL ? Math.round(targetBps / 1e4) / 100 : Math.round(targetBps / 1e5) / 10;
 }
 
 /** Un palier de version allégée : le débit demandé à Jellyfin, et son rang (1 = le premier). */
@@ -216,39 +232,58 @@ export interface LighterStep {
 /**
  * Le palier suivant — ou `null` quand il n'y en a plus.
  *
- * Tant que la moitié du débit mesuré (et du palier précédent) atteint 1,5 Mbit/s, c'est elle : un
- * tampon qui se remplit tout juste au rythme de la lecture ne se remplit jamais. Fichier 30 Mbit/s,
- * mesuré 5 → 2,5 ; fichier 16, mesuré 10 → 5.
+ * Premier palier : la moitié du débit mesuré (la marge : un tampon qui se remplit tout juste au
+ * rythme de la lecture ne se remplit jamais), jamais sous le plancher de 1,5 Mbit/s — même quand le
+ * lien mesure moins, c'est voulu (Victor : on demande alors 1,5). Fichier 30 Mbit/s, mesuré 5 → 2,5 ;
+ * fichier 16, mesuré 10 → 5 ; mesuré 0,3 → 1,5.
  *
- * En dessous, le plus haut palier fixe (`LOW_STEPS_BPS`) sous le précédent et sous les trois quarts du
- * débit mesuré : mesuré 2 → 1,5 ; 1,4 → 1 ; 0,8 → 0,6 ; moins → 0,35, même quand le lien livre moins.
- * Au plancher, plus de palier : il ne reste que Réessayer et Fermer.
+ * Paliers suivants (la version allégée n'a pas suffi) : `min(précédent / 2, mesuré / 2)` tant que cela fait 1,5 Mbit/s ; en
+ * dessous, le plus haut palier fixe (`LOW_STEPS_BPS`) sous le précédent et sous 80 % du débit mesuré, sinon le plus bas.
+ * Au plus bas, plus de palier : il ne reste que Réessayer et Fermer.
  *
- * Toujours sous le besoin du flux : un palier qui ne l'est pas ne serait pas plus léger — le premier
- * palier fixe qui l'est, sinon `null`.
+ * Toujours sous le besoin du fichier : un palier qui ne l'est pas ne serait pas plus léger (le cas
+ * d'un fichier sous 1,5 Mbit/s) — `null`.
  */
 export function nextLighter(measuredBps: number | null | undefined, needBps: number | null | undefined, previous: LighterStep | null | undefined): LighterStep | null {
   try {
     const measured = typeof measuredBps === "number" && Number.isFinite(measuredBps) && measuredBps > 0 ? measuredBps : null;
-    const before = previous?.targetBps ?? Infinity;
-    if (before <= LIGHTER_FLOOR_BPS) return null;
-    const half = Math.min(before / 2, measured !== null ? measured / 2 : previous ? Infinity : CRAWL);
-    let target: number | undefined =
-      half >= CRAWL
-        ? // Arrondi aux 100 kbit/s : un chiffre lisible au journal, sans effet sur ce que Jellyfin produit.
-          Math.round(half / 100_000) * 100_000
-        : LOW_STEPS_BPS.find((step) => step < before && (measured === null || step <= measured * LOW_STEP_SHARE)) ?? LIGHTER_FLOOR_BPS;
-    if (typeof needBps === "number" && Number.isFinite(needBps) && needBps > 0 && target >= needBps) {
-      // La moitié du lien porte déjà ce flux : il est revenu entre-temps, descendre n'y changerait rien.
-      if (measured !== null && measured / 2 >= needBps) return null;
-      const most = target;
-      target = LOW_STEPS_BPS.find((step) => step < needBps && step <= most);
-      if (target === undefined) return null;
+    let target: number;
+    if (previous) {
+      if (previous.targetBps <= LOWEST_STEP_BPS) return null;
+      const half = Math.min(previous.targetBps, measured ?? Infinity) / 2;
+      target =
+        half >= CRAWL ? half : (LOW_STEPS_BPS.find((step) => step < previous.targetBps && (measured === null || step <= measured * LOW_STEP_SHARE)) ?? LOWEST_STEP_BPS);
+    } else {
+      target = Math.max(LIGHTER_FLOOR_BPS, measured !== null ? measured / 2 : LIGHTER_FLOOR_BPS);
     }
+    // Arrondi aux 100 kbit/s : un chiffre lisible au journal, sans effet sur ce que Jellyfin produit.
+    if (target >= CRAWL) target = Math.round(target / 100_000) * 100_000;
+    if (typeof needBps === "number" && Number.isFinite(needBps) && needBps > 0 && target >= needBps) return null;
     return { targetBps: target, tier: (previous?.tier ?? 0) + 1 };
   } catch {
     return null;
   }
+}
+
+/** Un palier de plus doit se voir : sous ce rapport, le passage coûterait plus que l'image n'y gagne. */
+export const HEAVIER_GAIN = 1.5;
+/** Une version allégée ne dépasse pas cette part du besoin : au-delà, c'est l'original qu'il faut essayer. */
+export const HEAVIER_NEED_SHARE = 0.7;
+
+/**
+ * Le palier de montée, quand le lien porte nettement mieux que `current` — ou `null`.
+ *
+ * Mêmes marges qu'à la descente : la moitié du débit mesuré tant que cela fait 1,5 Mbit/s, sinon le plus haut palier fixe sous
+ * 80 %. `measuredBps` doit être soutenu (la médiane de plusieurs segments), pas une rafale. Les deux lecteurs s'en servent ; quand
+ * essayer l'original plutôt que monter, c'est à eux de le dire.
+ */
+export function nextHeavier(measuredBps: number | null | undefined, needBps: number | null | undefined, current: LighterStep | null | undefined): LighterStep | null {
+  if (!current || typeof measuredBps !== "number" || !Number.isFinite(measuredBps) || measuredBps <= 0) return null;
+  const cap = typeof needBps === "number" && Number.isFinite(needBps) && needBps > 0 ? needBps * HEAVIER_NEED_SHARE : Infinity;
+  const half = Math.floor(Math.min(measuredBps / 2, cap) / 100_000) * 100_000;
+  const target = half >= CRAWL ? half : LOW_STEPS_BPS.find((step) => step <= measuredBps * LOW_STEP_SHARE && step <= cap);
+  if (target === undefined || target < current.targetBps * HEAVIER_GAIN) return null;
+  return { targetBps: target, tier: Math.max(1, current.tier - 1) };
 }
 
 /**
@@ -266,7 +301,7 @@ export function nextLighter(measuredBps: number | null | undefined, needBps: num
  *   1080p à 2 Mbit/s de vidéo est plus flou à l'œil qu'un 720p net ;
  * - H.264 : 720p sous 6 Mbit/s, 1080p au-dessus — Jellyfin ne sort de toute façon pas de 1080p en H.264
  *   sous 6 Mbit/s, même autorisé (mesuré le 12/10/2026 : 720p à 4 et 5 Mbit/s avec `Width` ≤ 1920).
- * - sous 1,5 Mbit/s, pour les deux : 480p à 1 Mbit/s, 360p à 600 kbit/s, 240p en dessous (27/12/2026).
+ * - sous 1,5 Mbit/s, pour les deux : 480p à 1 Mbit/s, 360p à 600 kbit/s, 240p en dessous.
  * Une source 4K descend donc en 1080p au plus ; une source déjà plus petite garde sa taille (c'est un
  * plafond, pas une consigne).
  */
@@ -353,11 +388,6 @@ export function measuredBps(measure: LinkMeasure | null | undefined): number | n
  */
 export class StutterWatch {
   private waits: number[] = [];
-
-  /** Un autre flux commence (la remontée, `linkClimb.ts`) : les blocages du précédent ne le jugent pas. */
-  forget(): void {
-    this.waits = [];
-  }
 
   /** Un blocage en cours atteint 5 s. Vrai : basculer. */
   longWait(_now: number, network: boolean): boolean {
@@ -451,8 +481,8 @@ export class SlowLog {
  * Le lien a-t-il retrouvé de quoi porter la lecture *classique* ? Pendant une lecture allégée, on
  * continue de mesurer ; si la **capacité** du lien atteint 110 % du besoin du fichier d'origine en
  * pleine qualité, de façon soutenue, la mémoire des deux minutes (`playbackQuality.ts`) est effacée : la lecture suivante
- * revient au lecteur natif. Le film en cours, lui, reste en allégée jusqu'à sa fin (pas de remontée
- * en pleine lecture).
+ * revient au lecteur natif. Le film en cours, lui, remonte par d'autres règles : `linkClimb.ts`
+ * au lecteur serveur, `FluidPolicy` au lecteur natif.
  *
  * La capacité, pas le débit consommé : en allégée, le lecteur ne télécharge que le petit débit du
  * palier, par rafales. Ce qui se mesure est donc le débit *pendant* la réception (octets / temps où

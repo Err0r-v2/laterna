@@ -2,7 +2,7 @@
 
 <img src="public/icon.svg" alt="Laterna" width="112">
 
-# Laterna
+# Laterna for Jellyfin
 
 **Your Jellyfin server, as a cinema.**<br>
 A self-hosted cinema for the whole household:
@@ -254,6 +254,7 @@ in the app.
 | **[docs/FEATURES.md](docs/FEATURES.md)** | What the two interfaces do, feature by feature: Cinema, Management, books, Stream Deck, optional services |
 | **[docs/PERFORMANCE.md](docs/PERFORMANCE.md)** | Opening, skipping and switching language, timed against the Jellyfin web client: results, method, limits |
 | **[docs/SECURITY.md](docs/SECURITY.md)** | Authentication and roles, sessions, what the server refuses and why |
+| **[CONTRIBUTING.md](CONTRIBUTING.md)** | Reporting a bug, proposing an idea or a pull request |
 | **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** | Working on the code: dev stack, test gate, building from source, debugging a deployment, screenshot conventions |
 | **[ARCHITECTURE.svg](ARCHITECTURE.svg)** | The whole application on one zoomable page: system, interfaces, both players, one playback, caches, logs, security, optional features. On a phone, open it then *Raw*; generated from DOC-TECH.md by `tools/architecture/build.sh` |
 | **[DOC-TECH.md](DOC-TECH.md)** | The in-browser player: the native path and the server player behind it, the remuxer, audio, generated subtitles, diagnostics |

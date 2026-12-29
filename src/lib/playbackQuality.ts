@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { persistedCacheAccount } from "@/lib/persistentCache";
-import type { LighterStep } from "@/lib/slowLinkPolicy";
+import { LIGHTER_FLOOR_BPS, type LighterStep } from "@/lib/slowLinkPolicy";
 
 /**
  * Le réglage « Qualité » du lecteur (menu ⋮, DECISIONS.md §78) : **Automatique** (par défaut) — sur une
@@ -110,7 +110,8 @@ let carry: Carry | null = null;
 /** Une séance allégée s'arrête (fermée, épisode suivant, page quittée) : retenue deux minutes. */
 export function rememberLighter(step: LighterStep, now = Date.now()): void {
   if (readPlaybackQuality() !== "auto") return;
-  carry = { targetBps: step.targetBps, tier: step.tier, at: now, account: account() };
+  // Un creux ne fait pas repartir la lecture suivante en 240p.
+  carry = { targetBps: Math.max(LIGHTER_FLOOR_BPS, step.targetBps), tier: step.tier, at: now, account: account() };
   try {
     sessionStorage.setItem(CARRY_KEY, JSON.stringify(carry));
   } catch {

@@ -46,14 +46,15 @@ import {
   mbps,
   measuredBps,
   LIGHTER_FLOOR_BPS,
-  LOW_STEPS_BPS,
+  stepMbps,
   decidePlayback,
   type LighterStep,
 } from "@/lib/slowLinkPolicy";
 import { cancelPrewarm, carryPrewarmAcrossReload, discardTakenPrewarm, prewarmFields, prewarmFits, takeOrdinaryPrewarm, takePrewarm, warmSegmentAt, type Prewarm } from "@/lib/lighterPrewarm";
 import { directReloadIntent, reloadLighterOf, reloadPage, shouldReloadDirect } from "@/lib/serverReload";
 import { SlowLinkRunner, type SeekSignal, type SlowLinkHost } from "@/lib/slowLinkRunner";
-import { LinkClimb, type ClimbHost } from "@/lib/linkClimb";
+import { LinkClimb, nativeLeftForLink, sessionBackToNative, type ClimbHost, type ReturnTracks } from "@/lib/linkClimb";
+import { prepareNative } from "@/lib/nativeWarmup";
 import { forgetLighterCarry, readPlaybackQuality, usePlaybackQuality } from "@/lib/playbackQuality";
 import { livePosition } from "@/lib/hlsRecovery";
 import { noteSeriesLanguage } from "@/lib/noteSeriesLanguage";
@@ -64,7 +65,7 @@ import {
   purgeLegacyAudioBlocklist,
   takeCarriedExclusions,
 } from "@/components/player/server/audioLadder";
-import { audioReloadIntent, castRelaunchIntent, releaseHlsElement, reloadIntoServerPlayer, reloadServerPage, withStartFragment } from "@/components/player/server/serverElement";
+import { audioReloadIntent, castRelaunchIntent, elementPresentedAlone, releaseHlsElement, reloadIntoServerPlayer, reloadServerPage, withStartFragment } from "@/components/player/server/serverElement";
 import {
   serverAudioTracks,
   serverSubtitleTracks,
@@ -82,7 +83,7 @@ import { PlaybackInfoPanel } from "@/components/PlaybackInfoPanel";
 import { describeJellyfinPlayback, splitCodecs, type JellyfinPlayback, type LighterOrigin } from "@/lib/playbackPanel";
 import { PLAYER_FRAME_TRANSITION } from "@/lib/playerFrame";
 import { NETWORK_OUTAGE_GIVE_UP_MS } from "@/lib/networkOutage";
-import { usePlayback } from "@/components/PlaybackProvider";
+import { usePlayback, type PlaybackSession } from "@/components/PlaybackProvider";
 import { playsHlsNatively } from "@/lib/webkitEngine";
 import { detectCodecSupport } from "@/lib/codecSupport";
 import { useT, useLocale } from "@/components/TranslationProvider";
@@ -185,7 +186,14 @@ export { LEGACY_AUDIO_BLOCKLIST_KEY, purgeLegacyAudioBlocklist, __resetLegacyBlo
 export function PlayerHost() {
   const t = useT();
   const playback = usePlayback();
-  const { session, mode } = playback;
+  const { session: opened, mode } = playback;
+  /**
+   * Le lecteur serveur a rendu la main parce que le lien porte de nouveau l'original (§78, `linkClimb.ts`) : la même
+   * lecture, sans ce qui l'attachait au lecteur serveur. Elle remplace celle du fournisseur partout ici, tant que
+   * celle-ci n'a pas changé : un relais d'avant le retour n'est plus le sien, une nouvelle bascule l'est.
+   */
+  const [backToNative, setBackToNative] = useState<{ from: PlaybackSession; session: PlaybackSession } | null>(null);
+  const session = backToNative !== null && backToNative.from === opened ? backToNative.session : opened;
   // Les préférences du compte (langue, défilement guidé, disposition de l'accueil) : ce composant,
   // monté sur toutes les pages, en porte le chargeur. Le lecteur n'en dépend plus — le choix
   // « lecteur legacy » d'un compte a disparu le 13/10/2026, le natif ouvre toujours.
@@ -262,6 +270,16 @@ export function PlayerHost() {
       stepBack(itemId, resumeAt, session, paused);
     },
     [itemId, session, stepBack]
+  );
+
+  const handLinkBack = useCallback(
+    (at: number, tracks: ReturnTracks) => {
+      if (!opened || !session) return;
+      // Un relais, pas une reprise : à la seconde même, sans le recul de cinq secondes (voir `handCastBack`).
+      if (!isSceneNow(session)) noteWatching(session.itemId);
+      setBackToNative({ from: opened, session: sessionBackToNative(session, at, tracks) });
+    },
+    [opened, session]
   );
 
   if (!session) return null;
@@ -342,6 +360,9 @@ export function PlayerHost() {
         // Un rechargement direct poursuit la séance que le natif avait ouverte (`reloadCarry.continues`).
         continuesSession={continued?.owner === session ? continued.id : session.reloadCarry?.continues}
         onCastEnded={handCastBack}
+        onLinkBack={
+          nativeLeftForLink({ refused: handedOver.includes(session.itemId), takeover: takeoverFor(takeover, session), carriedReason: session.reloadCarry?.reason }) ? handLinkBack : undefined
+        }
       />
       {/* Shown over the stable player while it makes its own arrangements, and gone on its own.
           Nothing to dismiss and nothing to decide: by the time a viewer has read it, the film is
@@ -369,6 +390,7 @@ function ActivePlayer({
   takeover,
   continuesSession,
   onCastEnded,
+  onLinkBack,
 }: {
   session: NonNullable<ReturnType<typeof usePlayback>["session"]>;
   mode: "full" | "mini";
@@ -381,6 +403,8 @@ function ActivePlayer({
   /** Appelé quand la diffusion s'arrête, avec la position où elle s'est arrêtée. */
   /** `paused` : la diffusion s'est arrêtée d'elle-même — voir `returnsPaused`. */
   onCastEnded?: (resumeAt: number, paused?: boolean) => void;
+  /** Le lien porte de nouveau l'original : le film retourne au natif. Absent quand le natif l'a refusé pour autre chose. */
+  onLinkBack?: (at: number, tracks: ReturnTracks) => void;
 }) {
   const playback = usePlayback();
   const t = useT();
@@ -659,10 +683,10 @@ function ActivePlayer({
    * tenu, et le saut qui attend son image. Ce qu'elle lit de ce lecteur lui est rattaché plus bas.
    */
   const [runner] = useState(() => new SlowLinkRunner());
-  /** L'inverse : la remontée en qualité pendant le film, quand le lien revient (`linkClimb.ts`, 27/12/2026). */
+  /** L'inverse, pendant une version allégée : le retour au lecteur natif, ou un meilleur palier (`linkClimb.ts`). */
   const [linkClimb] = useState(() => new LinkClimb());
-  /** Le fichier d'origine tel quel, dont la remontée lit un morceau pour mesurer le lien. */
-  const sourceFileUrlRef = useRef<string | null>(null);
+  /** Le fichier d'origine, dont la montée lit un morceau pour mesurer le lien. */
+  const sourceUrlRef = useRef<string | null>(null);
   /** La décision en pleine lecture, rappelée quand un préchauffage de saccades est prêt. */
   const playbackDecisionRef = useRef<(triggered?: boolean, early?: boolean) => void>(() => {});
   /**
@@ -694,12 +718,6 @@ function ActivePlayer({
   const assuredRef = useRef<AssuredSession | null>(null);
   const repairLighterRef = useRef<(code: number | null) => boolean>(() => false);
   const lighterRepairs = useRef(new LighterRepairs());
-  /** « Passage en vidéo allégée en raison d'une connexion lente. » — bref, en bas à gauche. */
-  const [switchNotice, setSwitchNotice] = useState(
-    () =>
-      (takeoverFor(takeover, session)?.lighter !== undefined && takeoverFor(takeover, session)?.switchedAt !== undefined) ||
-      (session.reloadCarry?.direct !== undefined && session.reloadCarry.lighter !== undefined && session.reloadCarry.switchedAt !== undefined)
-  );
   /**
    * Pendant une lecture allégée, la capacité du lien comparée au besoin du fichier d'origine (§78) :
    * rétablie, la mémoire des deux minutes s'efface. Le besoin d'origine vient de la négociation.
@@ -759,7 +777,8 @@ function ActivePlayer({
       const handover = takeoverFor(takeover, session);
       // Tout relais en cours de film, plus seulement la version allégée : une piste son que le lecteur natif
       // ne porte pas faisait perdre les sous-titres au même instant (24/12/2026).
-      if (typeof handover?.subtitleStreamIndex === "number") return handover.subtitleStreamIndex;
+      // `null` compte : éteints au natif après un retour, ils se rallumaient sur ceux d'avant ce retour.
+      if (handover?.subtitleStreamIndex !== undefined) return handover.subtitleStreamIndex;
       // Le même relais, emporté par un rechargement direct.
       const carried = session.reloadCarry?.subtitleStreamIndex;
       return typeof carried === "number" ? carried : null;
@@ -1014,6 +1033,7 @@ function ActivePlayer({
     negotiatedStepRef,
     carriedOnlyRef,
     handedOverRef,
+    linkClimb,
   });
 
   // Swaps to the next episode in place — reports the current one's final
@@ -1223,7 +1243,7 @@ function ActivePlayer({
         carriedOnlyRef.current = !reloaded?.real;
         // Seulement hérité (règle des deux minutes), sans rechargement qui en dirait l'origine : dit tel quel.
         if (!reloaded) noteLighterOrigin({ kind: "inherited" });
-        const mbpsText = (sessionLighterRef.current.targetBps / 1e6).toFixed(1);
+        const mbpsText = mbps(sessionLighterRef.current.targetBps);
         slowLogRef.current.note(
           reloaded
             ? `allégée ${mbpsText} Mb/s palier ${sessionLighterRef.current.tier} (repris au rechargement, ${reloaded.real ? "bascule" : "hérité"})`
@@ -1412,7 +1432,7 @@ function ActivePlayer({
         // préchauffage repris (son délai, son codec, sa résolution).
         ...(cap.step
           ? {
-              lighterMbps: Math.round(cap.step.targetBps / 1e5) / 10,
+              lighterMbps: stepMbps(cap.step.targetBps),
               lighterTier: cap.step.tier,
               ...(lighterCarried ? { lighterCarried: true } : {}),
               ...(lighterReloaded ? { lighterReloaded: true } : {}),
@@ -1429,7 +1449,7 @@ function ActivePlayer({
       setLighterAllowed(data.lighterAllowed !== false);
       classicNeedRef.current = typeof data.sourceBitrateBps === "number" && data.sourceBitrateBps > 0 ? data.sourceBitrateBps : null;
       const container = (data.playbackInfo as PlaybackInfoSummary | undefined)?.container?.split(",")[0];
-      sourceFileUrlRef.current = container && data.mediaSourceId ? `/api/jellyfin/stream/${itemId}/stream.${container}?static=true&mediaSourceId=${data.mediaSourceId}` : null;
+      sourceUrlRef.current = container && data.mediaSourceId ? `/api/jellyfin/stream/${itemId}/stream.${container}?static=true&mediaSourceId=${data.mediaSourceId}` : null;
 
       // Un préchauffage n'a rien annoncé à Jellyfin (`prewarm: true`) : la séance l'annonce elle-même.
       setPlaySession({ itemId, playSessionId: data.playSessionId, mediaSourceId: data.mediaSourceId, ...(warmed || assured ? { announce: true } : {}) });
@@ -1824,7 +1844,8 @@ function ActivePlayer({
         hlsRef,
         setServedCodecs,
         onTranscodeRate: data.playbackInfo?.playMethod === "Transcode" ? (bps) => {
-          streamNeedRef.current = bps;
+          // Jamais sous l'estimation de l'ouverture : une scène calme ferait oublier la scène lourde qui la suit.
+          streamNeedRef.current = Math.max(bps, streamNeedBps(data.playbackInfo) ?? 0);
           setPlaybackInfo({ ...data.playbackInfo, streamBitrate: bps });
         } : undefined,
         startup,
@@ -1889,15 +1910,9 @@ function ActivePlayer({
     startPlaybackRef.current = startPlayback;
   }, [startPlayback]);
   const noteSlow = useCallback((event: string) => slowLogRef.current.note(event), []);
-  /**
-   * D'abord 1,5 Mbit/s, puis le 240p seulement si ce palier-là était déjà trop lourd : Safari en HLS natif ne remonte pas
-   * pendant le film (`linkClimb.ts`), un 240p demandé trop tôt durerait jusqu'à la fin.
-   */
   const lowerToFloor = useCallback(() => {
     const step = switchStepRef.current?.step;
-    const now = assuredRef.current?.targetBps ?? step?.targetBps ?? Infinity;
-    const targetBps = now > LOW_STEPS_BPS[0] ? LOW_STEPS_BPS[0] : LIGHTER_FLOOR_BPS;
-    switchStepRef.current = { itemId, step: { targetBps, tier: (step?.tier ?? 0) + 1 } };
+    switchStepRef.current = { itemId, step: { targetBps: LIGHTER_FLOOR_BPS, tier: (step?.tier ?? 0) + 1 } };
   }, [itemId]);
   const { repair, repairs } = useLighterRepair({
     assuredRef,
@@ -2041,11 +2056,6 @@ function ActivePlayer({
     const id = setTimeout(() => setImageSubtitleNotice(false), 6000);
     return () => clearTimeout(id);
   }, [imageSubtitleNotice]);
-  useEffect(() => {
-    if (!switchNotice) return;
-    const id = setTimeout(() => setSwitchNotice(false), 5000);
-    return () => clearTimeout(id);
-  }, [switchNotice]);
 
   // Always toggles the native <track> elements rendered from externalSubtitleTracks below —
   // regardless of PlayMethod, since subtitles are now uniformly external VTT (see startPlayback).
@@ -2505,12 +2515,11 @@ function ActivePlayer({
         carriedOnlyRef.current = false;
         noteLighterOrigin({ kind: "switch", at: resumeAt });
         switchedAtRef.current = Date.now();
-        linkClimb.descended(Date.now());
+        linkClimb.descended();
         // Le lien rétabli s'est jugé contre le palier d'avant : une nouvelle bascule le dément. Sans cela, le
         // retour en pleine qualité restait acquis et la lecture suivante repartait sur le lien lent (24/12/2026).
         recoveryRef.current = new LinkRecovery();
         lighterClearedRef.current = false;
-        setSwitchNotice(true);
         startPlayback({
           ...lastPlaybackOpts.current,
           resumeAt,
@@ -2617,7 +2626,7 @@ function ActivePlayer({
    * Pendant une version allégée, le lien retrouve-t-il de quoi porter la lecture classique (§78,
    * `LinkRecovery`) ? Sa capacité sur les 10 dernières secondes contre 110 % du besoin du fichier
    * d'origine ; tenue 10 s, la mémoire des deux minutes s'efface : la lecture suivante revient au
-   * lecteur natif. Le film en cours, lui, remonte par `LinkClimb`, juste après.
+   * lecteur natif. Le film en cours, lui, revient par `linkClimb`, juste après.
    */
   useEffect(() => {
     if (!lighterStep) return;
@@ -2632,32 +2641,23 @@ function ActivePlayer({
     return () => clearInterval(id);
   }, [lighterStep]);
 
-  /**
-   * La remontée pendant le film (27/12/2026, `linkClimb.ts`) : jusque-là, une coupure de deux minutes laissait
-   * tout le reste du film en 480p. Par hls.js seulement : Safari en HLS natif ne mesure rien, et y changer de
-   * flux demande de recharger la page.
-   */
+  /** Le retour au lecteur natif, ou un meilleur palier, quand le lien est revenu (§78, `linkClimb.ts`). */
+  const audioNowRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!lighterStep || !hlsJs) return;
-    const bufferAhead = () => {
-      const video = videoRef.current;
-      if (!video) return 0;
-      for (let i = 0; i < video.buffered.length; i++) {
-        if (video.buffered.start(i) <= video.currentTime + 0.5 && video.buffered.end(i) > video.currentTime) return video.buffered.end(i) - video.currentTime;
-      }
-      return 0;
-    };
+    audioNowRef.current = currentAudioId;
+  }, [currentAudioId]);
+  useEffect(() => {
+    if (!lighterStep || castSession || bench) return;
     const host: ClimbHost = {
       itemId,
       ready: () => {
         const video = videoRef.current;
-        const opts = lastPlaybackOpts.current;
         return (
-          !!video && !video.paused && !video.seeking && !video.ended && hasPlayedOnce.current && bufferAhead() > 2 &&
-          document.visibilityState !== "hidden" && autoLighterRef.current && !unstableRef.current && !errorRef.current && !castActiveRef.current &&
-          hlsRef.current !== null && runner.held === null && runner.seekPending === null &&
-          // Une ouverture qui a dû renoncer à un codec garde ses réglages : pas d'essai par-dessus.
-          !opts?.videoH264Only && !opts?.forceAudioTranscode && !opts?.disableAudioCodecs?.length && learnedExclusions.current.length === 0
+          !!video && !video.paused && !video.seeking && !video.ended && hasPlayedOnce.current &&
+          // Une image dans l'image, ou le plein écran d'iOS, tient à cet élément-ci : le remplacer la fermerait.
+          !elementPresentedAlone(video) &&
+          document.visibilityState !== "hidden" && autoLighterRef.current && !unstableRef.current && !errorRef.current &&
+          !castActiveRef.current && !closedRef.current && runner.held === null && runner.seekPending === null
         );
       },
       position: positionNow,
@@ -2665,31 +2665,43 @@ function ActivePlayer({
         const duration = videoRef.current?.duration ?? 0;
         return Number.isFinite(duration) ? duration - positionNow() : 0;
       },
-      bufferAhead,
+      ahead: () => (videoRef.current ? (bufferedAhead(videoRef.current) ?? 0) : 0),
       currentStep: () => negotiatedStepRef.current,
       sourceBps: () => classicNeedRef.current,
-      capacityBps: () => measuredBps(linkMeterRef.current?.recentMeasure(PLAYBACK_MEASURE_WINDOW_MS)),
-      maxBitrate: pickMaxBitrate,
+      sourceUrl: () => sourceUrlRef.current,
+      // Un décodeur qui a refusé l'image ici la refuserait là-bas. Et sans geste dans cette page (rechargée par la
+      // bascule, §209), Safari refuserait de lancer le nouvel élément : un film arrêté vaut moins qu'un film allégé.
+      mayReturn: () => onLinkBack !== undefined && !lastPlaybackOpts.current?.videoH264Only && (typeof navigator.userActivation === "undefined" || navigator.userActivation.hasBeenActive),
+      // Dans la page seulement ; et une ouverture qui a dû renoncer à un codec garde ses réglages.
+      mayStep: () => hlsRef.current !== null && !lastPlaybackOpts.current?.videoH264Only && !lastPlaybackOpts.current?.forceAudioTranscode && learnedExclusions.current.length === 0,
       audioStreamIndex: () => lastPlaybackOpts.current?.audioStreamIndex,
-      probeUrl: () => sourceFileUrlRef.current,
-      note: (what) => slowLogRef.current.note(what),
-      climb: (target, at, capacityBps) => {
-        if (target.kind === "step") switchStepRef.current = { itemId, step: target.step };
-        else {
-          // Ni le palier de ce titre, ni celui dont la séance avait hérité : l'original, et la lecture suivante aussi.
-          switchStepRef.current = null;
-          sessionLighterRef.current = undefined;
-          forgetLighterCarry();
+      note: noteSlow,
+      prepareReturn: (aim, signal) => prepareNative(itemId, aim, signal),
+      returnToNative: (ready) => {
+        const at = positionNow();
+        const nativeAudioTrack = ready.hand(audioNowRef.current);
+        // La lecture suivante aussi repart au natif, et cet arrêt ne retient pas le palier.
+        lighterClearedRef.current = true;
+        forgetLighterCarry();
+        // Avant de vider l'élément : le bilan lit sa position et sa durée.
+        reportStop("unmount");
+        // Safari n'arrête pas un HLS dont l'élément a seulement quitté la page.
+        try {
+          if (videoRef.current && playsHlsNatively(videoRef.current)) releaseHlsElement(videoRef.current);
+        } catch {
+          // Déjà démonté : il n'y a plus rien à arrêter.
         }
-        // Les blocages d'avant jugeaient un autre flux.
-        stutterRef.current.forget();
-        const quality = target.kind === "step" ? `${mbps(target.step.targetBps)} Mb/s` : "original";
-        startPlayback({ ...lastPlaybackOpts.current, resumeAt: at, cause: { why: "climb", trigger: `${quality} (lien à ${mbps(capacityBps)} Mb/s)` } });
+        onLinkBack?.(at, { audioStreamIndex: audioNowRef.current, nativeAudioTrack, subtitleStreamIndex: currentSubtitleRef.current });
+      },
+      climbTo: (step, at, capacityBps) => {
+        // L'origine de la version allégée ne change pas : une montée n'est pas une bascule, un palier hérité le reste.
+        switchStepRef.current = { itemId, step };
+        startPlayback({ ...lastPlaybackOpts.current, resumeAt: at, cause: { why: "lighter", trigger: `montée, palier ${step.tier}, ${mbps(step.targetBps)} Mb/s (${mbps(capacityBps)} mesurés)` } });
       },
     };
-    const id = setInterval(() => linkClimb.tick(host, Date.now()), 1000);
+    const id = setInterval(() => linkClimb.tick(host), 1000);
     return () => clearInterval(id);
-  }, [lighterStep, hlsJs, itemId, linkClimb, runner, startPlayback, positionNow]);
+  }, [lighterStep, castSession, bench, itemId, linkClimb, runner, startPlayback, positionNow, noteSlow, reportStop, onLinkBack]);
 
   useRebufferBadge(videoRef, videoKey, hasPlayedOnce, lastSeekAt, rebufferTimestamps, setBadConnection);
 
@@ -2947,8 +2959,8 @@ function ActivePlayer({
       {/* Jamais sur l'écran d'erreur ni sur celui de la reconnexion : une négociation allégée refusée
           laissait « Passage en vidéo allégée… » posé sur « Quitter · Réessayer », et « Touchez Lecture »
           y désignait un bouton que l'écran venait de cacher (chasse aux défauts du 13/10/2026). */}
-      {!isMini && !error && !needsReauth && (switchNotice || subtitleGenNotice || imageSubtitleNotice || awaitingTap) && (
-        <LighterNotices awaitingTap={awaitingTap} switchNotice={switchNotice} subtitleGenNotice={subtitleGenNotice} imageSubtitleNotice={imageSubtitleNotice} chromeEdges={chromeEdges} />
+      {!isMini && !error && !needsReauth && (subtitleGenNotice || imageSubtitleNotice || awaitingTap) && (
+        <LighterNotices awaitingTap={awaitingTap} subtitleGenNotice={subtitleGenNotice} imageSubtitleNotice={imageSubtitleNotice} chromeEdges={chromeEdges} />
       )}
       {!isMini && (
         <PlayerControls
@@ -2971,7 +2983,7 @@ function ActivePlayer({
           hidden={!!error || needsReauth}
           loading={loading}
           openingQuiet={introCovering}
-          onChromeEdges={switchNotice || subtitleGenNotice || imageSubtitleNotice || awaitingTap || dualSubtitles.active ? setChromeEdges : undefined}
+          onChromeEdges={subtitleGenNotice || imageSubtitleNotice || awaitingTap || dualSubtitles.active ? setChromeEdges : undefined}
           introSkip={introSkip}
           recapSkip={recapSkip}
           creditsStart={creditsStart}

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { FluidLive } from "@/lib/fluidSwitch";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
 
@@ -73,6 +74,36 @@ describe("les briques du moteur", () => {
     expect(brickOfDiagnostic("Une ligne future")).toBe("StreamCore");
     const all = d.sections.flatMap((s) => s.rows.map((r) => r.label));
     for (const label of Object.keys(remux.diagnostics)) expect(all.filter((l) => l === label)).toHaveLength(1);
+  });
+
+  it("pendant une version allégée, il décrit ce qui est à l'écran, et revient au fichier avec l'original (§210)", () => {
+    const step = { targetBps: 3_000_000, tier: 1 };
+    const live: FluidLive = {
+      shown: { step, at: 1519.7, videoCodec: "avc1.640028", audioCodec: "mp4a.40.2", width: 1280, height: 720, bps: 2_600_000 },
+      loading: { step, bps: 2_600_000 },
+      next: { kind: "trying" },
+      encoding: true,
+    };
+    const rows = (d: ReturnType<typeof describeRemuxPlayback>, title: string) =>
+      Object.fromEntries((d.sections.find((s) => s.title === `player.info.sections.${title}`)?.rows ?? []).map((r) => [r.label, r.value]));
+    const light = describeRemuxPlayback({ ...remux, fluid: live }, t);
+    expect(light.headline).toMatchObject({ name: "player.info.lighterName", tone: "warn" });
+    expect(rows(light, "served")).toEqual({
+      "player.info.video": "H.264",
+      "player.info.resolution": "1280×720",
+      "player.info.bitrate": "2.6 Mb/s",
+      "player.info.range": "SDR",
+      "player.info.audio": "AAC",
+    });
+    expect(light.sections.some((s) => s.title === "player.info.sections.fileOriginal")).toBe(true);
+    expect(light.sections.flatMap((s) => s.rows.map((r) => r.label))).not.toContain("Traitement audio");
+    expect(rows(light, "stream")).toMatchObject({ "player.info.serverTranscode": "player.info.serverTranscodeYes", "player.info.fluidNext": "player.info.fluidTrying" });
+    // Raccordée mais pas encore à l'écran : le fichier est toujours ce qui se voit, et la suite est annoncée.
+    const coming = describeRemuxPlayback({ ...remux, fluid: { ...live, shown: null, next: { kind: "coming", bps: 3_000_000, at: 1530 } } }, t);
+    expect(coming.headline.name).toBe("player.info.paths.remuxName");
+    expect(rows(coming, "stream")["player.info.fluidNext"]).toBe("player.info.fluidLighterAt");
+    // Rien en cours : octet pour octet le panneau d'avant.
+    expect(describeRemuxPlayback({ ...remux, fluid: { shown: null, loading: null, next: null, encoding: false } }, t)).toEqual(describeRemuxPlayback(remux, t));
   });
 
   it("sans diagnostic, pas de section vide de plus", () => {

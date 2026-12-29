@@ -43,13 +43,13 @@ describe("le labo « même lecteur, autre source »", () => {
     await waitFor(() => expect(calls.some((c) => c.url === "/api/jellyfin/playback/start")).toBe(true));
     // Jamais annoncée à Jellyfin : ni position, ni « vu ».
     expect(calls.find((c) => c.url === "/api/jellyfin/playback/start")?.body).toMatchObject({ prewarm: true, lighter: true, audioStreamIndex: 2 });
-    fireEvent.click(screen.getByText("switchLab.stop"));
+    fireEvent.click(screen.getByText("mseLab.stop"));
     await screen.findByText("mseLab.run");
     answerStart();
     await waitFor(() => expect(calls.find((c) => c.url === "/api/jellyfin/playback/stop")?.body).toMatchObject({ playSessionId: "ps1", deviceId: "dev1", prewarm: true }));
     // Le relevé part seul, une ligne pour la façon commencée.
     expect(calls.filter((c) => c.url === "/api/player/bench").map((c) => (c.body.facts as { essai: string; mode: string }).mode)).toEqual(["fresh"]);
-    expect(screen.getByText("switchLab.failed")).toBeTruthy();
+    expect(screen.getByText("mseLab.failed")).toBeTruthy();
   });
 
   // WebKit laissait `play()` en suspens (27/12/2026) : l'essai ne finissait jamais, écran figé sans explication.

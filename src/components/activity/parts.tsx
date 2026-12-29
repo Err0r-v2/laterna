@@ -740,6 +740,9 @@ export function describeLine(line: Record<string, unknown>, t: T): string {
     case "source":
       return join(
         line.to === "light" ? t("activity.line.sourceLight", { mbps: numOf(line.lighterMbps) ?? "?" }) : t("activity.line.sourceOriginal"),
+        // D'un palier à l'autre, et le lecteur refait pour le son (WebKit) : les deux se lisent sans ouvrir le détail.
+        numOf(line.fromMbps) != null && t("activity.line.sourceFrom", { mbps: numOf(line.fromMbps) ?? "?" }),
+        line.rebuilt === true && t("activity.line.sourceRebuilt"),
         numOf(line.at) != null && clock(numOf(line.at)),
         numOf(line.leadS) != null && t("activity.line.sourceLead", { n: numOf(line.leadS) ?? 0 })
       );

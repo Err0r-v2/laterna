@@ -43,3 +43,18 @@ describe("une position écrite avec la clé du serveur", () => {
     expect(Date.parse((asked[1].body as { LastPlayedDate: string }).LastPlayedDate)).toBeGreaterThanOrEqual(before);
   });
 });
+
+describe("le compte de ce qui se lit (§211)", () => {
+  it("les films et les épisodes réels, un élément par réponse ; sans total, une erreur et non zéro", async () => {
+    const { jellyfin } = await import("@/lib/clients/jellyfin");
+    vi.stubGlobal("fetch", async (url: string) => {
+      const q = new URL(url, "http://jf.test").searchParams;
+      asked.push({ url: new URL(url, "http://jf.test"), body: null });
+      return new Response(JSON.stringify({ Items: [], TotalRecordCount: q.get("IncludeItemTypes") === "Movie" ? 4 : 70 }), { headers: { "content-type": "application/json" } });
+    });
+    expect(await jellyfin.getPlayableCounts()).toEqual({ movies: 4, episodes: 70 });
+    expect(asked.map((a) => [a.url.searchParams.get("Limit"), a.url.searchParams.get("IsMissing")])).toEqual([["1", "false"], ["1", "false"]]);
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ Items: [] }), { headers: { "content-type": "application/json" } }));
+    await expect(jellyfin.getPlayableCounts()).rejects.toThrow();
+  });
+});

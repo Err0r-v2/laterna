@@ -23,7 +23,7 @@ const WAITING: TrendingTop10 = { movies: [], series: [] };
 const PREFS = "/api/user/preferences";
 
 /**
- * Quel Top 10 montre l'accueil (DECISIONS.md §213) — une décision, lue par le bureau et le téléphone.
+ * Quel Top 10 montre l'accueil (DECISIONS.md §214) — une décision, lue par le bureau et le téléphone.
  *
  * `null` : celui de la bibliothèque, tant que le compte n'a pas choisi les tendances (`chosen`), ou
  * quand elles manquent (TMDB en panne, requête en échec). Choisies mais pas encore là : une liste vide

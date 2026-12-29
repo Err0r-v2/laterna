@@ -10,12 +10,30 @@ const MARGIN = 1.05;
 const MAX_SHARE = 0.6;
 const MIN_VIDEO_BPS = 800_000;
 
-export function keepAudioInUrl(params: URLSearchParams, sourceAudioBps: number | null | undefined, targetBps: number): void {
+/** Faux : ce son pèse trop pour ce palier, Jellyfin le ré-encodera — dans un autre codec si la source est en E-AC3. */
+export function keepAudioInUrl(params: URLSearchParams, sourceAudioBps: number | null | undefined, targetBps: number): boolean {
   const cap = Number(params.get("AudioBitrate"));
   const video = Number(params.get("VideoBitrate"));
-  if (!sourceAudioBps || !cap || !video) return;
+  if (!sourceAudioBps || !cap || !video) return true;
   const wanted = Math.ceil(sourceAudioBps * MARGIN);
-  if (wanted <= cap || wanted > targetBps * MAX_SHARE) return;
+  if (wanted <= cap) return true;
+  if (wanted > targetBps * MAX_SHARE) return false;
   params.set("AudioBitrate", String(wanted));
   params.set("VideoBitrate", String(Math.max(MIN_VIDEO_BPS, video - (wanted - cap))));
+  return true;
+}
+
+/**
+ * L'inverse, aux paliers très bas (`lighterAudioBps`) : Jellyfin réserve 384 kb/s au son sur 1 Mb/s et 128 sur 0,35, sans réglage du
+ * profil pour en décider (relevé par Err0r-v2, 27/12/2026). Ce qu'on lui retire va à l'image, le total ne bouge pas. Copie
+ * interdite : la piste d'origine passerait telle quelle.
+ */
+export function lowerAudioInUrl(params: URLSearchParams, audioBps: number): void {
+  const [video, audio] = [Number(params.get("VideoBitrate")), Number(params.get("AudioBitrate"))];
+  if (!(video > 0) || !(audio > 0)) return;
+  if (audio > audioBps) {
+    params.set("AudioBitrate", String(audioBps));
+    params.set("VideoBitrate", String(video + audio - audioBps));
+  }
+  params.set("AllowAudioStreamCopy", "false");
 }

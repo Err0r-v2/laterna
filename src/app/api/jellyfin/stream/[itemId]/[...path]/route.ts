@@ -35,8 +35,8 @@ import type { SessionPayload } from "@/lib/auth";
 import { logError } from "@/lib/logger";
 import { errorBody } from "@/lib/apiErrorCodes";
 import { lengthHeader, upstreamLengthHeader } from "@/lib/responseFraming";
-import { labRunOf, noteLabRequest } from "@/lib/switchLab/relay";
-import { withStartTag } from "@/lib/switchLab/startTag";
+import { labStreamOf } from "@/lib/switchLab/relay"; // Labo (§207)
+import { withStartTag } from "@/lib/startTag";
 import { lighterStartFor, noteLighterStream } from "@/lib/lighterReadiness";
 
 // Root cause found live via temporary request logging: right after a fresh remux job starts
@@ -275,9 +275,8 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     }
   }
 
-  // Un essai du labo de bascule (administrateur, DECISIONS.md §207) ; `null` pour toute lecture ordinaire.
-  const lab = transcode ? labRunOf(query.params.get("playsessionid"), itemId) : null;
-  const labAnswered = lab ? noteLabRequest(lab, shape, path) : null;
+  // Labo (§207) : un essai de l'administrateur ; `null` pour toute lecture ordinaire.
+  const lab = transcode ? labStreamOf(query.params.get("playsessionid"), itemId, shape, path) : null;
   /**
    * Une bascule vers la version allégée (DECISIONS.md §209) : la page seulement, reconnue à son cookie. Un téléviseur
    * reçoit la même adresse signée ; la balise de départ l'y ferait commencer à la position de la bascule.
@@ -321,7 +320,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     } finally {
       clearTimeout(headerTimer);
     }
-    labAnswered?.(res.status);
+    lab?.answered(res.status); // Labo (§207)
     if (!res.ok || !res.body) {
       lighterSeen?.end(res.status, 0, false);
       // The one log kept from the debugging era: an upstream failure that survived the retry
@@ -396,6 +395,7 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
       const withPass = castPass
         ? withCastPass(castMasterPlaylist(rewritten), itemId, req.nextUrl.searchParams.get(CAST_TOKEN_PARAM) ?? "")
         : rewritten;
+      // Labo (§207) : la branche `lab`.
       const startAt = shape.kind !== "master" ? null : lab ? lab.startAt : lighterStartFor(account, lighterId);
       const listed = withStartTag(withPass, startAt);
       lighterSeen?.end(res.status, text.length, true);
@@ -483,13 +483,13 @@ async function serveStream(req: NextRequest, { params }: StreamParams, pass: Cas
     // aussi l'adresse signée (`castUrl`), mais il porte le cookie de session — un récepteur AirPlay ou
     // Chromecast n'en a jamais. Sans ce filtre, toute lecture serveur en pause était « relayée »
     // (chasse aux bugs du 11/10/2026).
-    // Ni un essai du labo : il ne doit laisser aucune position chez Jellyfin.
+    // Labo (§207) : `!lab`, un essai ne doit laisser aucune position chez Jellyfin.
     if (pass && !lab && !req.cookies.get(SESSION_COOKIE)) castProgressRelay().noteCastSegment({ jfId: pass.jfId, user: pass.user, itemId, restPath, search: req.nextUrl.searchParams });
     return new NextResponse(lighterSeen ? lighterSeen.watch(res.body, res.status) : res.body, {
       headers: { "Content-Type": contentType, "Cache-Control": "private, max-age=21600, immutable" },
     });
   } catch {
-    labAnswered?.(0);
+    lab?.answered(0); // Labo (§207)
     lighterSeen?.end(0, 0, false);
     return new NextResponse(null, { status: 502 });
   }

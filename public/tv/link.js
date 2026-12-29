@@ -69,20 +69,18 @@
 
   const rate = measure => measure.receivingMs > 0 && measure.bytes > 0 ? measure.bytes * 8000 / measure.receivingMs : null;
 
-  // Le palier suivant : la moitié du débit mesuré ; sous 1,5 Mbit/s, un palier fixe. `null` au plancher.
+  // Le palier suivant : la moitié du débit mesuré, jamais sous 1,5 Mbit/s la première fois. Plus bas, un palier
+  // fixe, et seulement après une descente qui n'a pas suffi. `null` au plancher.
   function next(measured, need, previous) {
-    const before = previous ? previous.targetBps : Infinity;
-    if (before <= STEPS[STEPS.length - 1]) return null;
-    const half = Math.min(before / 2, measured ? measured / 2 : previous ? Infinity : STEPS[0]);
-    let target = half >= STEPS[0]
-      ? Math.round(half / 100000) * 100000
-      : STEPS.find(step => step < before && (!measured || step <= measured * 0.75)) || STEPS[STEPS.length - 1];
-    if (need > 0 && target >= need) {
-      if (measured && measured / 2 >= need) return null;
-      const most = target;
-      target = STEPS.find(step => step < need && step <= most);
-      if (!target) return null;
-    }
+    const lowest = STEPS[STEPS.length - 1];
+    let target;
+    if (previous) {
+      if (previous.targetBps <= lowest) return null;
+      const half = Math.min(previous.targetBps, measured || Infinity) / 2;
+      target = half >= STEPS[0] ? half : STEPS.find(step => step < previous.targetBps && (!measured || step <= measured * 0.8)) || lowest;
+    } else target = Math.max(STEPS[0], measured ? measured / 2 : 0);
+    if (target >= STEPS[0]) target = Math.round(target / 100000) * 100000;
+    if (need > 0 && target >= need) return null;
     return { targetBps: target, tier: (previous ? previous.tier : 0) + 1 };
   }
 

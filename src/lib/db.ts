@@ -320,7 +320,7 @@ function migrate(db: Database.Database): void {
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN show_books INTEGER"); } catch { /* already exists */ }
   // « Précédemment » (DECISIONS.md §137) : NULL = oui, 0 = ce compte n'en veut pas — ni affiché, ni préparé.
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN show_recap INTEGER"); } catch { /* already exists */ }
-  // Le Top 10 de l'accueil (DECISIONS.md §213) : 1 = tendances du jour ; NULL = celui de la bibliothèque.
+  // Le Top 10 de l'accueil (DECISIONS.md §214) : 1 = tendances du jour ; NULL = celui de la bibliothèque.
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN trending_top10 INTEGER"); } catch { /* already exists */ }
   // « Son par Lumen » (19/11/2026) : l'interrupteur des administrateurs, sans objet depuis le retrait de
   // mediabunny (§197). La colonne reste : SQLite ne la retire pas sans recopier la table, et rien ne la lit.
@@ -1391,7 +1391,7 @@ export const userPrefsDb = {
     `).run(userId, on ? 1 : 0, Date.now());
   },
 
-  /** Le Top 10 des tendances du jour (DECISIONS.md §213) : non tant que le compte ne l'a pas choisi. */
+  /** Le Top 10 des tendances du jour (DECISIONS.md §214) : non tant que le compte ne l'a pas choisi. */
   getTrendingTop10(userId: string): boolean {
     const row = getDb()
       .prepare("SELECT trending_top10 FROM user_preferences WHERE user_id = ?")

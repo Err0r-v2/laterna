@@ -61,6 +61,11 @@ export interface PlaybackSession {
    *  other than the default, used to resume into the right track after a WebKit reload-based
    *  track switch (see PLAYER_RELOAD_INTENT_KEY below). */
   initialAudioStreamIndex?: number;
+  /**
+   * La même piste en numéro du fichier, quand le lecteur serveur rend le film au natif (`sessionBackToNative`, §78) :
+   * il ouvre dessus, au lieu d'ouvrir sur celle du compte puis de se reconstruire.
+   */
+  nativeAudioTrack?: number;
   /** True when this session resumes a reload-based track switch. PlayerHost then delays the
    *  first load by a grace period: iOS's media daemon releases the previous page's HLS session
    *  asynchronously and roughly proportionally to how much it had buffered — verified live with

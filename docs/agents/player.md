@@ -252,6 +252,10 @@ reader `MseSource` sees. The older switch (§78, §209) stays for the opening an
 - **Anything that downloads on its own must stop in light mode** (the memory reserve does), or it takes the link back.
 - Every simulated run goes through an HTTP/2 front (`tools/bascule-fluide/`): over HTTP/1.1 the six connections were all held by
   the read-ahead, and a queue left in kernel sockets turned a 25 s cut into 40.
+- **The link is measured byte by byte once the film is open** (`countArrivals`, `diagArriving`), only with the fluid switch on. Chunk by
+  chunk, a fall to 0.5 Mbit/s showed 17 s late.
+- **The original can be suspended, chunk in flight included** (`holdReading`), when the film is about to stop on a collapsed link.
+  Bytes the server has already queued still come first (400 to 500 KB measured): no code in the page can take them back.
 - **A silent link is not a slow link**: nothing measured means nothing decided, so an outage has its own rule (`SILENT_LEAD_S`).
 
 | Simulated link (Chromium and Firefox, H.264 films of 11 to 20 Mb/s, 2026-12-28) | Before | Now |
@@ -264,11 +268,45 @@ reader `MseSource` sees. The older switch (§78, §209) stays for the opening an
 | steady fall down to 3 Mb/s | player change | about 6 s frozen in all |
 
 The join itself takes 2 to 350 ms and is not audible at the joins recorded (no gap above 5 ms). A cut longer than about 50 s
-still ends in « connexion perdue » and the older switch takes over.
-- Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 s48 m33"` on `stop` — down, back, return attempts, cancelled,
-  reloaded, seconds light, worst join in ms.
+still ends in « connexion perdue » and the older switch takes over. These runs predate the steps under 1.5 Mbit/s: §210
+has the real runs of a link that falls right after the opening, and the simulated table.
 
-## The switch lab (`/labo-bascule`, DECISIONS §207)
+- **Steps under 1.5 Mbit/s are fixed**: 1 / 0.6 / 0.35, in 480p / 360p / 240p, with AAC stereo at 128 / 96 / 64 kbit/s (`LOW_STEPS_BPS`,
+  `lighterAudioBps`). Never stereo AC-3: re-encoded by Jellyfin it comes out 6 dB louder and clips. The first lighter version, a
+  repair and the two-minute memory stay at 1.5 or more.
+- **Going down, segments judge** (`runningLate`): two in a row slower than they play, or one awaited more than 6 s, with less than 15 s of
+  lead. **Going up** (`raise`, `nextHeavier`): 20 s after the last change, 12 s of lead, the median of three segments, at least 1.5 times
+  better. Two readings of the link on purpose: the honest one goes down (`recentBps`), the generous one goes up (`sustainedBps`).
+- **WebKit cannot change the sound codec in a buffer**: the source is rebuilt on the same `<video>` (`needsRebuild`, `rebuild`,
+  `MseSource.reopen`), a short visible cut, no page reload. Never on the way up between two steps. **Not yet tried on a real Apple device**,
+  and WebKit on Linux does not prove it (neither `changeType` nor the audio encoder there).
+- Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 p2 k0 s48 m33"` on `stop` — steps down, back to the original, return
+  attempts, cancelled, reloaded, steps up (`p`), rebuilds (`k`), seconds light, worst join in ms. Letters: `fields()` in `fluidSwitch.ts`.
+- Who gets it: `FLUID_SWITCH` (`off`, `admins` by default, `tous`), sent as `fluidSwitch` by the `direct` route. Everyone else keeps §78 and §209.
+
+## The way back from the server player (DECISIONS §78)
+
+`LinkClimb` (`linkClimb.ts`) runs for every account during a lighter session of the server player: two probes on the original file, then
+the native player prepared ahead (`nativeWarmup.ts`) and the film handed back at the same second, on the same tracks.
+
+- **Only a film the native player left because of the link** (`nativeLeftForLink`): refused for a codec, it would fail again in a loop.
+- **The host's session is replaced, not the provider's** (`backToNative` in `PlayerHost`): the old handover no longer applies to it, a new one does.
+- **Steps change in the page with hls.js only**, down on stalls (its bytes are counted) as well as up. Safari's native HLS measures nothing and
+  would need a page reload: it keeps its step until the return. Without a gesture since the last reload, no return either: Safari
+  would refuse to start the new element.
+- `diag.climbProbes` on `stop` says what the probes read; `slowLink` says « retour préparé », « retour abandonné (…) », « retour au lecteur natif ».
+- Not measured yet: the cut once the native player is prepared, and Safari restarting the sound.
+
+## The lab (`/labo`)
+
+One admin page, one button in Account (since 2026-12-28); `?essai=` names the open test because one of them reloads the page. The
+old addresses `/labo-bascule` and `/labo-mse` redirect there.
+- **Weak connection** (`fluidTrial.ts`, DECISIONS §210): the real player on a link throttled in the page. The film opens on a good
+  link, drops after 12 s of play, and a panel over the film shows the simulated link, the step on screen, and restores the link.
+  On Safari the server player's native HLS is **not** throttled: only `hls.js` and the native player go through the simulator.
+- **Without reloading** (`mseLab/`) and **with reloading** (`switchLab/`), below.
+
+### The switch lab (`?essai=bascule`, DECISIONS §207)
 
 Admin page that replays the iPhone handover to the lighter version four ways (today, `EXT-X-START`, no 3 s grace, both) with the
 production pieces. The stream relay behaves differently only for a play session armed by `/api/lab/switch`. Fetching the HLS **init

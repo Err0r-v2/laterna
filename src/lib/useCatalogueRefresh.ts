@@ -10,6 +10,17 @@ import { isWatchingFullScreen } from "@/lib/playbackBusy";
 import { renewPersisted } from "@/lib/persistentCache";
 import { whenUiQuiet } from "@/lib/uiQuiet";
 import { afterForegroundCheck } from "@/lib/foregroundGate";
+import { onLibraryChange } from "@/lib/libraryArrival";
+import { NEXT_UP_KEY } from "@/lib/swr";
+
+/**
+ * Après une annonce, deux rappels : une lecture était peut-être déjà en vol, partie avant l'arrivée, ou la requête a
+ * échoué. Sans rien de dû, un rappel ne demande rien.
+ */
+export const ARRIVAL_RETRY_MS = [5_000, 30_000] as const;
+
+/** Où un nouvel épisode se voit, hors des catalogues. SWR ne relit que ce qu'un écran affiche. */
+const showsNewEpisode = (key: unknown) => key === NEXT_UP_KEY || (typeof key === "string" && key.startsWith("/api/cinema/series/"));
 
 /** Les réponses qui disent « demandé » ou « disponible ». SWR ne relit que celles qu'un écran affiche. */
 const AVAILABILITY_PREFIXES = ["/api/player/lists", "/api/player/title/", "/api/search?", "/api/cinema/series/", "/api/cinema/next-up"];
@@ -29,8 +40,10 @@ const showsAvailability = (key: unknown) => typeof key === "string" && AVAILABIL
  *   requête n'est confiée à SWR pendant sa pause : elle serait jetée, pas différée (CLAUDE.md).
  * - **Jamais page cachée** ; **une seule relecture en vol** (`refreshCatalogues`) ; seulement les
  *   catalogues que l'écran tient déjà — celui des séries, différé, n'est pas demandé pour autant.
- * - **Dès que le serveur annonce un import** (27/12/2026, `libraryEvents.ts`), sans attendre ni le
- *   retour ni le quart d'heure. Flux fermé pendant un film : la version est comparée à sa réouverture.
+ * - **Dès que le serveur annonce un changement** (28/12/2026, DECISIONS.md §211), sans attendre ni le retour ni le
+ *   quart d'heure — sous les mêmes interdits : pendant un film ou sous la grille, l'annonce attend leur fermeture.
+ * - **Et dès que Radarr ou Sonarr signale un import** (27/12/2026, `libraryEvents.ts`), quand ils sont réglés pour :
+ *   le signal arrive avant que §211 ne voie Jellyfin changer. Flux fermé pendant un film : la version est comparée à sa réouverture.
  */
 export function useCatalogueRefresh(blocked: boolean): void {
   const { cache, mutate } = useSWRConfig();
@@ -89,6 +102,21 @@ export function useCatalogueRefresh(blocked: boolean): void {
       unfollow();
     };
   }, [blocked, run, canApply, mutate]);
+
+  useEffect(() => {
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const stop = onLibraryChange(() => {
+      run();
+      timers.forEach(clearTimeout);
+      timers = ARRIVAL_RETRY_MS.map((ms) => setTimeout(run, ms));
+      // Pas pendant un film : SWR y est en pause et jetterait la demande ; sa fermeture relit déjà ces clés.
+      if (canApply()) void mutate(showsNewEpisode);
+    });
+    return () => {
+      stop();
+      timers.forEach(clearTimeout);
+    };
+  }, [run, canApply, mutate]);
 
   useEffect(() => {
     // Après la question de version (DECISIONS.md §134) : une page qui va se recharger ne télécharge pas

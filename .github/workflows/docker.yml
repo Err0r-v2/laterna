@@ -7,6 +7,9 @@ name: Build and publish Docker image
 #   (20/11/2026, ARM expérimental). `latest` n'est donc plus « le dernier commit » mais la dernière version
 #   annoncée : c'est ce qu'un compose collé tel quel doit tirer. Les releases s'espacent ; la production de
 #   la maison, construite sur place, n'en dépend pas.
+# - lancé à la main (28/12/2026, `gh workflow run docker.yml --ref main`), il publie `:latest` et `:X.Y.Z` (la version
+#   de package.json) sur les deux architectures, sans release GitHub : une version qu'on veut donner avant
+#   l'annonce. `:stable` et `:X.Y` restent sur la dernière release.
 # Chaque image paraît sous deux noms : ghcr.io/lk59/laterna, et ghcr.io/lk59/cine-app, l'ancien, gardé
 # pour toujours (les installations existantes le tirent).
 on:
@@ -14,6 +17,7 @@ on:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
 
 # Rien par défaut ; le job de publication demande lui-même ce qu'il lui faut (paquets).
 permissions:
@@ -88,7 +92,7 @@ jobs:
   # native modules — better-sqlite3 — compile as they would on a Raspberry Pi), pushed by digest only,
   # then started and asked for /api/ping before anything is tagged. The merge job tags the pair.
   release-build:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: verify
     strategy:
       fail-fast: true
@@ -170,13 +174,15 @@ jobs:
           retention-days: 1
 
   release-tags:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: release-build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Download the digests
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -198,12 +204,16 @@ jobs:
         working-directory: /tmp/digests
         run: |
           set -eu
+          [ -n "$TAG" ] || version_seule=1
           v="${TAG#v}"
+          [ -n "$v" ] || v="$(jq -r .version "$GITHUB_WORKSPACE/package.json")"
           case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) echo "étiquette de release inattendue : $TAG" >&2; exit 1 ;; esac
           sources=""
           for d in *; do sources="$sources ghcr.io/lk59/laterna@sha256:$d"; done
           tags=""
-          for n in "$v" "${v%.*}" stable latest "$GITHUB_SHA"; do
+          names="$v latest $GITHUB_SHA"
+          [ -n "${version_seule:-}" ] || names="$names ${v%.*} stable"
+          for n in $names; do
             tags="$tags -t ghcr.io/lk59/laterna:$n -t ghcr.io/lk59/cine-app:$n"
           done
           # shellcheck disable=SC2086

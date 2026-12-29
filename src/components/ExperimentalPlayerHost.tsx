@@ -121,6 +121,7 @@ import {
   StutterWatch,
   playbackLinkSlow,
   playbackLinkStarved,
+  type LighterStep,
 } from "@/lib/slowLinkPolicy";
 import { networkUnstable } from "@/lib/networkTrouble";
 import { StallSignals } from "@/components/player/session/stallSignals";
@@ -132,7 +133,7 @@ import { useAudioLabels, useElapsedSince, useSubtitleLabels } from "@/components
 import { nativeFrameStyle } from "@/components/playerNative/nativeFrameStyle";
 import { useNativeBenchBridge } from "@/components/playerNative/useNativeBenchBridge";
 import { useFluidSwitch } from "@/components/playerNative/useFluidSwitch";
-import type { FluidState } from "@/lib/fluidSwitch";
+import type { FluidLive, FluidState } from "@/lib/fluidSwitch";
 import { useNativeSessionRecord } from "@/components/playerNative/useNativeSessionRecord";
 import { useNativeSlowLink } from "@/components/playerNative/useNativeSlowLink";
 import { useNativeSubtitleLanes } from "@/components/playerNative/useNativeSubtitleLanes";
@@ -156,7 +157,7 @@ import {
   trueHdThreadFacts,
   castSubtitleOf,
   generationMenu,
-  jellyfinAudioIndex,
+  carriedTracks, jellyfinAudioIndex,
   jellyfinSubtitleIndex,
   leadAt,
   rebuildLine,
@@ -203,6 +204,9 @@ const FREEZE_MAX_MS = 4000;
 
 /** Une source reprise, dite moins d'une seconde après un retour d'arrière-plan, a été perdue pendant l'absence. */
 const RETURN_LOSS_MS = 1000;
+
+/** Un changement de piste en cours : d'où il part, vers où, et depuis quand. */
+type AudioSwitch = { from: number | null; fromLabel: string; to: number; startedAt: number };
 
 /**
  * The native player: the same chrome as the stable one, over a <video> element fed by the remuxer
@@ -410,6 +414,8 @@ export function ExperimentalPlayerHost({
   const needBpsRef = useRef<number | null>(null);
   /** Le lien tel que le panneau technique le montre en direct (§77) — lu avec les diagnostics. */
   const [linkLive, setLinkLive] = useState<LinkReading | null>(null);
+  /** La bascule fluide telle que le panneau la montre, relue avec le reste. */
+  const [fluidLive, setFluidLive] = useState<FluidLive | null>(null);
   /**
    * The network is gone, and the film is waiting for it rather than for anything else.
    *
@@ -716,7 +722,7 @@ export function ExperimentalPlayerHost({
    * rendre compte une fois le nouveau pipeline prêt, et s'il faut le laisser en pause — un
    * spectateur qui change de langue sur un film arrêté ne veut pas qu'il reparte tout seul.
    */
-  const pendingSwitchRef = useRef<{ from: number | null; fromLabel: string; to: number; startedAt: number } | null>(null);
+  const pendingSwitchRef = useRef<AudioSwitch | null>(null);
   /**
    * Démarrer un changement de piste qui reconstruit : d'où il part, vers où, depuis quand, et la piste
    * voulue retenue pour le pipeline suivant — écrit une fois pour ses deux appelants (23/10/2026,
@@ -1123,6 +1129,20 @@ export function ExperimentalPlayerHost({
   const infoAtRef = useRef<number | null>(null);
   /** Ni le banc ni un extrait de test : ce que fait cette lecture dit quelque chose du spectateur. */
   const observesViewerRef = useRef(!session.bench && !session.labSample);
+
+  /** Le changement de piste est arrivé, par un lecteur reconstruit ou sur la version allégée qui joue (§210). */
+  const finishAudioSwitch = useCallback(
+    (playback: RemuxPlayback, asked: AudioSwitch) => {
+      pendingSwitchRef.current = null;
+      reportAudioSwitch(asked.from, asked.fromLabel, asked.to, asked.startedAt, playback, "reconstruction");
+      // Un choix à la main, arrivé sur la piste voulue : la langue retenue par série en tient compte
+      // (`seriesLanguage.ts`). Ni le banc ni un extrait de test n'en disent rien du spectateur.
+      if (playback.currentAudioTrack !== asked.to || !observesViewerRef.current) return;
+      const chosen = playback.audioTracks.find((track) => track.number === asked.to);
+      noteSeriesLanguage(itemId, toJellyfinLanguage(chosen ? trackLanguage(chosen) : null));
+    },
+    [reportAudioSwitch, itemId]
+  );
   useEffect(() => {
     observesViewerRef.current = !session.bench && !session.labSample;
   }, [session.bench, session.labSample]);
@@ -1594,7 +1614,7 @@ export function ExperimentalPlayerHost({
 
   /** Réserve et sous-titres en images quand la source change (§210) — posé par `startRemux`, qui les tient. */
   const sourceChangedRef = useRef<(state: FluidState) => void>(() => {});
-  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, fields: fluidFields, step: fluidStep } = useFluidSwitch({
+  const { opened: fluidOpened, closed: fluidClosed, urgent: fluidUrgent, usable: fluidUsable, fields: fluidFields, step: fluidStep, changeTrack: fluidChangeTrack, trackStep: fluidTrackStep, adopt: fluidAdopt, live: fluidLiveNow } = useFluidSwitch({
     itemId,
     info,
     audioTracks: tracks.audio,
@@ -1821,13 +1841,18 @@ export function ExperimentalPlayerHost({
       }
       // Le lien (§77) : pendant l'ouverture, le compteur qui suit chaque octet ; ensuite, les
       // trente dernières secondes de requêtes du moteur. `readLink` ne lève pas.
-      const need = needBpsRef.current ?? diagNeedBps();
-      setLinkLive(readLink(!ready && openingMeterRef.current ? openingMeterRef.current.measure() : diagLinkMeasure(), need));
+      // Pendant une version allégée (§210), le besoin est le sien, et le verdict avec : comparé au fichier d'origine, le
+      // panneau disait « trop lente » d'un lien qui portait largement ce qui jouait.
+      const fluid = fluidLiveNow();
+      setFluidLive(fluid);
+      const need = fluid?.loading?.bps ?? needBpsRef.current ?? diagNeedBps();
+      const reading = readLink(!ready && openingMeterRef.current ? openingMeterRef.current.measure() : diagLinkMeasure(), need);
+      setLinkLive(fluid?.loading ? { ...reading, lighter: fluid.loading.step } : reading);
     };
     read(); // straight away, not after the first tick
     const id = setInterval(read, 500);
     return () => clearInterval(id);
-  }, [showInfo, error, stuck, ready]);
+  }, [showInfo, error, stuck, ready, fluidLiveNow]);
 
 
   /**
@@ -1970,6 +1995,15 @@ export function ExperimentalPlayerHost({
        */
       delivered?: (track: PlayerTrack) => { channels: number; copied: boolean }
     ): number | null => {
+      // Rendu par le lecteur serveur, lien revenu (§78) : ses pistes d'abord, une seule fois elles aussi.
+      const untouched = !preferencesAppliedRef.current && wantedAudioRef.current === null && wantedSubtitleRef.current === null;
+      const carried = untouched ? carriedTracks({ audio: session.initialAudioStreamIndex, subtitle: session.reloadCarry?.subtitleStreamIndex }, audio, subtitles, info) : null;
+      if (carried) {
+        preferencesAppliedRef.current = true;
+        trace(`pistes du lecteur serveur : audio ${carried.audio ?? "inchangée"}, sous-titres ${carried.subtitle ?? "aucun"}`);
+        if (carried.subtitle !== null) chooseSubtitle(carried.subtitle, info.externalSubtitles ?? []);
+        return carried.audio;
+      }
       const preferences = playbackState?.preferences ?? null;
       if (!preferences || preferencesAppliedRef.current || wantedAudioRef.current !== null || wantedSubtitleRef.current !== null) return null;
       // Une fois par lecteur. `null` dans les deux refs voulait dire à la fois « jamais choisi » et
@@ -2225,14 +2259,7 @@ export function ExperimentalPlayerHost({
       // piste voulue, et c'est ici qu'on sait combien il a coûté.
       const pendingSwitch = pendingSwitchRef.current;
       if (pendingSwitch) {
-        pendingSwitchRef.current = null;
-        reportAudioSwitch(pendingSwitch.from, pendingSwitch.fromLabel, pendingSwitch.to, pendingSwitch.startedAt, playback, "reconstruction");
-        // Un choix à la main, arrivé sur la piste voulue : la langue retenue par série en tient compte
-        // (`seriesLanguage.ts`). Ni le banc ni un extrait de test n'en disent rien du spectateur.
-        if (playback.currentAudioTrack === pendingSwitch.to && observesViewerRef.current) {
-          const chosen = playback.audioTracks.find((track) => track.number === pendingSwitch.to);
-          noteSeriesLanguage(itemId, toJellyfinLanguage(chosen ? trackLanguage(chosen) : null));
-        }
+        finishAudioSwitch(playback, pendingSwitch);
       }
       // La piste voulue n'est pas celle sur laquelle on a ouvert : on reconstruit dessus, comme
       // pour tout changement de piste. Rare — l'ouverture et l'écran choisissent avec la même
@@ -2565,7 +2592,8 @@ export function ExperimentalPlayerHost({
       audioPreferences: playbackState?.preferences ?? null,
       // Ce que le spectateur a choisi, si ce pipeline en remplace un : on ouvre dessus, au lieu
       // d'ouvrir ailleurs puis d'y basculer. Voir `openingAudio`.
-      audioTrackNumber: wantedAudioRef.current,
+      // Et la piste du lecteur serveur qui rend le film, connue d'avance (§78).
+      audioTrackNumber: wantedAudioRef.current ?? session.nativeAudioTrack ?? null,
       // « Améliorer les dialogues », lu à cette ouverture — absent tant qu'il est désactivé.
       ...(openedDialogue !== "off" ? { dialogue: openedDialogue } : {}),
       ...(imageFeed ? { imageBlocks: imageFeed.push } : {}),
@@ -2779,7 +2807,8 @@ export function ExperimentalPlayerHost({
   // ils ne dépendent que de `ref`, de `slowLog` et de `itemId`.
   // `zoneHandover` et `handZone` (§93) : le premier créé une fois au montage, le second ne dépend que
   // de lui, de `lifecycle` et de `fallToStable` — stables tous trois.
-  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent]);
+  // Les pistes rendues par le lecteur serveur (§78) : des nombres, fixés eux aussi pour la vie de ce lecteur.
+  }, [info, infoError, playbackState, fallToStable, restart, intendedPosition, session.resumeAt, rebuildCount, showSubtitleAt, showWarning, showPipelineWarning, chooseSubtitle, chooseSecond, lifecycle, seeks, background, reportAudioSwitch, tally, watched, reopenAfterEnd, itemId, session.bench, session.labSample, stutter, runner, zoneHandover, handZone, enterNetworkLost, clearStall, beginAudioSwitch, finishAudioSwitch, imageFeed, imageSubtitlesOpened, noteMoved, fluidOpened, fluidClosed, fluidUrgent, session.initialAudioStreamIndex, session.nativeAudioTrack, session.reloadCarry?.subtitleStreamIndex]);
 
   useNativeRecovery({
     path,
@@ -2862,6 +2891,10 @@ export function ExperimentalPlayerHost({
     mountedAtRef,
     offerStutterRef,
     fluidUrgent,
+    fluidUsable,
+    fluidAdopt,
+    preferences: playbackState?.preferences ?? null,
+    initialAudioStreamIndex: session.initialAudioStreamIndex ?? undefined,
     movedRef,
     noteMoved,
   });
@@ -2924,6 +2957,11 @@ export function ExperimentalPlayerHost({
       ]
         .filter(Boolean)
         .join(" · ") || "aucune",
+      ...(fluidLive?.shown
+        ? {
+            "Source à l'écran": `allégée ${(fluidLive.shown.bps / 1e6).toFixed(1)} Mb/s · ${fluidLive.shown.width ?? "?"}×${fluidLive.shown.height ?? "?"} · ${fluidLive.shown.videoCodec} · ${fluidLive.shown.audioCodec ?? "sans son"}`,
+          }
+        : {}),
     },
     running: ready && !error,
   };
@@ -2958,6 +2996,25 @@ export function ExperimentalPlayerHost({
     // la ligne du précédent.
     reportUnarrivedSeek(seeks.takeMeasure(), element?.currentTime ?? positionRef.current, element?.seeking ?? false);
     seeks.startMeasure({ from: positionRef.current, to: seconds, startedAt: Date.now(), hiddenAtStart: tally.hiddenMsSoFar(Date.now()), buffered, ranges, beforeStartS });
+  };
+
+  /** La nouvelle piste sur la version allégée qui joue, sans changer de lecteur ; le lecteur serveur seulement si elle n'y arrive pas. */
+  const changeLightTrack = async (playback: RemuxPlayback, id: number, step: LighterStep) => {
+    const asked = pendingSwitchRef.current;
+    const outcome = await fluidChangeTrack(id);
+    // Un autre changement, ou un lecteur reconstruit entre-temps (il s'est ouvert sur cette piste) : à eux de conclure.
+    if (!asked || pendingSwitchRef.current !== asked || remuxRef.current !== playback || lifecycle.isOver()) return;
+    if (outcome === "done") return finishAudioSwitch(playback, asked);
+    if (outcome === "replaced") return;
+    // L'original est revenu pendant ce temps : le chemin ordinaire.
+    if (outcome === "original" && playback.requestAudioTrack(id) === "rebuild") return rebuildHereForViewer(`piste ${id} — reconstruction sur elle`);
+    pendingSwitchRef.current = null;
+    if (outcome !== "failed") return;
+    fallToStable("piste changée pendant une version allégée", {
+      ...lighterTakeover(intendedPosition(), fluidStep() ?? step),
+      audioStreamIndex: jellyfinAudioIndex(tracks.audio, info?.audio, id),
+      ...(videoElRef.current?.paused ? { paused: true } : {}),
+    });
   };
 
   /** Un changement de piste audio — les commandes et le banc d'essai, par le même chemin. */
@@ -3001,18 +3058,10 @@ export function ExperimentalPlayerHost({
       // Tout changement de piste reconstruit le lecteur à la même position, directement
       // sur la nouvelle piste — le mécanisme qui le relève déjà d'une coupure. Voir
       // `requestAudioTrack` pour pourquoi il n'y a plus d'autre façon de changer.
-      // Pendant une version allégée (§210), le lien ne porte pas l'original : reconstruire dessus attendrait dix secondes
-      // pour finir au même endroit. La nouvelle piste s'ouvre directement en allégé.
-      const step = fluidStep();
-      if (step) {
-        fallToStable("piste changée pendant une version allégée", {
-          ...lighterTakeover(intendedPosition(), step),
-          audioStreamIndex: jellyfinAudioIndex(tracks.audio, info?.audio, id),
-          ...(videoElRef.current?.paused ? { paused: true } : {}),
-        });
-        return;
-      }
-      const request = playback.requestAudioTrack(id);
+      // Pendant une version allégée (§210), le lien ne porte pas l'original : la même version est redemandée avec l'autre piste. De
+      // même si elle se préparait : la nouvelle piste arrive directement par elle.
+      const step = fluidTrackStep();
+      const request = step ? "rebuild" : playback.requestAudioTrack(id);
       if (request === "refused") {
         // Fichier sans index, en cours de film : l'avertissement est déjà affiché, la
         // piste d'avant continue et le menu reste sur elle.
@@ -3022,6 +3071,7 @@ export function ExperimentalPlayerHost({
       if (request !== "rebuild") return;
       beginAudioSwitch(playback, id);
       setCurrentAudio(id);
+      if (step) return void changeLightTrack(playback, id, step);
       // Un film à l'arrêt reste à l'arrêt : le spectateur a changé de langue, pas lancé
       // la lecture. Là où le spectateur a demandé d'être, pas seulement là où il en était.
       rebuildHereForViewer(`piste ${id} — reconstruction sur elle`);
@@ -3275,6 +3325,7 @@ export function ExperimentalPlayerHost({
               diagnostics,
               // Figé au moment d'une connexion trop lente : ce sont ces chiffres-là qui ont décidé.
               link: slowShown && slowLink ? frozenReading(slowLink) : linkLive,
+              fluid: fluidLive,
             },
             t
           ),

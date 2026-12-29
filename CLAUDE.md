@@ -18,6 +18,13 @@ devices. Jellyfin knows the app as « Laterna » / « Lumen by Laterna », and t
 (« CineApp », « CineEngine By CineApp ») are accepted forever in one place (`playbackClients.ts`),
 since a device registered before the rename keeps its name until it signs in again.
 
+**Both names have homonyms in this very field** (a Go media server called Laterna, several Jellyfin
+clients called Lumen). In public text (README, site, release notes, listings, page titles, link
+texts), the first mention carries its qualifier: **Laterna for Jellyfin**, **Lumen for Jellyfin**
+(the plugin), **Lumen playback engine** (`lumen-core`), **Lumen by Laterna** (the engine named from
+elsewhere). After that the short name is enough. The names themselves do not change, and the app's
+own interface keeps the short ones.
+
 | | Address | Audience |
 |---|---|---|
 | Cinema | `/` — route group `(player)` | Every Jellyfin account |

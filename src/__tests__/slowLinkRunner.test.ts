@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // L'exécution commune de la connexion lente (DECISIONS.md §79) : ce qu'elle fait d'un préchauffage quand
 // le spectateur saute ailleurs pendant qu'un saut attend son image.
 
+const handedStops: number[] = [];
 const started: { startSeconds: number; state: string; data?: unknown }[] = [];
 vi.mock("@/lib/lighterPrewarm", async (original) => {
   const real = await original<typeof import("@/lib/lighterPrewarm")>();
@@ -13,6 +14,7 @@ vi.mock("@/lib/lighterPrewarm", async (original) => {
       started.push(prewarm);
       return prewarm;
     },
+    handOverPrewarm: (prewarm: { step: unknown; data: { audioStreamIndex: number } }) => ({ step: prewarm.step, startSeconds: 0, audioStreamIndex: prewarm.data.audioStreamIndex, manifestUrl: "/m", stop: () => void handedStops.push(1) }),
     cancelPrewarm: (prewarm: { state: string }) => {
       prewarm.state = "cancelled";
     },
@@ -390,6 +392,21 @@ describe("l'ouverture dont l'image ne vient pas", () => {
     expect(heard.status("ouverture")).toBe("running");
     await vi.advanceTimersByTimeAsync(10_000);
     expect(heard.status("ouverture")).toBe("failed");
+  });
+  it("donnée à la bascule fluide (§210) si elle porte la piste qui joue ; sinon à rendre ; sans réponse encore, elle attend", () => {
+    const give = vi.fn(() => true);
+    expect(opening(null).runner.handOver(1, give)).toBe("wait");
+    started.length = 0;
+    expect(opening({ audioStreamIndex: 2 }).runner.handOver(1, give)).toBe("no");
+    started.length = 0;
+    expect(opening({ audioStreamIndex: 1 }).runner.handOver(undefined, give)).toBe("no");
+    expect(give).not.toHaveBeenCalled();
+    started.length = 0;
+    const { runner } = opening({ audioStreamIndex: 1 });
+    expect([runner.handOver(1, give), give.mock.calls.length, runner.held, handedStops.length]).toEqual(["given", 1, null, 0]);
+    started.length = 0;
+    // La bascule n'en veut pas : personne d'autre ne l'arrêterait.
+    expect([opening({ audioStreamIndex: 1 }).runner.handOver(1, () => false), handedStops.length]).toEqual(["no", 1]);
   });
   it("le film déplacé avant son départ : la préparation de l'ancien endroit est rendue", () => {
     const { runner } = opening({});

@@ -353,10 +353,11 @@ import { meterOpeningRequest } from "@/lib/slowLink";
 import { forgetLighterCarry } from "@/lib/playbackQuality";
 import { noteFetchRetrying, noteFetchSettled, resetNetworkTrouble } from "@/lib/networkTrouble";
 import { writePlaybackQuality } from "@/lib/playbackQuality";
+import type { PlaybackSession } from "@/components/PlaybackProvider";
 
 const onFallback = vi.fn();
 
-function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean }> = {}) {
+function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "nativeAudioTrack" | "reloadCarry"> }> = {}) {
   return (
     <ExperimentalPlayerHost
       session={
@@ -366,6 +367,7 @@ function player(over: Partial<{ resumeAt: number; itemId: string; mode: "full" |
           resumeAt: over.resumeAt ?? null,
           ...(over.startPaused ? { startPaused: true } : {}),
           ...(over.bench ? { bench: true } : {}),
+          ...over.carried,
         } as never
       }
       mode={over.mode ?? "full"}
@@ -397,7 +399,7 @@ async function untilSettled(check: () => void, turns = 200): Promise<void> {
   check();
 }
 
-function mount(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean }> = {}) {
+function mount(over: Partial<{ resumeAt: number; itemId: string; mode: "full" | "mini"; startPaused: boolean; bench: boolean; carried: Pick<PlaybackSession, "initialAudioStreamIndex" | "nativeAudioTrack" | "reloadCarry"> }> = {}) {
   return render(player(over));
 }
 
@@ -1389,6 +1391,34 @@ describe("les préférences du compte Jellyfin", () => {
     mount();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/sub.vtt", expect.anything()));
     vi.unstubAllGlobals();
+  });
+
+  // Le lien revenu, le lecteur serveur rend le film (§78) : les pistes choisies pendant la version allégée restent.
+  it.each([
+    ["la piste et le sous-titre joués là-bas passent avant ceux du compte", 2, 3, 2, 5],
+    ["des sous-titres éteints là-bas le restent", 2, null, 2, null],
+  ])("rendu par le lecteur serveur : %s", async (_, audio, subtitle, number, shown) => {
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }], embeddedSubtitleIndexes: [3] }), error: undefined };
+    viewerState = { resumeSeconds: 0, preferences: { ...preferences, subtitleMode: subtitle === null ? "Always" : "None" } };
+    const rebuilt = fakeRemux({ currentAudioTrack: number });
+    nextProbe = () => ({ path: "remux", start: async () => (probes.length === 1 ? remux : rebuilt), discard: vi.fn() });
+    mount({ carried: { initialAudioStreamIndex: audio, reloadCarry: { subtitleStreamIndex: subtitle } } });
+    await waitFor(() => expect(probes).toHaveLength(2));
+    expect(probes[1]).toMatchObject({ audioTrackNumber: number });
+    await waitFor(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
+    if (shown === null) expect(rebuilt.selectSubtitleTrack).not.toHaveBeenCalledWith(5);
+    else expect(rebuilt.selectSubtitleTrack).toHaveBeenCalledWith(shown);
+  });
+
+  it("rendu avec sa piste en numéro du fichier : ouvert dessus d'emblée, une seule ouverture", async () => {
+    swr = { data: info({ audio: [{ index: 1 }, { index: 2 }], embeddedSubtitleIndexes: [3] }), error: undefined };
+    viewerState = { resumeSeconds: 0, preferences };
+    remux = fakeRemux({ currentAudioTrack: 2 });
+    mount({ carried: { initialAudioStreamIndex: 2, nativeAudioTrack: 2, reloadCarry: { subtitleStreamIndex: null } } });
+    await waitFor(() => expect(screen.getByTestId("controls").dataset.loading).toBe("false"));
+    expect(probes).toHaveLength(1);
+    expect(probes[0]).toMatchObject({ audioTrackNumber: 2 });
+    expect(remux.requestAudioTrack).not.toHaveBeenCalled();
   });
 
   it("se passe très bien de préférences quand le serveur n'en donne pas", async () => {
@@ -3445,7 +3475,7 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(seen.slice(0, 4)).not.toContain("hint");
     expect(seen[5]).toBe("hint");
     expect(prewarms).toHaveLength(1);
-    expect(prewarms[0].options).toMatchObject({ itemId: "item-1", step: { targetBps: 350_000, tier: 1 }, startSeconds: 0 });
+    expect(prewarms[0].options).toMatchObject({ itemId: "item-1", step: { targetBps: 1_500_000, tier: 1 }, startSeconds: 0 });
     // À 10 s le préchauffage tourne encore : on l'attend.
     await more(40_000, 3);
     expect(onFallback).not.toHaveBeenCalled();
@@ -3454,9 +3484,9 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(onFallback).toHaveBeenCalledTimes(1);
     const [reason, takeover] = onFallback.mock.calls[0];
     expect(reason).toBe("connexion trop lente (version allégée demandée)");
-    expect(takeover).toMatchObject({ lighter: { targetBps: 350_000, tier: 1 }, resumeAt: 0, subtitleStreamIndex: null });
+    expect(takeover).toMatchObject({ lighter: { targetBps: 1_500_000, tier: 1 }, resumeAt: 0, subtitleStreamIndex: null });
     const line = logged("fallback")[0].fields;
-    expect(line).toMatchObject({ lighterMbps: 0.4, lighterTier: 1, quality: "auto", needMbps: 3.9 });
+    expect(line).toMatchObject({ lighterMbps: 1.5, lighterTier: 1, quality: "auto", needMbps: 3.9 });
     expect(line.slowLink).toContain("préchauffage (ouverture)");
     expect(line.slowLink).toContain("bascule (ouverture)");
     expect(cancelPrewarmSpy).not.toHaveBeenCalled();
@@ -3471,7 +3501,7 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     await more(170_000, 9);
     expect(onFallback).not.toHaveBeenCalled();
     await more(170_000, 3);
-    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 600_000, tier: 1 } }));
+    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 1_500_000, tier: 1 } }));
   });
 
   // « Prêt » veut dire lecteur construit. Le 27/12/2026 (4G), il l'était à 10 s, l'image est venue à 23,7 : entre les deux,
@@ -3764,10 +3794,10 @@ describe("pendant la lecture : les saccades (§78)", () => {
     expect(prewarms).toHaveLength(0);
     await act(async () => void vi.advanceTimersByTime(2_000));
     expect(prewarms).toHaveLength(1);
-    expect(prewarms[0].options.step).toEqual({ targetBps: 350_000, tier: 1 });
+    expect(prewarms[0].options.step).toEqual({ targetBps: 1_500_000, tier: 1 });
     act(() => prewarms[0].settle(true));
     await act(async () => void vi.advanceTimersByTime(1_100));
-    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 350_000, tier: 1 } }));
+    expect(onFallback).toHaveBeenCalledWith("connexion trop lente (version allégée demandée)", expect.objectContaining({ lighter: { targetBps: 1_500_000, tier: 1 } }));
   });
 
   it("l'image revient après le saut : le préchauffage est annulé", async () => {

@@ -184,7 +184,7 @@ describe("userPrefsDb", () => {
   });
 
   // DECISIONS.md §50 : coupé par défaut depuis le 22/12/2026, sans migration (NULL suit le défaut).
-  it("le Top 10 des tendances : coupé par défaut, propre à chaque compte (§213)", () => {
+  it("le Top 10 des tendances : coupé par défaut, propre à chaque compte (§214)", () => {
     expect(db.userPrefsDb.getTrendingTop10("jamais-vu")).toBe(false);
     db.userPrefsDb.setTrendingTop10("curieux", true);
     expect(db.userPrefsDb.getTrendingTop10("curieux")).toBe(true);

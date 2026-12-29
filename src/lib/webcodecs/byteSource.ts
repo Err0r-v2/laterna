@@ -2,8 +2,8 @@ import { noteFetchRetrying, noteFetchSettled } from "@/lib/networkTrouble";
 import { simulateRequestGate, simulateTransfer, simulatorActive } from "@/lib/linkSimulator";
 import { noteUnauthorized, SESSION_EXPIRED_HEADER } from "@/lib/sessionExpired";
 import { trace } from "./trace";
-import { diagInterval, diagNow, diagRequest, diagRequestFailed } from "./playbackDiagnosis";
-import { meterOpeningRequest } from "@/lib/slowLink";
+import { diagArriving, diagInterval, diagNow, diagRequest, diagRequestFailed, type Arriving } from "./playbackDiagnosis";
+import { meterOpeningRequest, readCounted } from "@/lib/slowLink";
 // Random access over a media file, for the native player's remuxer.
 //
 // The demuxer needs to jump around a file that can be 40 GB: read the header, jump to the end
@@ -172,6 +172,17 @@ const PREFETCH_CHUNKS = 6;
  * entière reprend dès que le saut a son image (`seekSettled`).
  */
 const SEEK_PREFETCH_CHUNKS = 2;
+
+/**
+ * À une ouverture prudente (`openWarily`), tant que le lien n'a rien montré : un morceau à la fois, demandé par bouts.
+ *
+ * Un proxy peut accepter d'avance tout ce qu'on lui demande (16 Mo par connexion, 28/12/2026) : les six morceaux partaient dans sa
+ * file en une seconde, et rien de ce que la page coupe ne les en retire. À 0,3 Mb/s, la version allégée attendait plus de 75 s
+ * derrière eux, et le film ne démarrait jamais. Un bout arrivé vite rend le morceau entier, un morceau arrivé vite rend l'avance.
+ */
+const WARY_PIECE = 128 * 1024;
+const WARY_WHOLE_BPS = 3e6;
+const WARY_AHEAD_BPS = 8e6;
 
 /**
  * Juste après un saut, une requête qui n'a reçu aucun octet en ce temps est redemandée.
@@ -702,6 +713,11 @@ export class HttpByteSource implements ByteSource {
   /** L'interrupteur de chaque morceau en vol — pour n'abandonner que ceux qui ne servent plus. */
   private readonly inflightControllers = new Map<number, AbortController>();
   private readonly controller = new AbortController();
+  /**
+   * Compter les octets à mesure qu'ils arrivent, pas morceau par morceau (§210) : la bascule fluide juge ainsi en deux secondes un
+   * lien qui tombe, au lieu de dix-sept. Les mêmes octets, rendus au même moment. Jamais pendant une ouverture.
+   */
+  countArrivals = false;
   /** Voir `NetworkWindow` : remis à zéro à chaque `abandon`, c'est-à-dire à chaque saut. */
   /** Jusqu'à quand la lecture en avance est bridée — voir `SEEK_PREFETCH_CHUNKS`. */
   private focusUntil = 0;
@@ -943,6 +959,7 @@ export class HttpByteSource implements ByteSource {
       this.silentAttempts.add(armOnWake);
       // Suivie si une ouverture du lecteur natif est en cours — voir `meterOpeningRequest`.
       const metered = meterOpeningRequest(end - start + 1);
+      let arriving: Arriving | null = null;
       try {
         // Le simulateur de connexion de la page de test (§78) — inerte partout ailleurs : sans lui,
         // aucune de ces deux branches n'est prise.
@@ -991,8 +1008,11 @@ export class HttpByteSource implements ByteSource {
         // (`readCounted`) mesurait aussi le morceau en cours, mais changeait la réception des octets
         // de toutes les ouvertures, Safari compris, pour la précision d'un verdict que les morceaux
         // finis donnent déjà — gardée prête, non branchée (12/10/2026).
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (simulatorActive()) await simulateTransfer(bytes.byteLength, headersAt, attemptControl.signal);
+        // Sauf pour la bascule fluide, une fois le film ouvert — voir `countArrivals`.
+        const simulated = simulatorActive();
+        arriving = this.countArrivals ? diagArriving(sentAt, headersAt) : null;
+        const bytes = arriving && !simulated ? await readCounted(res, arriving) : new Uint8Array(await res.arrayBuffer());
+        if (simulated) await simulateTransfer(bytes.byteLength, headersAt, attemptControl.signal, arriving?.received);
         /**
          * Un corps plus court que la plage que la réponse annonce : une réponse coupée qui s'est
          * terminée « proprement » (13/10/2026). Rendu tel quel, le cache le refusait (mauvaise
@@ -1011,9 +1031,12 @@ export class HttpByteSource implements ByteSource {
         this.silentFrom = this.demand > 1 ? Date.now() : null;
         const endAt = performance.now();
         this.note(sentAt, headersAt, endAt, bytes.byteLength, res);
+        // Depuis les en-têtes : un disque qui met une seconde et demie à répondre n'est pas un lien lent.
+        if (bytes.byteLength >= WARY_PIECE) this.shownBps = (bytes.byteLength * 8000) / Math.max(1, endAt - headersAt);
         // Toutes les requêtes, pas seulement celles d'un saut : le débit en pleine lecture — voir
         // playbackDiagnosis.ts.
-        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, serverTimingApp(res.headers?.get?.("Server-Timing") ?? null));
+        arriving?.end(true);
+        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, serverTimingApp(res.headers?.get?.("Server-Timing") ?? null), arriving?.parts);
         return bytes;
       } catch (error) {
         // Cancelled by the player itself, and a server that ignores ranges: neither improves by
@@ -1035,6 +1058,7 @@ export class HttpByteSource implements ByteSource {
         else if (attempt === 0) trace(`réseau : plage ${start}-${end} refusée, nouvelle tentative`);
       } finally {
         metered?.end();
+        arriving?.end(false);
         if (firstByteTimer !== null) clearTimeout(firstByteTimer);
         this.silentAttempts.delete(armOnWake);
         own.removeEventListener("abort", forward);
@@ -1126,7 +1150,31 @@ export class HttpByteSource implements ByteSource {
       // écouteur `abort`, la requête n'était jamais annulée (chasse du 18/11/2026).
       if (own.aborted || this.controller.signal.aborted) throw new ReadAbandoned();
     }
-    return this.fetchWithRetries(start, end, own);
+    return this.wary ? this.fetchWarily(start, end, own) : this.fetchWithRetries(start, end, own);
+  }
+
+  /** L'ouverture attend sa première image, et ce que la dernière réponse a montré du lien — voir `WARY_PIECE`. */
+  private wary = false;
+  private shownBps: number | null = null;
+
+  /** Rien de plus qu'un morceau en file tant que le lien n'a rien montré, jusqu'à la première image (`seekSettled`). */
+  openWarily(): void {
+    this.wary = true;
+  }
+
+  private async fetchWarily(start: number, end: number, own: AbortSignal): Promise<Uint8Array> {
+    const out = new Uint8Array(end - start + 1);
+    for (let at = start; at <= end; ) {
+      const slow = this.wary && (this.shownBps ?? 0) < WARY_WHOLE_BPS;
+      const last = slow ? Math.min(at + WARY_PIECE - 1, end) : end;
+      const bytes = await this.fetchWithRetries(at, last, own);
+      // Un fichier plus court que prévu (`checkTotal`) : rendu tel quel, comme une plage entière.
+      if (bytes.byteLength < last - at + 1) return out.slice(0, at - start + bytes.byteLength);
+      if (at === start && last === end) return bytes;
+      out.set(bytes, at - start);
+      at = last + 1;
+    }
+    return out;
   }
 
   /**
@@ -1185,7 +1233,8 @@ export class HttpByteSource implements ByteSource {
 
   private prefetchAfter(index: number): void {
     if (this.controller.signal.aborted || !this.readahead || this.readaheadHeld) return;
-    const depth = performance.now() < this.focusUntil ? SEEK_PREFETCH_CHUNKS : PREFETCH_CHUNKS;
+    let depth = performance.now() < this.focusUntil ? SEEK_PREFETCH_CHUNKS : PREFETCH_CHUNKS;
+    if (this.wary && (this.shownBps ?? 0) < WARY_AHEAD_BPS) depth = this.shownBps === null ? 0 : 1;
     for (let ahead = 1; ahead <= depth; ahead++) {
       const next = index + ahead;
       if (next * CHUNK_SIZE >= this.size) return;
@@ -1495,7 +1544,8 @@ export class HttpByteSource implements ByteSource {
   }
 
   seekSettled(): void {
-    if (this.focusUntil === 0) return;
+    if (this.focusUntil === 0 && !this.wary) return;
+    this.wary = false;
     this.focusUntil = 0;
     if (this.lastDemanded >= 0) this.prefetchAfter(this.lastDemanded);
   }

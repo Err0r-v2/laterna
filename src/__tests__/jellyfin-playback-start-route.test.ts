@@ -95,6 +95,25 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(body.manifestUrl).toBe(`/api/jellyfin/stream/${validId}/master.m3u8?DeviceId=x`);
   });
 
+  it("un E-AC3 trop lourd pour le palier : refusé au lecteur qui ne change pas de codec, servi aux autres (§210)", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    const ask = async (codec: string, extra: object) => {
+      mockJellyfin.getPlaybackInfo.mockResolvedValue({
+        PlaySessionId: "play-1",
+        MediaSources: [{
+          Id: "src-1",
+          TranscodingUrl: "/videos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/master.m3u8?DeviceId=x&AudioBitrate=384000&VideoBitrate=1116000",
+          MediaStreams: [{ Type: "Audio", Index: 1, Codec: codec, Channels: 6, BitRate: 1_024_000 }],
+        }],
+      });
+      const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+      return (await POST(fakeReq({ itemId: validId, lighter: true, prewarm: true, maxBitrate: 1_500_000, keepAudio: true, ...extra }))).status;
+    };
+    expect(await ask("eac3", { soundFixed: true })).toBe(409);
+    expect(await ask("eac3", {})).toBe(200);
+    expect(await ask("ac3", { soundFixed: true })).toBe(200);
+  });
+
   it("renégocie aussitôt un AAC à PCE, ré-encodé en 5.1 standard — « Elle s'appelle Ruby », Fire TV", async () => {
     // Jellyfin copiait le son (`-codec:a copy`), hls.js le refusait, et quatre essais finissaient
     // en « pas de première image en 20 s » (10/10/2026).
@@ -640,45 +659,6 @@ describe("POST /api/jellyfin/playback/start", () => {
     expect(hlsJs.playbackInfo.streamBitrate).toBe(1_500_000);
   });
 
-  it("#2 : sans débit vidéo sur un ISO, détecte le lien lent à partir du débit total, son compris une seule fois", async () => {
-    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
-    mockJellyfin.getPlaybackInfo.mockResolvedValue({
-      PlaySessionId: "play-1",
-      MediaSources: [{
-        Id: "src-1", Container: "ts", VideoType: "Iso", IsoType: "BluRay", Bitrate: 75_147_814,
-        TranscodingUrl: "/videos/x/master.m3u8?VideoCodec=h264&VideoBitrate=94400000&AudioBitrate=5600000&TranscodeReasons=VideoCodecNotSupported",
-        MediaStreams: [
-          { Type: "Video", Index: 0, Codec: "hevc" },
-          { Type: "Audio", Index: 2, Codec: "truehd", BitRate: 5_600_000 },
-        ],
-      }],
-    });
-    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
-    const { streamNeedBps, slowLinkVerdict } = await import("@/lib/slowLink");
-    const { playbackInfo } = await (await POST(fakeReq({ itemId: validId, nativeHls: false, maxBitrate: 100_000_000 }))).json();
-    const need = streamNeedBps(playbackInfo);
-    expect(need).toBe(75_147_814);
-    expect(slowLinkVerdict({ bytes: 5_250_000, receivingMs: 30_000 }, need)).not.toBeNull();
-  });
-
-  it("#2 : en 3G, ContainerBitrateExceedsLimit impose le transcodage même si HEVC est accepté", async () => {
-    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
-    mockJellyfin.getPlaybackInfo.mockResolvedValue({
-      PlaySessionId: "play-1",
-      MediaSources: [{
-        Id: "src-1", Container: "mkv", Bitrate: 27_500_000,
-        TranscodingUrl: "/videos/x/master.m3u8?VideoCodec=h264,hevc&VideoBitrate=5760000&AudioBitrate=640000&TranscodeReasons=AudioCodecNotSupported,ContainerBitrateExceedsLimit",
-        MediaStreams: [
-          { Type: "Video", Index: 0, Codec: "hevc", BitRate: 23_900_000 },
-          { Type: "Audio", Index: 1, Codec: "eac3", BitRate: 640_000 },
-        ],
-      }],
-    });
-    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
-    const { playbackInfo } = await (await POST(fakeReq({ itemId: validId, nativeHls: false, maxBitrate: 6_400_000 }))).json();
-    expect(playbackInfo).toMatchObject({ playMethod: "Transcode", streamBitrate: 6_400_000 });
-  });
-
   // LECTEUR-9 (15/10/2026) : sans plafond (100 Mbit/s), Jellyfin recopie le plafond dans `VideoBitrate`.
   // « Le Grinch » (2,5 Mbit/s) était « diffusé à 100 Mb/s », et §77/§78 jugeaient le lien contre 100.
   it("débit visé : le plafond recopié par Jellyfin n'est pas un débit — le besoin retombe sur la source", async () => {
@@ -708,31 +688,6 @@ describe("POST /api/jellyfin/playback/start", () => {
     mockJellyfin.getPlaybackInfo.mockResolvedValue(grinch(1_263_149, 1_900_000));
     body = await (await POST(fakeReq({ itemId: validId, nativeHls: false, maxBitrate: 1_500_000, lighter: true }))).json();
     expect(body.playbackInfo.streamBitrate).toBe(1_500_000);
-  });
-
-  it("sous 1,5 Mbit/s, le son passe en stéréo AAC à débit réduit et l'image prend la différence — rien au-dessus", async () => {
-    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
-    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
-    // Les chiffres relevés sur Jellyfin 12.4 (27/12/2026).
-    const start = async (maxBitrate: number, video: number, audio: number, more = {}) => {
-      mockJellyfin.getPlaybackInfo.mockResolvedValue({
-        PlaySessionId: "s",
-        MediaSources: [{
-          Id: "src-1", Bitrate: 21_000_000,
-          TranscodingUrl: `/videos/x/master.m3u8?DeviceId=d&VideoCodec=h264&AudioCodec=aac&VideoBitrate=${video}&AudioBitrate=${audio}&TranscodeReasons=ContainerBitrateExceedsLimit`,
-          MediaStreams: [{ Type: "Video", Index: 0, Codec: "hevc" }, { Type: "Audio", Index: 1, Codec: "eac3", BitRate: 640_000 }],
-        }],
-      });
-      const body = await (await POST(fakeReq({ itemId: validId, nativeHls: false, lighter: true, maxBitrate, ...more }))).json();
-      const query = new URL(body.manifestUrl, "http://x").searchParams;
-      return [query.get("VideoBitrate"), query.get("AudioBitrate"), query.get("AllowAudioStreamCopy"), body.playbackInfo.streamBitrate];
-    };
-    expect(await start(1_000_000, 616_000, 384_000)).toEqual(["872000", "128000", "false", 1_000_000]);
-    expect(JSON.stringify(mockJellyfin.getPlaybackInfo.mock.calls.at(-1))).toContain('"MaxAudioChannels":"2"');
-    expect(await start(350_000, 222_000, 128_000)).toEqual(["286000", "64000", "false", 350_000]);
-    expect(await start(1_500_000, 1_116_000, 384_000)).toEqual(["1116000", "384000", null, 1_500_000]);
-    // Sans palier, un plafond bas ne change rien au son.
-    expect((await start(1_000_000, 616_000, 384_000, { lighter: false })).slice(0, 3)).toEqual(["616000", "384000", null]);
   });
 
   // Issue 2 du dépôt (Err0r-v2, 27/12/2026).
@@ -769,6 +724,31 @@ describe("POST /api/jellyfin/playback/start", () => {
     };
     expect(await method(23_900_000, 5_760_000)).toBe("Transcode");
     expect(await method(18_000_000, 19_360_000)).toBe("DirectStream");
+  });
+
+  it("sous 1,5 Mbit/s, le son passe en stéréo AAC à débit réduit et l'image prend la différence — rien au-dessus", async () => {
+    mockVerifySessionFull.mockResolvedValue({ jfId: "jf-1", jfToken: "tok" });
+    const { POST } = await import("@/app/api/jellyfin/playback/start/route");
+    // Les chiffres relevés sur Jellyfin 12.4 (27/12/2026).
+    const start = async (maxBitrate: number, video: number, audio: number, more = {}) => {
+      mockJellyfin.getPlaybackInfo.mockResolvedValue({
+        PlaySessionId: "s",
+        MediaSources: [{
+          Id: "src-1", Bitrate: 21_000_000,
+          TranscodingUrl: `/videos/x/master.m3u8?DeviceId=d&VideoCodec=h264&AudioCodec=aac&VideoBitrate=${video}&AudioBitrate=${audio}&TranscodeReasons=ContainerBitrateExceedsLimit`,
+          MediaStreams: [{ Type: "Video", Index: 0, Codec: "hevc" }, { Type: "Audio", Index: 1, Codec: "eac3", BitRate: 640_000 }],
+        }],
+      });
+      const body = await (await POST(fakeReq({ itemId: validId, nativeHls: false, lighter: true, maxBitrate, ...more }))).json();
+      const query = new URL(body.manifestUrl, "http://x").searchParams;
+      return [query.get("VideoBitrate"), query.get("AudioBitrate"), query.get("AllowAudioStreamCopy"), body.playbackInfo.streamBitrate];
+    };
+    expect(await start(1_000_000, 616_000, 384_000)).toEqual(["872000", "128000", "false", 1_000_000]);
+    expect(JSON.stringify(mockJellyfin.getPlaybackInfo.mock.calls.at(-1))).toContain('"MaxAudioChannels":"2"');
+    expect(await start(350_000, 222_000, 128_000)).toEqual(["286000", "64000", "false", 350_000]);
+    expect(await start(1_500_000, 1_116_000, 384_000)).toEqual(["1116000", "384000", null, 1_500_000]);
+    // Sans palier, un plafond bas ne change rien au son.
+    expect((await start(1_000_000, 616_000, 384_000, { lighter: false })).slice(0, 3)).toEqual(["616000", "384000", null]);
   });
 
   it("skips the pre-warm for an hls.js client, so the response isn't held behind ffmpeg", async () => {

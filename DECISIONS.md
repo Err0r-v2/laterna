@@ -1166,6 +1166,11 @@ une chaîne répondait 500 (audit du 26/09/2026).
 **Voulu.** 400 et « Identifiants requis » pour ce qui est refusé ici, comme un champ vide : rien
 de plus précis à dire à qui envoie cela.
 
+**Un mot de passe refusé n'est pas renvoyé tel quel (28/12/2026).** Une télécommande bloquée sur OK a renvoyé six fois le
+même en dix secondes : autant d'échecs chez Jellyfin, et l'adresse de la maison bannie par le pare-feu. La page garde le dernier
+401 pendant dix secondes, pas plus : changé ailleurs, il devient peut-être le bon (`REFUSED_HOLD_MS`, `login/page.tsx`) et réaffiche son message sans rien envoyer ; un caractère changé
+part tout de suite, une panne (5xx) ou une attente imposée (429) se réessaie telle quelle. Tests : `login-recours.test.tsx`.
+
 **Décidé le 26/09/2026.**
 
 ## 31. La forme d'une fiche de titre sur téléphone
@@ -4301,7 +4306,7 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   début de l'attente) sous un débit mesuré inférieur au besoin. Jamais calcul/décodeur, jamais une attente
   de saut. Préchauffage à la position courante, bascule dès qu'il est prêt, à la position d'alors (la même
   seconde si l'image est restée figée). Une lenteur mesurée sans problème visible ne déclenche **rien**.
-  Le préchauffage part **dès le 2e** blocage de plus d'1 s (`waitEndedSignal` → `"prewarm"`,
+  Le préchauffage part **dès le 1er** blocage d'une seconde depuis le 27/12/2026 (§209), le 2e auparavant (`waitEndedSignal` → `"prewarm"`,
   `decidePlayback` `early` : préchauffer, jamais basculer ; `SlowLinkRunner.armPlayback` tient le
   déclenchement) — la bascule reste décidée par la règle ci-dessus et trouve le préchauffage prêt. Sans
   déclenchement dans les 60 s (`EARLY_PREWARM_MS`), il est annulé (transcodage arrêté chez Jellyfin). Fil :
@@ -4323,8 +4328,12 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   repris par `play` (`reloadedLighter`, « Automatique » seulement) **à la place** de la mémoire des deux
   minutes : une séance allégée reste allégée après un changement de piste, même la mémoire expirée. Un
   palier hérité le reste (`lighterCarried`, ne réarme rien) ; `lighterReloaded` sur le `start`.
-- *Dégressif* — sur le lecteur serveur déjà allégé, les mêmes règles visent le palier suivant :
-  `max(1,5, min(précédent / 2, mesuré / 2))` ; au plancher, plus de palier.
+- *Dégressif* — sur le lecteur serveur déjà allégé (hls.js seulement : Safari en HLS natif ne mesure rien), les mêmes règles visent le palier suivant (`nextLighter`) :
+  `max(1,5, min(précédent / 2, mesuré / 2))`, puis, depuis le 28/12/2026, les marches fixes 1 / 0,6 / 0,35 Mbit/s ;
+  au plus bas, plus de palier. La première bascule et la mémoire des deux minutes restent à 1,5 au moins.
+  Largeurs 480p / 360p / 240p, son AAC stéréo à 128 / 96 / 64 kbit/s (`lighterAudioBps`, `lowerAudioInUrl`), jamais pour une
+  diffusion. Paliers proposés par Err0r-v2.
+- *Retour en cours de film* (28/12/2026, `linkClimb.ts`) — voir « Le film allégé revient de lui-même » plus bas.
 - *Écran final* « Lecture impossible : la connexion est trop lente. » (Réessayer · Fermer, qui ferme le
   lecteur) — seulement quand plus aucune bascule n'est possible : réglage « Originale », version allégée
   non permise, ou plancher atteint. Sans lenteur prouvée : l'ancien renoncement, l'ancien motif.
@@ -4333,9 +4342,9 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
   sous la roue d'une attente visible ; ni indice, ni préchauffage, ni bascule ; le renoncement attend leur
   issue. Toutes épuisées : l'écran « connexion perdue » (Réessayer, Fermer). hls.js : « Reconnexion… »
   devient ce même message ; Safari inchangé.
-- *Message de bascule* « Passage en vidéo allégée en raison d'une connexion lente. » — bref (5 s), en bas
-  à gauche au-dessus des commandes (`onChromeEdges`), verre des menus ; une génération de sous-titres en
-  cours au passage est dite de même, brièvement.
+- *Aucun message de bascule* (28/12/2026) : la qualité monte et descend seule, aucun des deux lecteurs ne l'annonce ; le panneau
+  technique dit la version qui joue. Restent ceux qui expliquent un film arrêté (« Connexion lente… » sous la roue, connexion perdue),
+  un toucher attendu par Safari, et une génération de sous-titres qui ne suit pas (en bas à gauche, `onChromeEdges`).
 - *Arrière-plan, mini-lecteur* — page cachée : aucune mesure ne vaut ; une ouverture revenue au premier
   plan repart de zéro (natif `measureEpoch` ; serveur : compteur et chien de garde réarmés). Les blocages
   page cachée ne comptent pas.
@@ -4356,7 +4365,7 @@ sa bascule : `ExperimentalPlayerHost` → `fallToStable` avec un relais `lighter
 - *Choix gardés* — position, piste audio, sous-titre (index Jellyfin : adresse du fichier à côté, ou rang
   parmi les pistes du conteneur, `embeddedSubtitleIndexes`). Le relais `lighter` est hors `handedOver` :
   la lecture suivante repart sur le natif.
-- *D'une lecture à l'autre* — le film reste allégé jusqu'à sa fin. Une lecture lancée moins de 2 min
+- *D'une lecture à l'autre* — une lecture lancée moins de 2 min
   après une séance allégée, quel que soit le titre, démarre allégée au dernier palier (`carriedLighter`,
   `playbackQuality.ts`, posé par `PlaybackProvider` ; mémoire de page et `sessionStorage`, liée au compte,
   jamais persistante). C'est **la seule** mémoire de la version allégée : le palier d'une bascule voyage
@@ -4383,7 +4392,7 @@ vidéo du GPU est la limite (~6× de 4K → 720p, ~5× de 4K → 1080p au total)
 tiennent (720p ≈ 1,4×, 1080p ≈ 1,2× chacune). HEVC et H.264 coûtent pareil ; à 5 Mbit/s le HEVC donne du
 1080p, le H.264 du 720p. Le son ré-encodé (AAC 5.1) prend l'essentiel du CPU.
 
-**Simulateur** (page « Tests animations », lot S, administrateur) — un film, lu dans le vrai lecteur sous
+**Simulateur** (Labo → « Autres tests » → « Tests divers », lot S, administrateur) — un film, lu dans le vrai lecteur sous
 un débit réglé à la main (0,2–50 Mbit/s), coupure totale ou de 5 s, et le fil en direct. Bridage dans le
 navigateur seulement (`linkSimulator.ts` : `HttpByteSource` et un chargeur hls.js), armé par la page dans
 l'onglet courant ; ailleurs `simulatorActive()` est faux et aucune de ses branches n'est prise.
@@ -4400,7 +4409,7 @@ rangé avec les connexions lentes, jamais contre le fichier.
 `nextLighter`, `lighterMaxWidth`, `LinkRecovery`, `SlowLog`), `slowLinkRunner.ts` (§79), `lighterPrewarm.ts`
 (`prewarmStatusOf`), `networkTrouble.ts`, `unsentPosition.ts`, `transcodePolicy.ts`, `prewarmSessions.ts`,
 `playbackQuality.ts` (`carriedLighter`), `serverReload.ts` (`shouldReloadDirect`, `directReloadIntent`,
-`reloadedLighter`), `linkSimulator.ts`, `slowLinkMonitor.ts`. **Appelants.** `ExperimentalPlayerHost`, `PlayerHost` / `ActivePlayer`,
+`reloadedLighter`), `linkSimulator.ts`, `slowLinkMonitor.ts`, `linkClimb.ts`, `nativeWarmup.ts`. **Appelants.** `ExperimentalPlayerHost`, `PlayerHost` / `ActivePlayer`,
 `PlaybackProvider`, `PlayerControls` (Qualité), `usePlaybackSession`, `HttpByteSource`, routes `direct`,
 `playback/start`, `playback/stop`. **Tests.** `slowLinkPolicy.test.ts`, `lighterPrewarm.test.ts`,
 `linkSimulator.test.ts`, `ExperimentalPlayerHost.test.tsx` (« §78 », « les saccades »),
@@ -4472,7 +4481,8 @@ allégée et sans source plus lourde, rend `null` — le besoin retombe sur la s
 - plafond ordinaire (`pickMaxBitrate`) — la classe annoncée, jamais `downlink` (corrigé ce jour).
 **Seule exception, voulue** : `LinkRecovery` *efface* la mémoire des deux minutes sur la seule mesure (110 %
 du besoin d'origine tenus 10 s). Elle ne fait que lever une restriction — la lecture suivante revient au
-comportement ordinaire —, jamais en poser une. **Tests** : `ExperimentalPlayerHost.test.tsx` et
+comportement ordinaire —, jamais en poser une. Depuis le 28/12/2026, `LinkClimb` de même : une mesure prouvée deux
+fois *remonte* la qualité, jamais elle ne la baisse. **Tests** : `ExperimentalPlayerHost.test.tsx` et
 `PlayerHost-connexion-lente.test.tsx` (« un lien mesuré très lent sans aucun blocage : ni préchauffage ni
 bascule »), `jellyfin-playback-start-route.test.ts` (« débit visé : le plafond recopié… »),
 `networkBitrate.test.ts`.
@@ -4496,6 +4506,51 @@ négociation. Un changement de titre (`titleChanged`) et la sortie d'« Automati
 nouvelle bascule annule la preuve de lien rétabli. L'abandon d'une ouverture native après 35 s sans image n'a
 jamais lieu page cachée ; le délai entier recommence au retour. Tests : `slowLinkRunner.test.ts`,
 `slowLink.test.ts`.
+
+**Le film allégé revient de lui-même en pleine qualité (28/12/2026).** Un creux de deux minutes laissait le reste du
+film en 480p, et avec les marches sous 1,5 Mbit/s, en 240p : seule la lecture suivante remontait. `LinkClimb`
+(`linkClimb.ts`, une instance par `ActivePlayer`, un pas par seconde pendant une version allégée) rend le film au
+lecteur natif quand le lien porte de nouveau l'original. D'après la remontée proposée par Err0r-v2.
+
+- *Mesurer sans gêner* — un palier de 350 kbit/s dit mal ce que le lien porterait, et Safari en HLS natif ne dit rien :
+  il faut une sonde, sur le vrai fichier, près de la position courante (`probeLink`). Trois secondes, 32 Mo et une fois
+  et demie le débit de l'original au plus ; arrêtée à une seconde si la réponse est déjà non. Seulement avec 12 s
+  d'avance, et abandonnée sous 6.
+- *Prouver deux fois* — première sonde après une minute de version allégée, seconde 10 s plus tard ; la plus basse des
+  deux doit valoir 1,3 fois le débit moyen de l'original (`ORIGINAL_SHARE`, la marge de §210). Une sonde décevante
+  double l'écart avant la suivante, d'une à dix minutes.
+- *Ne pas osciller* — une version allégée revenue moins de dix minutes après un retour est une rechute : l'attente
+  double (deux, quatre… dix minutes). Retenu par titre, et dans `sessionStorage` (`cine:link-climb`) : sur WebKit la
+  rechute recharge la page.
+- *Jamais* — en « Originale », en diffusion (ouverte ainsi ou lancée en route), en pause, pendant un saut ou une
+  coupure, page cachée, dans une image dans l'image ou le plein écran d'iOS (ils tiennent à l'élément), à moins de deux
+  minutes de la fin, ni quand le natif avait cédé pour autre chose que le lien (`nativeLeftForLink`) : il referait son
+  échec en boucle. Sur Safari, ni sans geste dans la page (§209).
+- *Même séance de spectateur* — `sessionBackToNative` rend la même lecture à la seconde même, avec ses pistes (index
+  Jellyfin) et sans rien de ce qui la tenait au lecteur serveur. `PlayerHost` la substitue à celle du fournisseur tant
+  que celle-ci n'a pas changé (`backToNative`) : l'ancien relais n'est plus le sien, une nouvelle bascule l'est. Vitesse,
+  volume et plein écran de la page ne tiennent pas au lecteur. Le palier retenu deux minutes est effacé.
+- *Le natif préparé d'avance* (`prepareNative`, `nativeWarmup.ts`) — au premier essai réel (Chromium, film à 14 Mbit/s),
+  le passage laissait 7,5 s sans image. Au journal : 0,4 s pour le lecteur lui-même, 3,7 s à attendre les octets du son à la
+  position de reprise, 3,3 s ceux de l'image. Une fois le lien prouvé, l'en-tête, l'index et les huit secondes qui suivent le
+  point de passage se lisent donc pendant que le lecteur serveur joue encore ; le film passe à cette position, l'ouverture
+  reprend ces octets (`closePrepared`, §200). L'avance se calcule sur le débit mesuré, de 5 à 25 s ; 24 Mo au plus, deux
+  morceaux à la fois pour laisser des connexions au film. Ni second `<video>` ni décodeur : le chemin est le même sur Safari.
+  Une pause, un saut, l'avance qui fond, une nouvelle bascule ou la fermeture arrêtent les requêtes et jettent les octets ;
+  jamais prête, ou en échec, l'essai suivant s'éloigne comme après une sonde décevante.
+- *Ouvert sur la bonne piste* — `nativeAudioTrack` porte la piste écoutée en numéro du fichier : le natif ouvrait sur celle
+  du compte, puis se reconstruisait, une seconde coupure.
+- *Un meilleur palier, à défaut* — l'original ne passe pas, mais `nextHeavier` trouve nettement mieux : hls.js
+  seulement, après trois fois l'attente (trois minutes au moins), préparé 15 s plus loin et pris à cet endroit ; une
+  préparation qui ne sert pas est refermée. Sans elle, un film trop lourd pour le lien restait en 240p sur un lien de
+  8 Mbit/s. **Jamais sur Safari** : il faudrait recharger la page pour un gain partiel.
+
+*Journal* : `slowLink` (« retour préparé (…) », « retour abandonné (…) », « retour au lecteur natif à … », « montée préparée… », « montée abandonnée (…) »),
+`diag.climbProbes` au bilan (nombre de sondes, puis les huit dernières en Mb/s), `start` `why: "lighter"` avec
+« montée, palier … ». **Différent exprès** : la bascule fluide (§210) remonte dans le lecteur natif, sans coupure ; ici
+chaque passage en est une. **Non vérifié** : la coupure une fois le natif préparé, et la relance du son par
+Safari. **Tests** : `linkClimb.test.ts`, `nativeWarmup.test.ts`, `PlayerHost-retour-natif.test.tsx`, `PlayerHost-connexion-lente.test.tsx`
+(« la descente entière… »).
 
 ## 79. La connexion lente s'exécute à un seul endroit pour les deux lecteurs
 
@@ -5932,7 +5987,8 @@ Jamais page cachée ; jamais pendant un film (lecteur ouvert, plein écran ou r�
 complète ouverte — la règle est relue à leur fermeture, et une échéance passée pendant un film est
 rattrapée là, une fois ; une seule relecture en vol ; rien d'autre que ces deux catalogues (celui des
 séries, différé, n'est pas demandé pour autant). Pas de bandeau ni de message : un titre arrivé se pose
-dans ses rangées, un titre retiré s'efface.
+dans ses rangées, un titre retiré s'efface. Depuis le 28/12/2026, un changement annoncé par le serveur
+n'attend plus ce quart d'heure (§211).
 
 **Pourquoi.** Le catalogue était figé une fois chargé (relu au lancement et à la reconnexion
 seulement) : une PWA d'iPhone ne se relance presque jamais, elle revient au premier plan. Un film
@@ -11792,6 +11848,9 @@ cette famille relevés depuis le 13/11/2026 ; reproduit dans WebKit par le lab �
 
 **Détails.**
 - **Où reprendre** : la cible du saut en cours, sinon la dernière position jouée — jamais le zéro du rechargement.
+- **Un élément en erreur est une perte**, même source ouverte (28/12/2026). Firefox et Chromium ne ferment pas la source sur un
+  échec de décodage ; seul l'envoi suivant, refusé, le disait. La suite déjà chargée, plus rien ne partait : film figé, sans un
+  mot. Seulement une fois le film lancé : à l'ouverture, l'hôte a son propre chemin.
 - **`reclaimed`** (perdue sans erreur de l'élément) : jamais de passage sauté (`PlayerLifecycle.sourceLost`), le film n'y est
   pour rien. L'annonce attend 100 ms : WebKit ferme la source avant de poser l'erreur de décodage.
 - **Dans la seconde qui suit un retour d'arrière-plan** : la règle du retour (`rebuildAfterReturn`), pas celle d'une panne.
@@ -11807,7 +11866,7 @@ simulations du lab dans WebKit.
 ## 207. Le labo de bascule : partir au bon endroit, et ne pas attendre (27/12/2026)
 
 **Règle.** Deux idées pour raccourcir le passage en version allégée sur iPhone (§78) ne se jugent que dans le labo
-(`/labo-bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
+(`/labo?essai=bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
 - **A** : `EXT-X-START:TIME-OFFSET=…,PRECISE=YES` dans la liste maître (`withStartTag`) au lieu de `#t=`. Le saut exact au
   `loadeddata` **reste** : une reprise atterrit à la seconde.
 - **B** : pas d'attente de 3 s dans la page rechargée. Cette attente a été écrite pour une page qui quittait un **HLS
@@ -11831,6 +11890,9 @@ inscrite par `/api/lab/switch`. La négociation y est toujours marquée `prewarm
 
 **Ce que le banc ne peut pas dire.** Le WebKit de Playwright ne lit pas le HLS natif : les segments que Safari redemande après
 le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
+
+**À l'écart de la lecture.** Le relais de flux, la porte et la bascule fluide ne connaissent les labos que par les lignes marquées
+« Labo (§207) » ; `TrialPolicy` et `FluidHost.trial` (§210) en sont aussi.
 
 **Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
 
@@ -11868,7 +11930,7 @@ kilo-octets par réplique, aucun serveur.
 - **Un bloc abîmé est un sous-titre absent**, jamais une panne (§203.7) : tailles bornées avant toute allocation.
 
 **Voulu.** Une image est seule à l'écran : le second sous-titre s'éteint, et la paire retenue sur l'appareil ne change pas. Elle ne
-suit ni en vidéo allégée, ni au lecteur serveur, ni sur une télévision : aucun numéro n'est donné à Jellyfin (`imageSubtitle` du
+suit ni au lecteur serveur, version allégée comprise, ni sur une télévision (la bascule fluide, elle, la garde : §210) : aucun numéro n'est donné à Jellyfin (`imageSubtitle` du
 relais), et le lecteur serveur le dit quelques secondes. Le Chromecast ne dit rien : il n'a pas de place pour un tel message.
 DVB (enregistrements de télévision) n'est pas lu.
 
@@ -11898,6 +11960,12 @@ rejouable : une clé choisie par la page (`lighterReady.ts`, elle passe le recha
 - **Une erreur se classe, puis se répare** (`lighterRepair.ts`, `useLighterRepair.ts`), d'après ce que le relais a servi
   (`noteLighterStream`). Trois réparations, 45 s ; le compteur ne repart qu'après 30 s de film. L'échelle du son n'est pas
   appelée pour ces séances : elle renégociait, revenait à `#t=`, et retenait un codec innocent.
+- **Une réparation ne remonte jamais une séance déjà sous 1,5 Mbit/s** (28/12/2026) : elle retombe à 1,5 depuis plus haut, et
+  garde le palier sinon.
+- **Le retour au natif (§78) se fait dans la page** (28/12/2026) : le natif n'ouvre pas de HLS, l'interdit d'une seconde séance
+  ne le concerne pas. L'élément est vidé avant, sinon Safari continue le flux. `reloadAttempt` est effacé : une rechute doit
+  pouvoir recharger, « une fois par séance » repart avec ce retour. Et sans geste dans la page rechargée
+  (`navigator.userActivation`), pas de retour : Safari refuserait de lancer le nouvel élément.
 
 - **Un déclenchement plus tôt, à seuils égaux** (27/12/2026, sur 97 bascules et 2 541 ouvertures du journal) :
   - l'ouverture se surveille jusqu'à l'image *qui bouge* (`moved`), plus jusqu'au lecteur construit : 14 s sans aucune règle sur un
@@ -11933,7 +12001,8 @@ Qui fait quoi, et rien d'autre ne décide :
 
 | | |
 |---|---|
-| `FluidPolicy` (`fluidPolicy.ts`) | quand préparer, passer, annuler, revenir. Pure, sans horloge |
+| `FluidPolicy` (`fluidPolicy.ts`) | quand préparer, passer, annuler, descendre, monter, revenir. Pure, sans horloge |
+| `nextLighter`, `nextHeavier` (`slowLinkPolicy.ts`) | quel palier, à la descente et à la montée, pour les deux lecteurs |
 | `FluidSwitch` (`fluidSwitch.ts`) | mesure, négocie avec Jellyfin, exécute, écrit au journal |
 | `useFluidSwitch` | ce que l'hôte prête : sous-titres, réserve, piste, écran d'erreur |
 | `DualReader` | un lecteur de morceaux à deux sources (`SegmentReader`), le seul que `MseSource` connaisse |
@@ -11944,7 +12013,15 @@ Qui fait quoi, et rien d'autre ne décide :
   secondes d'avance au moins pour partir (`SWITCH_LEAD_S`) : partir plus tôt ne se voit pas, trop tard arrête le film.
 - **La négociation passe avant la lecture en avance** (`yieldLink`), et le segment du raccord coupe celle qui est partie
   (`dropReadahead`).
-- **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`) : la préparation est rendue au bout de 30 s.
+- **Une avance qui reste pleine a raison contre la mesure** (`FULL_LEAD_S`, ou 85 % de ce que le tampon vise : un film de 64 Mb/s ne
+  garde que huit secondes) : la préparation est rendue au bout de 30 s, et n'est pas refaite de 30 s. Sauf si l'avance retombe sous
+  les trois quarts : ce repos laissait passer une vraie urgence.
+- **Un lien juste sous le besoin fait fondre l'avance lentement** (`sliding`) : à 17 Mb/s pour 20, elle perd moins d'une demi-seconde
+  en trois, et le film s'arrêtait sans rien de prêt. À quinze secondes d'avance ou moins, la pente se lit aussi sur douze secondes, de sommet
+  en sommet. À 21, 24, ou entre 15 et 30, rien ne change.
+- **Le besoin est celui de la scène si elle pèse plus que le film** (`sceneBps`, moyenne des segments au bout de l'avance) : une scène à
+  40 Mb/s sur un lien de 25 passait pour portée. Seulement sous quinze secondes d'avance : au-dessus, elle avançait de trois
+  secondes la préparation de chaque chute, sans rien gagner. Vingt-cinq secondes d'une telle scène sont absorbées ; une minute fait basculer.
 - **Le lien tombe encore pendant la préparation** : une plus légère se prépare, la première reste en secours (`spare`).
 - **Une coupure prépare aussi** (`SILENT_LEAD_S`) : sous quinze secondes d'avance et rien de reçu, la version la plus légère se
   demande sans attendre une mesure. La demande est refaite tant que le lien se tait, sans compter comme un échec (`insist`), et la
@@ -11956,21 +12033,150 @@ Qui fait quoi, et rien d'autre ne décide :
 - **Trop peu d'avance pour un raccord** : le segment où la position sera rechargée se charge tout de suite (`warmReload`), pas une
   fois le film arrêté. Le reste du délai est à Jellyfin : 4,5 s d'analyse d'un remux de 64 Mb/s avant la première image encodée
   (`-probesize 1G`, mesuré le 28/12/2026), qu'aucun code d'ici ne raccourcit.
+  Un réglage de Jellyfin le fait : `analyzeduration` 20M et `probesize` 100M (DEPLOYMENT.md, « Optional: faster lighter
+  versions »), 3,9 → 1,9 s pour le premier morceau, mêmes octets.
+- **Un lien très lent se mesure** (`readLink`, 64 Kio étalés sur 1,5 s) : en dessous de 0,5 Mb/s, il gardait la moyenne d'avant sa
+  chute, et la version choisie pesait 12 Mb/s. Le palier se choisit sur les deux dernières secondes (`stepBps`). Et un segment de raccord qui ne passera pas cède à une version plus légère si
+  elle arrive avant lui (`overtaken`) : l'attente n'avait pas de fin.
+- **Descendre pendant une version allégée : ses segments jugent** (`runningLate`). Deux de suite plus lents que leur durée, ou un
+  seul attendu plus de 6 s (12 après un saut : l'encodeur repart), sous 15 s d'avance. Le palier se choisit sur la lecture honnête
+  du lien (`recentBps`, le dernier segment ou celui qui ne vient pas), jusqu'à 0,35 ; la version prête se prend à 12 s d'avance.
+  Un segment dont rien n'est arrivé ne promet pas plus que 1,5 Mb/s ; tant que des octets viennent, ce sont eux qui comptent (`lateBps`) :
+  1,5 était demandé sur un lien de 8. La durée des segments est celle de la liste (`segmentS`). Comparer le débit au palier, l'ancienne règle, lisait la
+  meilleure mesure et ne descendait jamais.
+- **Monter d'un palier** (`raise`, `nextHeavier`) : 20 s après le dernier changement, avec 12 s d'avance, sur la médiane de trois
+  segments (`sustainedBps`), et 1,5 fois mieux au moins, trois secondes de suite : à 0,35, trois segments arrivent en un tiers de seconde,
+  et un pic suffisait. Une rechute dans les 90 s, ou une montée manquée, double l'attente (10 min
+  au plus) : à 60 s, l'avance retardait assez la descente pour qu'une montée perdue passe pour réussie. Une montée cède dès que la version qui joue prend du retard. Ses échecs ne comptent pas parmi les deux qui arrêtent la
+  bascule, et elle ne se prend jamais sur un film arrêté (`dropRaise`).
+  Son premier segment se juge sur les deux secondes qui suivent sa demande (`overtakenBy`) : la moyenne de quinze secondes portait encore
+  le creux, et refusait 14 Mb/s « pour 3,1 » sur un lien revenu à 60, en doublant l'attente suivante (28/12/2026). Elle est rendue dès
+  que le lien passe sous son débit, ou si rien n'en est venu en six secondes : la version qui joue n'attend personne.
+  L'attente doublée ne s'oublie que si un retour à l'original a tenu trois minutes (`FAILED_RETURN_S`).
+- **L'original passe avant un palier de plus** : si le lien le porte et que son essai est à moins de 20 s, on l'attend. Une montée ne
+  repousse pas cet essai ; une descente, si.
+- **Avant la première image allégée, 1,5 est le plancher** (`firstLighter`), même si le lien tombe pendant la préparation. Deux
+  exceptions : le segment à 1,5, demandé, ne passera pas à temps (`overtaken`) ; ou le film est presque arrêté (4 s d'avance) sur un
+  lien mesuré sous 1,2 Mb/s (`starving`), et la préparation repart plus bas, une fois par bascule. Un film de moins de 3 Mb/s n'a pas ce
+  plancher : 1,5 ne l'allégerait presque pas.
+- **Une chute juste après l'ouverture n'attend pas que l'avance se soit installée** : une mesure basse seule ne prouve toujours rien
+  (40 Mb/s se lisent 5), mais quatre secondes sans rien recevoir, si (`quiet`). Au-delà de 15 s d'avance, le silence doit durer
+  1,3 fois ce que six morceaux mettent à venir au débit du film.
+- **Pendant la préparation, la lecture en avance de l'original est coupée au bout de trois secondes** si l'avance fond (`CROWDED_MS`).
+- **À trois secondes de l'arrêt, sur un lien qui porte moins du quart du film, l'original est suspendu**, morceau en route compris
+  (`clearTheWay`, `FluidPort.suspendOriginal`, `MseSource.holdReading`) : ce morceau d'un Mio prenait 17 s à 0,5 Mb/s, pour moins d'une
+  demi-seconde d'image. Rendu dès que le lien porte le film, que la préparation cesse, ou en pause ; la reprise suit la dernière
+  image, sans rien vider. Le segment demandé alors est celui où la position sera rechargée, et il est gardé. Sans cette coupe, en vrai
+  lecteur : 17 à 23 s figées à 0,5 au lieu de 2 à 11. Coupé à quatre secondes, un creux de cinq faisait basculer pour rien.
+- **Le lien se mesure octet par octet, pas morceau par morceau** (`diagArriving`, `HttpByteSource.countArrivals`) : une chute se lisait dix
+  à vingt secondes trop tard. Seulement avec la bascule fluide, et une fois le film ouvert ; ailleurs, la lecture d'un bloc (§77).
+- **Une préparation abandonnée coupe ses téléchargements** (`giveUp`) : elle partageait encore le lien, trente secondes durant, avec celle
+  qui la remplaçait.
+- **Une lecture reprise qui reçoit n'est plus une coupure** (`FluidSwitch.unstable`) : elle reste « en reprise » jusqu'à son dernier octet,
+  et la version prête attendait dix secondes de plus.
+- **Un creux bref ne fait pas baisser la qualité** si l'avance suffit à le passer. Le lien revenu pendant que le segment du raccord se
+  charge, la version reste prête et l'original continue (`recovered`). Après un creux trop long, le premier essai de l'original vient à
+  quinze secondes si l'avance est déjà refaite (`EARLY_TRY_S`), une fois ; ensuite, l'attente habituelle.
+- **Un segment arrivé entre deux regards compte aussi** (`LightSession.landed`, lu par `SegmentWatch`) : un lien rétabli le livre en
+  40 ms, la bascule regarde deux fois par seconde. Sans lui, les débits de la chute restaient les derniers connus et le film pouvait
+  finir en 360p sur 60 Mb/s (trois essais sur sept au banc de Lumen, 28/12/2026 ; test dans `fluidSwitch-paliers.test.ts`).
+- **Plus aucun palier au-dessus de la version qui joue, et ses segments arrivent trois fois plus vite qu'ils ne se jouent : l'original
+  s'essaie** (`onlyOriginalLeft`), même mesuré à 40 % du besoin. Un segment court finit avant que la connexion ait pris sa vitesse, et
+  un film de 64 Mb/s ne revenait jamais sur un lien de 100.
+- **Un segment dont rien n'arrive est jugé en 4 à 6 s** (`unseenLimitS`), et la version de 1,5 ou plus cède aussi avant un rechargement.
+- **Ni montée ni essai de l'original tant que le segment en route tarde** (`sustainedBps`) : les trois d'avant décrivent le lien d'avant.
+- **Perdue sur une panne, le film presque arrêté, une préparation se redemande après 3 s**, sans compter d'échec.
+- **Une réouverture qui n'a rien joué demande la version allégée après 8 s** (`OPENING_STALLED_S`), et rend la main à l'hôte après 48 s
+  de silence comme les autres (`watchForOutage`, §97).
+- **Sous le quart du besoin, on prépare dès quatre secondes** (`OPENING_HOPELESS_S`, `HOPELESS_SHARE`, 29/12/2026), **sans rien ôter à
+  l'original** : il n'est suspendu qu'après huit, s'il n'a rien livré (`FluidPolicy.openingStalled`), ni tant que les deux dernières
+  secondes montrent mieux que la moyenne. Et seulement si le lien porte nettement 1,5 (`SURE_LIGHT_BPS`) : mesuré à 1,3, il en recevait
+  une trop lourde, 16 s figées contre 8. Suspendu d'emblée, il ne pouvait plus prouver que le lien était bon : cinq secondes à 3 Mb/s
+  puis cent finissaient en version à 1,5, l'image trois secondes plus tard.
+- **La version préparée pendant l'ouverture passe à la bascule fluide** (29/12/2026 : `handOverPrewarm`, `SlowLinkRunner.handOver`,
+  `FluidSwitch.adopt`). Un film de 64 Mb/s ouvert sur une 4G de 3 : elle était prête à 15 s, à l'instant où le lecteur s'ouvrait, et
+  jetée ; première image à 42 s. Trois conditions : un lien sous le quart du besoin (relu quand elle
+  est prête), aucune avance, et la piste qui joue. Cette piste
+  est donc prévue avant d'avoir lu le fichier (`guessOpeningAudio`, la règle de `preferredAudio` sur ce que Jellyfin décrit), puis
+  vérifiée. Donnée, sa séance n'est plus arrêtée que par la bascule. Inutilisable, une autre est demandée aussitôt, sans compter d'échec.
+- **Une préparation n'est refaite plus bas que sur un lien qui a vraiment travaillé** (`receiving`, la moitié des deux dernières
+  secondes) : lue à 0,9 sur une liste de 200 Ko, une 4G de 3 faisait jeter une version à 1,7 presque prête.
+- **Ouvert sur un lien déjà très faible, le film part en version allégée** (28/12/2026). Il ne démarrait jamais : à 0,5 Mb/s, aucun
+  premier segment en 48 s, puis tout recommençait. Cinq causes, et aucune ne suffisait seule :
+  - tout changement de source était refusé avant le premier segment. Il est permis dès que la lecture a commencé (`MseSource.opening`) :
+    rien à vider, rien à déplacer, et le décalage de l'image, que l'original n'a pas encore donné, est fixé d'avance (`settleDelay`) ;
+  - le départ retenu (`openingHold`, quinze secondes) passait pour une pause, et rien ne se décidait pendant ce temps ;
+  - une version perdue sur une panne laissait redemander 1,5 : le même palier est redemandé (`lost`). Et si presque rien n'est arrivé en
+    huit secondes, le plus bas palier part d'emblée (`stepBps`) ; avant ces huit secondes, le silence d'un serveur qui se réveille ne
+    compte pas (`FluidPolicy.led`) ;
+  - la bascule d'ouverture d'avant (§209) préparait 1,5 en même temps, sur le même lien : film construit, elle laisse la main à
+    celle-ci (`fluidUsable`), et ne garde que son indice ;
+  - l'original mettait six morceaux en file d'un coup.
+- **À l'ouverture, un morceau à la fois tant que le lien n'a rien montré** (`HttpByteSource.openWarily`, `WARY_PIECE`). Un proxy peut
+  accepter d'avance des mégaoctets, et rien de ce que la page coupe ne les en retire. Le premier morceau se demande par bouts de
+  128 Kio ; un bout reçu à 3 Mb/s rend le morceau entier, à 8 Mb/s l'avance entière, et la première image rend tout. Le débit
+  se compte depuis les en-têtes : un disque qui met 1,5 s à répondre passait pour un lien lent. Cela ne dépend
+  d'aucun réglage du proxy. Coût : un aller-retour, et seulement si l'en-tête vient de l'appareil.
+- **Au départ du film, le jugement du lien repart de zéro** (`FluidPolicy.started`). Il se fait maintenant pendant le départ retenu, et une
+  ouverture se mesure toujours trop basse : un film de 20 Mb/s sur un lien de 24 partait en version allégée dès la troisième seconde.
+- **Ce qui n'est pas couvert.** Un lien qui s'effondre une seconde après une ouverture rapide : l'avance entière est déjà en file chez le
+  proxy, et le film attend qu'elle passe (plus d'une minute à 0,3 Mb/s). Et une ouverture où rien n'est sur l'appareil : l'en-tête
+  et l'index pèsent 2 Mio, soit 34 s à 0,5 Mb/s, avant que la bascule existe.
+- **À l'arrêt, une version prête que le lien ne porte plus n'est pas rechargée** (`tooHeavyNow`) : choisie juste avant la chute, elle
+  pesait 12 Mb/s sur un lien de 0,5. Une fois par préparation.
+- **WebKit ne change pas de codec de son dans un tampon : la source est refaite** (`FluidPort.needsRebuild`, `rebuild`). Sous 1,5, l'AAC
+  est demandé d'emblée ; au-dessus, le son d'origine copié, puis l'AAC si le serveur le dit trop lourd (`soundFixed`, 409,
+  `SoundTooHeavy`) : Jellyfin ne sait pas ré-encoder en E-AC3. La coupure se voit, donc l'avance se joue d'abord jusqu'à 2 s, et
+  une seule suffit : l'AAC reste en montant de palier, jusqu'à l'original, refait lui aussi une fois son essai réussi. Une montée
+  qui obligerait à refaire la source est abandonnée.
+- **Une version qui ne conviendra jamais n'est demandée qu'une fois** (`LightUnfit`), et une source qui n'a pas pu être refaite compte
+  pareil : l'autre bascule prend la main tout de suite, au lieu d'une minute plus tard.
 - **Un tampon plein n'est pas un lien muet** (`idle`, `awaitedMs`) : le lecteur ne demande rien, son avance baisse seule.
-- **Essayé et retiré** : couper tout l'original pendant la préparation. Elle allait plus vite, mais l'avance se vidait d'une
-  seconde par seconde, et le film s'arrêtait autant ou plus.
+- **Essayé et retiré** : couper tout l'original dès le début de la préparation. Elle allait plus vite, mais l'avance se vidait d'une
+  seconde par seconde, et le film s'arrêtait autant ou plus. Et une règle qui jugeait un creux fini sur les deux dernières secondes :
+  aucun cas simulé sur deux cents ne changeait, la mesure octet par octet le voit déjà.
 - **Une source adoptée n'est plus jamais fermée sous le lecteur**, même si son premier segment tarde (`joined`).
 - **Une coupure ne jette pas ce qui est prêt.** Au retour du lien, un segment allégé arrive bien avant l'original : la position
   est rechargée dessus, coupure tenue ou non (`canReloadSource`).
 - **Le retour se prouve.** L'original est lu à côté, huit secondes, 1,3 fois plus vite qu'il ne se joue, sans que l'avance
   allégée descende sous 7 s ; ces octets deviennent les premiers rejoués. Un retour suivi d'une rechute double l'attente (40 s,
   10 min au plus). Le lien se juge alors sur le meilleur segment (`bestBps`) : leur moyenne le sous-estime.
+  Le premier morceau lu, qui paie le démarrage de la connexion, ne compte pas si l'ensemble va déjà plus vite que la lecture ;
+  un essai manqué de peu, ou par une coupure, n'allonge pas l'attente. 8 s lues en 7 étaient refusées, et l'attente grandissait
+  à chaque essai : l'original n'est revenu qu'au bout de six minutes (iPhone, 5G, 64 Mb/s, 28/12/2026).
+  **C'est le lien qui se juge, pas la lecture** (`goBack`) : tout ce qui y est passé pendant l'essai, version allégée comprise, au poids moyen
+  du film, ou de la scène lue si elle pèse plus. À 13 Mb/s, la version allégée prenait la moitié d'un lien de 30, et l'original d'un film
+  de 20 ne revenait jamais ; à l'inverse, une scène calme à 6 Mb/s se lisait assez vite sur 24, sans la marge. Un essai servi par
+  la mémoire ne prouve rien, ni en bien ni en mal. Et un essai pendant lequel le lien tombe sous le besoin s'arrête aussitôt :
+  commencé juste avant une chute, il mangeait vingt secondes d'avance.
+  Voulu : entre 1 et 1,3 fois le besoin, un film déjà passé en allégée y reste, même si le lien porterait l'original tout juste.
+- **Le panneau technique dit ce qui est à l'écran** (`FluidSwitch.live`, `DualReader.sessionAt`), pas ce qui se charge : le raccord
+  précède l'image de plusieurs secondes. Codecs, taille décodée et débit réel (`mediaBps`) de la version allégée ; le fichier devient
+  « Le fichier d'origine », le besoin du lien est celui de ce qui se charge, et « À suivre » annonce la préparation et le passage.
 - **Le son garde son codec** (`soundAsked`) : copié par le lecteur, Jellyfin le copie aussi (`keepAudio`, huit canaux permis) ;
-  ré-encodé en AAC, il l'est des deux côtés. Sur WebKit, un codec différent est un refus. Aux petits débits, Jellyfin plafonne le
+  ré-encodé en AAC, il l'est des deux côtés. Sous 1,5 Mb/s, toujours de l'AAC stéréo. De 1,5 à quelques Mb/s, Jellyfin plafonne le
   son à 448 kb/s et ré-encoderait un E-AC3 à 640 : `keepAudioInUrl` monte ce plafond et l'image rend la différence.
 - **Les sous-titres ne changent pas** : une piste de texte est lue entière chez Jellyfin (`adoptText`), une piste d'images relue
   par petites plages dans le fichier (`ThriftySource`).
-- **Changer de piste audio pendant une version allégée** passe au lecteur serveur au même palier : l'original ne passerait pas.
+- **Changer de piste audio pendant une version allégée refait la source sur place** (`FluidSwitch.changeTrack`, 29/12/2026) : la même
+  version est demandée à Jellyfin avec l'autre son, à partir de la tête, puis `rebuild(session, piste)`. L'image reste jusque-là sur
+  ce qui est déjà chargé ; la version qui jouait ne télécharge plus (`suspendLight`), la nouvelle a tout le lien. Avant, le film
+  passait au lecteur serveur : sur iPhone, la page se rechargeait, vingt secondes sans image.
+  - **L'original ne suit qu'à l'essai du retour** (`followTrack`, `DualReader.replaceOriginal`) : l'ouvrir sur la nouvelle piste lit un
+    mégaoctet ou plus, sur un lien qui ne le porte pas. Il garde le décalage de présentation déjà dans le tampon (`sameDelayAs`).
+  - Une seule demande à la fois : la suivante interrompt la précédente, un passage ou un essai en cours aussi. Revenir à la piste
+    qu'on entend rend la lecture à la version qui joue.
+  - **De même quand la version allégée se prépare encore** (`trackStep`) : le lien ne porte pas l'original, et reconstruire dessus jetait
+    l'avance et la préparation, dix à dix-neuf secondes figées (Chromium, Firefox à 3 Mb/s). Lien revenu (`recovered`) : l'original.
+  - Une version rendue ne prend plus la place, même si la lecture en cours finissait de s'arrêter (`cancelled`, relu au dernier instant) ;
+    acceptée, l'abandon de la demande qui l'a créée ne la coupe plus.
+  - Trente secondes sans réponse (`TRACK_LIMIT_MS`, page cachée non comptée) : le lecteur serveur porte la piste, comme avant, avec la
+    même raison (`linkClimb.ts` la lit). Un refus ou une source qui ne se refait pas : lui aussi si une version allégée jouait ; si
+    l'original jouait encore, la reconstruction ordinaire.
+  - Choisie juste après un passage pas encore posé, la suspension de ce qui joue est refusée : elle est redemandée jusqu'à être prise.
+    Sans cela, les deux versions se partageaient le lien, et la piste arrivait en 25 s (3 Mb/s, 29/12/2026).
+  - Jamais une autre piste que celle du menu : `negotiateLight` refuse ce que Jellyfin sert d'autre, et un fichier dont il ne compte pas
+    les mêmes pistes audio (un son à côté du film) garde le lecteur serveur, qui montre ce qu'il a reçu.
 
 **À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
 description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.
@@ -11978,25 +12184,132 @@ description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes 
 **Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
 `docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.
 
+**Simulé** (la vraie `FluidPolicy` sur cinq minutes, `tools/bascule-fluide/simuler.sh`, 28/12/2026), 10.79.0 puis cette règle :
+
+| Le lien | Figé avant | Figé après | Passages (au plus en une minute) |
+|---|---|---|---|
+| tombe à 0,8 Mb/s | 111 s | 2 s | 3 (3) |
+| tombe à 0,5 | 162 s | 0 s | 1 (1) |
+| tombe à 0,3 | 195 s | 40 s | 1 (1) |
+| 0,8 six secondes après l'ouverture | 143 s | 10 s | 2 (2) |
+| 0,5 six secondes après l'ouverture | 200 s | 14 s | 1 (1) |
+| 0,3 six secondes après l'ouverture | 237 s | 61 s | 1 (1) |
+| 0,5 pendant 90 s, puis 8 (film de 64) | 57 s | 4 s | 3 (2) |
+| dents de scie 0,5 / 8, toutes les 45 s | 27 s | 3 s | 6 (3) |
+| tombe à 5 (film de 64) | 2 s | 2 s | 1 (1) |
+| creux de 3 s à 2, ou coupure de 5 s (film de 64, 8 s d'avance) | 0 s | 0 s | 0 |
+| creux de 5 à 8 s à 2 (le même) | 0 s | 0 s | 2 (2), 21 s en allégée |
+
+Les chiffres d'avant le 28/12/2026 au soir étaient trop bas : un filet d'octets comptait comme du film joué.
+
+**En vrai film, une chute juste après l'ouverture fige l'image 5 à 7 s, contre 19 à 42 avant** (Chromium, film de 20 Mb/s ouvert à
+24 Mb/s, 28/12/2026, chaque essai, machine peu chargée) :
+
+| Le lien | Avant (secondes figées) | Après | Après, Firefox |
+|---|---|---|---|
+| 0,8 à 15 s | 19 | 5,5 / 4,9 / 4,5 | 0 |
+| 0,5 à 15 s | 42 et 36 | 7,0 / 7,4 / 5,7 | 11 |
+| 0,3 à 12 s | 83 et 98 (machine chargée) | 9,9 / 21,8 | |
+| 60, puis 0,5 à 60 s, puis 8, puis 60 | | 1,1, puis 1,5, 4,9 et l'original | |
+| 60, coupure de 25 s, puis 3 | | 0 | |
+| 45 ou 60 constants | | 0, aucune bascule | |
+| 20, puis 5, puis 60 (film de 11) | | 0, un passage dans chaque sens | |
+| creux de 3 ou 5 s à 2, coupure de 5 s, en plein film, 19 s d'avance | | 0, aucune bascule | |
+| les mêmes juste après l'ouverture, 5 s d'avance | | 0 / 0 / 1,3, l'original revenu en 20 s | |
+
+Ce qui reste est surtout le lien lui-même : quand on coupe les morceaux de l'original, 400 à 650 Ko déjà en file chez le serveur passent
+d'abord. À 0,3 Mb/s, cette file et le premier segment du plus bas palier (122 Ko) prennent une vingtaine de secondes : moins de dix figées
+n'y arrive que si la file est courte. Demander la liste et le premier segment en parallèle ne gagnerait que 0,3 s : non fait. Ce palier
+(0,35) ne passe pas tout à fait non plus sur un tel lien, et il ne reste rien en dessous.
+WebKit sous Linux n'a rien prouvé : il perd sa source tout seul avant la chute.
+
+**Ouvert sur un lien déjà faible** (film de 20 Mb/s, en-tête sur l'appareil, 28/12/2026), première image :
+
+| Le lien | Avant | Après, Firefox | Après, Chromium |
+|---|---|---|---|
+| 0,5 Mb/s | jamais en 60 s | 11,0 et 13,1 s | 12,6 et 12,7 s |
+| 0,3 Mb/s, derrière un nginx sans tampon (BBR, 16 Mo par connexion) | jamais en 60 s | 13,9 et 13,9 s | 13,7 et 16,7 s |
+| 50 Mb/s, le même nginx, machine chargée | 0,9 à 1,6 s | 0,9 à 1,2 s | 0,9 à 1,2 s |
+
+À 0,3 Mb/s, le film s'arrête ensuite souvent : le plus bas palier ne tient pas sur ce lien.
+
+**Le journal.** Ligne `source` : `lighterMbps`, `fromMbps` (la version d'avant), `rebuilt`. Bilan `fluid` : `b` descentes, `r` retours, `e`
+essais, `a` préparations rendues, `c` rechargements, `p` montées, `k` reconstructions, `s` secondes en allégée, `m` pire raccord (ms).
+
 **Écart connu.** TrueHD et DTS à huit canaux : replié par Jellyfin, le son de la version allégée est environ 4,7 dB plus bas que
 celui du lecteur. En 5.1 et en stéréo, l'écart est sous 0,05 dB, nul quand la piste est copiée.
 
-**L'essai du labo** (`/labo-mse`, `fluidTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
+**L'essai du labo** (`/labo`, `labTimedTrial.ts`, `TrialPolicy`) fait les mêmes passages à l'heure dite, sur n'importe quel
 lien, dans le vrai lecteur de cet onglet, et les annonce à l'écran : c'est ce qui juge Safari.
 Second mode, `faible` (`WeakLink`) : la connexion est bridée dans la page (`linkSimulator.ts`) et la vraie `FluidPolicy` décide.
 Le lien baisse, revient, se tait, baisse encore, revient ; chaque étape attend que le passage se soit vu, avec un plafond. Le
 bridage tient le fichier, la réserve, la négociation et les segments allégés ; il est rendu à la fin, ou à la fermeture du film.
-Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile. Au journal, `trial` vaut `minuterie` ou `faible`.
+Autres liens au choix (28/12/2026), pour les paliers sous 1,5 : 0,8, 0,5 ou 0,3 Mb/s fixes, ou 0,5 puis 8 puis la vraie connexion.
+Tous commencent bons : ouvert sur un lien déjà faible, le film partirait au lecteur serveur avant sa première image. Lancé depuis
+`/labo`, le film s'ouvre par-dessus la page, qui tient le lien d'un lecteur à l'autre et montre le palier à l'écran.
+Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile, et le HLS natif de Safari, que rien ne bride dans la page. Au journal, `trial` vaut `minuterie` ou `faible`.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
-reprend le reste tel quel. Une correction de la politique ou du raccord va des deux côtés.
+reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'origine ne tient pas : sinon l'AAC n'est jamais demandé. Une correction de la politique ou du raccord va des deux côtés.
 
-**Voulu.** WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
+**Voulu.** Sans `changeType`, la bascule ne s'allume pas (`buffersChangeType`) : l'image s'y figeait, puis la source se perdait. À
+demander à `ManagedSourceBuffer` d'abord : sur iPhone, `SourceBuffer` répond non.
+WebKit sous Linux n'a ni `changeType` ni l'encodeur de son : rien n'y prouve Safari. Seul le labo sur un iPhone le
 fait. Les autres clients ne demandent jamais cette version : le HDR y devient SDR, la couleur change légèrement au passage.
+
+**Tests.** `bascule-fluide-210`, `fluidSwitch-paliers` (le vrai `FluidSwitch` sur un lien calculé), `lighterPrewarm`, `slowLinkRunner`, `openingAudioGuess`, `fluidSwitch-remplacement`, `slowLinkPolicy`, `lightSegments`, `webcodecs-mseSource`, `webcodecs-byteSource` (l'ouverture prudente), `webcodecs-mp4Remux` (`settleDelay`), `fluidSwitch-piste`, `webcodecs-reconstruction-210` (dont la suspension de l'original et le changement de piste) ; simulateur : `tools/bascule-fluide/`.
+
+## 211. Un titre arrivé paraît sur les écrans ouverts, dès que Jellyfin sait le lire (28/12/2026)
+
+**Règle.** Un film ou un épisode qui entre dans Jellyfin, ou en sort, est annoncé aux écrans ouverts sans attendre le quart
+d'heure de §96 : le plus souvent moins d'une minute après que Jellyfin sait le lire. Rien à régler, ni ici, ni dans Radarr ou Sonarr.
+
+**Le signal vient de Jellyfin, pas de l'import.** Radarr et Sonarr préviennent à la fin de l'import ; Jellyfin, lui, attend une
+minute sans mouvement dans le dossier avant de le lire (`LibraryMonitorDelay`, 60 s par défaut), même prévenu par eux. Mesuré le
+28/12/2026 sur un Jellyfin 12.4 jetable : fichier déposé et signalé à 09:39:17, compte et élément à 09:40:18 — pistes et durée
+déjà là —, annonce à 09:40:46. Un webhook relisait donc un catalogue qui n'avait pas encore le titre ; il aurait fallu surveiller
+Jellyfin ensuite, et la surveillance suffit seule. Elle vaut aussi pour ce que Jellyfin a seul (§89).
+
+**Le serveur** (`libraryWatch.ts`), toutes les 15 s, **et seulement si un écran a demandé la version depuis 90 s** :
+- **deux comptes** (`getPlayableCounts` : films, épisodes ; 50 à 110 ms chacun). Changé, puis identique au passage suivant — ou au
+  bout d'une minute si une saison n'en finit pas d'arriver —, les listes concernées sont relues, celles des films ou des séries ;
+- **une empreinte** de ce que le catalogue montre (éléments, tags, rapprochements de `matchMovies` et `matchSeries`), recalculée
+  seulement quand une liste a changé. Elle voit aussi ce qu'un compte ne voit pas, un film remplacé par exemple, au rythme
+  ordinaire des listes. Une minute au moins entre deux annonces. Ce qui pose des tags sur les titres passe avant l'annonce.
+
+**Le transport** : le champ `library` de `/api/maintenance`, que chaque écran demande déjà toutes les 15 s page visible. Ni route, ni
+connexion, ni requête de plus. Pendant un film, le battement de lecture remplace cette demande (§84) et porte le même champ
+(`libraryForScreen`) : sans lui, l'écran n'apprenait l'arrivée que 90 s après la fermeture du lecteur, faute d'avoir été compté
+comme ouvert (essai dans un navigateur, 28/12/2026). Une empreinte opaque : ni titre, ni nombre ; chacun relit par ses routes, qui retirent ce que son
+compte ne voit pas (§54). Un compte aux titres masqués peut apprendre que *quelque chose* a changé, jamais quoi. Un lien de
+partage ne la reçoit pas, et ne compte pas comme un écran ouvert.
+
+**L'écran** (`libraryArrival.ts`, `useCatalogueRefresh`) : version changée, les catalogues tenus sont dus (`markCataloguesDue`) et
+relus par le chemin de §96 — `If-None-Match`, une requête à la fois, interface au repos. Deux rappels, à 5 et 30 s, qui ne
+demandent rien si la lecture a abouti. « À suivre » et les épisodes d'une fiche ouverte sont relus aussi. Pendant un film ou sous la
+grille, l'annonce attend leur fermeture ; page cachée, la version est comparée au retour.
+
+**Écarté.**
+- *Un webhook* (`/api/hooks/library`) : trop tôt, un jeton et deux services à régler, une route sans session de plus.
+- *Un flux par écran* (`/api/library/events`) : une connexion ouverte par onglet pour un événement qui arrive quelques fois par jour.
+  `/api/sse` est un flux de la gestion, réservé à l'administrateur.
+- *L'historique de Radarr et Sonarr* : peu coûteux, mais il dit la même chose que le webhook, au même mauvais moment.
+- *Relire « demandé / disponible »* : cet état vient de Jellyseerr, qui l'apprend par son propre passage, plus tard.
+
+**Limites.** Un compte restreint par bibliothèques ou par âge lit une liste gardée deux minutes (`visibleItemIds`) : le titre peut
+n'y paraître qu'à la relecture suivante. Avec `CINE_BACKGROUND_JOBS=off`, rien n'est annoncé.
+
+**Porteurs.** `libraryWatch.ts` (`pollLibrary`, `startLibraryWatch`), `libraryVersion.ts` (sur `globalThis`), `libraryArrival.ts`,
+`catalogueRefresh.ts` (`markCataloguesDue`), `useCatalogueRefresh.ts`, `useMaintenance.ts`, `/api/maintenance`,
+`/api/jellyfin/playback/progress`.
+
+**Tests.** `playback-progress-route`, `libraryWatch`, `libraryArrival`, `useCatalogueRefresh`, `maintenance-route`, `jellyfin-client-listes`, `background-jobs`.
+
+**Origine.** D'après une proposition d'Err0r-v2 : l'idée, la version opaque et l'annonce reprise par `catalogueRefresh` viennent de là.
 
 **Tests.** `bascule-fluide-210`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
 
-## 211. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
+## 212. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 
 **Règle.** `/tv.html` demande le fichier d'origine : HEVC 10 bits copié, 4K et HDR compris, dès que le moteur de la TV
 dit le décoder (`isTypeSupported`, jamais le modèle). La première version plafonnait au H.264 1080p par prudence ;
@@ -12022,7 +12335,7 @@ page n'est pas compilée et vise Chromium 63. `watchLink`, `prepare`, `descend`,
   s'arrête avant le premier segment : aucun film Dolby Vision ne se serait lancé.
 - *Lecture directe* (MP4) : la balise vidéo cache ses requêtes, le débit se déduit de la croissance du tampon.
 
-## 212. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
+## 213. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
 
 **L'app** (`tizen/`, un `.wgt` à charger soi-même) ne contient que l'écran d'adresse. L'interface reste servie par le serveur
 (`/tv.html?app`) : même origine que les API, donc le cookie de session et les refus d'écriture d'un autre site ne changent
@@ -12039,7 +12352,7 @@ demander).
 
 **Tests.** `laterna-tv-app.test.ts` : adresses essayées selon la saisie, logo public.
 
-## 213. Le Top 10 de l'accueil : les tendances du jour, ou la bibliothèque (28/12/2026)
+## 214. Le Top 10 de l'accueil : les tendances du jour, ou la bibliothèque (28/12/2026)
 
 **Règle.** La rangée classée est celle de la bibliothèque, par note IMDb. Chaque compte peut lui préférer les tendances du jour de
 TMDB, films et séries, qu'il ait le titre ou non : Compte → Interface, `user_preferences.trending_top10`, coupé par défaut, suivi

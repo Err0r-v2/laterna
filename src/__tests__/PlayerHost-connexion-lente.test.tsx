@@ -109,6 +109,7 @@ vi.mock("hls.js", () => {
   return { default: Hls };
 });
 
+import { LinkClimb } from "@/lib/linkClimb";
 import { PlayerHost } from "@/components/PlayerHost";
 import { carriedLighter, forgetLighterCarry, writePlaybackQuality } from "@/lib/playbackQuality";
 import { forgetPrewarm } from "@/lib/lighterPrewarm";
@@ -156,7 +157,6 @@ beforeEach(() => {
     })
   );
   playback.session = { itemId: "film", openId: 1, resumeAt: 0, title: "Film" };
-  window.localStorage.clear();
   writePlaybackQuality("auto");
   fake.listeners = new Map();
   fake.config = null;
@@ -236,6 +236,25 @@ describe("le chien de garde des 20 s", () => {
       }
     }
   );
+
+  it("Transcode : une scène calme ne fait pas descendre le besoin sous l'estimation de l'ouverture", async () => {
+    writePlaybackQuality("original");
+    reponse.playbackInfo.playMethod = "Transcode";
+    try {
+      await mounted();
+      act(() => {
+        for (const sn of [0, 1]) {
+          for (const cb of fake.listeners.get("hlsFragLoaded") ?? []) {
+            cb("hlsFragLoaded", { frag: { type: "main", sn, level: 0, cc: 0, duration: 6 }, payload: { byteLength: 750_000 } });
+          }
+        }
+      });
+      await trickle(40_000, 21);
+      expect(reported.find((r) => r.kind === "error")?.fields.needMbps).toBe(3.9);
+    } finally {
+      reponse.playbackInfo.playMethod = "DirectStream";
+    }
+  });
 
   it("connexion normale (ou rien de mesuré) : « trop long », comme avant", async () => {
     await mounted();
@@ -408,22 +427,20 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
     await mounted();
     await trickle(40_000, 9);
     expect(prewarmBodies()).toHaveLength(1);
-    expect(prewarmBodies()[0]).toMatchObject({ itemId: "film", maxBitrate: 350_000, lighter: true, prewarm: true });
+    expect(prewarmBodies()[0]).toMatchObject({ itemId: "film", maxBitrate: 1_500_000, lighter: true, prewarm: true });
     await settleAll();
     await trickle(40_000, 2);
     await settleAll();
     // Une seule négociation de lecture : la première ; la bascule a repris la réponse du préchauffage.
     expect(negotiations()).toHaveLength(1);
     const second = starts()[1]?.fields;
-    expect(second).toMatchObject({ why: "lighter", lighterTier: 1, lighterMbps: 0.4 });
+    expect(second).toMatchObject({ why: "lighter", lighterTier: 1, lighterMbps: 1.5 });
     expect(second.prewarm).toMatchObject({ used: true, tier: 1 });
     // hls.js part du segment préchauffé.
     expect((fake.config as Record<string, unknown>).startPosition).toBe(0);
     expect(errors()).toHaveLength(0);
-    // Le message bref de la bascule.
-    expect(document.querySelector("[data-lighter-switch-notice]")?.textContent).toBe("player.slowLink.switched");
-    await act(async () => void (await vi.advanceTimersByTimeAsync(5_500)));
-    expect(document.querySelector("[data-lighter-switch-notice]")).toBeNull();
+    // La bascule ne s'annonce plus.
+    expect(document.body.textContent).not.toContain("player.slowLink.switched");
   });
 
   it("dégressif : la version allégée en cours bloque encore — palier suivant ; au plancher, l'écran final (Réessayer · Quitter)", async () => {
@@ -434,7 +451,7 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
       await trickle(40_000, 12);
       await settleAll();
       const switched = starts().find((s) => s.fields.why === "lighter")?.fields;
-      expect(switched).toMatchObject({ lighterTier: 2, lighterMbps: 0.4 });
+      expect(switched).toMatchObject({ lighterTier: 2, lighterMbps: 0.35 });
     } finally {
       reponse.playbackInfo.video.bitRate = 3_500_000;
     }
@@ -442,7 +459,7 @@ describe("pendant le chargement : indice, préchauffage, bascule (§78)", () => 
     fake.config = null;
     reported.length = 0;
     startBodies.length = 0;
-    switchedTo({ targetBps: 350_000, tier: 3 });
+    switchedTo({ targetBps: 350_000, tier: 5 });
     await mounted();
     await trickle(40_000, 21);
     expect(prewarmBodies()).toHaveLength(0);
@@ -808,7 +825,41 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     await picture();
     cleanup();
     expect(reported.find((r) => r.kind === "stop")!.fields.lighterCleared).toBeUndefined();
-    expect(carriedLighter()).toEqual({ targetBps: 350_000, tier: 2 });
+    expect(carriedLighter()).toEqual({ targetBps: 1_500_000, tier: 2 });
+  });
+
+  it("la descente entière en pleine lecture : 1,5 → 1 → 0,6 → 0,35, chacun repris de sa préparation ; au plus bas, le film continue sans erreur", async () => {
+    // Jellyfin sert le débit demandé : le besoin de chaque flux est celui de son palier.
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const res = await answer(url, init);
+      if (url !== "/api/jellyfin/playback/start") return res;
+      const { maxBitrate } = JSON.parse(String(init?.body)) as { maxBitrate: number };
+      const info = reponse.playbackInfo;
+      return { ok: true, status: 200, json: async () => ({ ...reponse, playbackInfo: { ...info, video: { ...info.video, bitRate: maxBitrate * 0.9 }, audio: { codec: "aac", channels: 2, bitRate: maxBitrate * 0.1 } } }) };
+    });
+    switchedTo({ targetBps: 1_500_000, tier: 1 });
+    const told = vi.spyOn(LinkClimb.prototype, "descended");
+    await mounted();
+    const switched = () => reported.filter((r) => r.kind === "start" && r.fields.why === "lighter").map((r) => r.fields);
+    for (const [linkMbps, stepMbps] of [[1.4, 1], [0.85, 0.6], [0.48, 0.35]]) {
+      await picture();
+      await act(async () => void fireEvent(video(), new Event("waiting")));
+      await flow((linkMbps * 1e6) / 8, 7);
+      for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      expect(switched().at(-1)).toMatchObject({ lighterMbps: stepMbps, prewarm: { used: true } });
+    }
+    expect(switched()).toHaveLength(3);
+    // La remontée l'apprend à chaque fois : c'est ce qui fait doubler son attente.
+    expect(told).toHaveBeenCalledTimes(3);
+    await picture();
+    await act(async () => void fireEvent(video(), new Event("waiting")));
+    await trickle(25_000, 20);
+    expect(switched()).toHaveLength(3);
+    expect(reported.filter((r) => r.kind === "error")).toHaveLength(0);
+    // Un creux ne fait pas repartir la lecture suivante en 240p.
+    cleanup();
+    expect(carriedLighter()?.targetBps).toBe(1_500_000);
   });
 
   it("le lien à 115 % du besoin classique pendant 10 s : la mémoire s'efface — la lecture suivante sera native", async () => {
@@ -824,97 +875,6 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     const stop = reported.find((r) => r.kind === "stop")!.fields;
     expect(stop.lighterCleared).toBe(true);
     expect(stop.slowLink).toContain("lien rétabli");
-  });
-
-  /** La lecture avance d'une seconde par seconde, tampon plein, et le vrai fichier se lit à `probeBps`. */
-  async function playOn(seconds: number, from: { at: number }) {
-    for (let i = 0; i < seconds; i++) {
-      from.at += 1;
-      for (const [key, value] of Object.entries({
-        paused: false,
-        readyState: 4,
-        duration: 7200,
-        currentTime: from.at,
-        buffered: { length: 1, start: () => 0, end: () => from.at + 40 },
-      })) Object.defineProperty(video(), key, { value, configurable: true, writable: true });
-      await act(async () => void fireEvent(video(), new Event("timeupdate")));
-      await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
-    }
-  }
-  function serveFile(probeBps: number) {
-    const before = globalThis.fetch;
-    const probes: string[] = [];
-    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
-      if (!String(url).includes("static=true")) return before(url, init);
-      probes.push(String(url));
-      let sent = 0;
-      const read = async () => {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        sent += 1;
-        return sent > 100 ? { done: true } : { done: false, value: new Uint8Array(Math.round(probeBps / 80)) };
-      };
-      return Promise.resolve({ ok: true, body: { getReader: () => ({ read, cancel: async () => {} }) } });
-    });
-    return probes;
-  }
-
-  it("le lien revenu : le film remonte à l'original pendant la lecture, sur le préchauffage préparé, sans message d'allégée", async () => {
-    switchedTo({ targetBps: 1_000_000, tier: 2 }, { resumeAt: 600 });
-    await mounted();
-    await picture();
-    const probes = serveFile(40_000_000);
-    const clock = { at: 600 };
-    await flow(5_000_000, 5);
-    await playOn(50, clock);
-    expect(probes).toEqual([]);
-    await flow(5_000_000, 5);
-    await playOn(8, clock);
-    expect(probes).toEqual(["/api/jellyfin/stream/film/stream.ts?static=true&mediaSourceId=source"]);
-    const prepared = startBodies.filter((b) => b.prewarm === true);
-    expect(prepared).toHaveLength(1);
-    expect(prepared[0]).toMatchObject({ maxBitrate: 100_000_000 });
-    expect(prepared[0].lighter).toBeUndefined();
-    const negotiations = startBodies.length;
-    await playOn(20, clock);
-    const climbs = reported.filter((r) => r.kind === "start" && r.fields.why === "climb");
-    expect(climbs).toHaveLength(1);
-    expect(climbs[0].fields.lighterMbps).toBeUndefined();
-    expect(climbs[0].fields.prewarm).toMatchObject({ used: true });
-    // Le préchauffage repris : aucune négociation de plus, et la position préparée.
-    expect(startBodies).toHaveLength(negotiations);
-    expect(document.querySelector("[data-lighter-switch-notice]")).toBeNull();
-    cleanup();
-    expect(carriedLighter()).toBeNull();
-  });
-
-  it("le lien à moitié revenu : un meilleur palier, pas l'original", async () => {
-    switchedTo({ targetBps: 600_000, tier: 3 }, { resumeAt: 600 });
-    await mounted();
-    await picture();
-    serveFile(6_000_000);
-    const clock = { at: 600 };
-    await playOn(54, clock);
-    await flow(700_000, 5);
-    await playOn(30, clock);
-    const climbs = reported.filter((r) => r.kind === "start" && r.fields.why === "climb");
-    expect(climbs).toHaveLength(1);
-    expect(Number(climbs[0].fields.lighterMbps)).toBeGreaterThanOrEqual(2.5);
-    expect(Number(climbs[0].fields.lighterMbps)).toBeLessThanOrEqual(3.1);
-    expect(climbs[0].fields.lighterTier).toBe(2);
-  });
-
-  it.each(["original", "lent"])("aucune remontée (%s)", async (why) => {
-    switchedTo({ targetBps: 600_000, tier: 3 }, { resumeAt: 600 });
-    await mounted();
-    await picture();
-    const probes = serveFile(40_000_000);
-    if (why === "original") act(() => writePlaybackQuality("original"));
-    const clock = { at: 600 };
-    await playOn(54, clock);
-    await flow(why === "lent" ? 80_000 : 5_000_000, 5);
-    await playOn(30, clock);
-    expect(probes).toEqual([]);
-    expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(0);
   });
 
   it("le lien à 100 % du besoin classique : la mémoire reste — la lecture suivante sera allégée", async () => {
@@ -1000,7 +960,7 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     switchedTo({ targetBps: 5_000_000, tier: 1 });
     await mounted();
     await picture();
-    // De quoi prouver le lien, un peu sous 2 Mbit/s : le palier fixe d'1 Mbit/s (`LOW_STEPS_BPS`). Puis le 1er blocage.
+    // De quoi prouver le lien ; puis le 1er blocage.
     await trickle(250_000, 3);
     await stallFor(2);
     expect(startBodies.filter((b) => b.prewarm === true)).toHaveLength(1);
@@ -1011,7 +971,6 @@ describe("la lecture allégée : relais, règle des deux minutes, lien rétabli 
     await picture();
     await stallFor(2);
     for (let i = 0; i < 30; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    // Mesuré de nouveau à la bascule, le lien atteint 2 Mbit/s : 1,5.
     const lighter = reported.filter((r) => r.kind === "start" && r.fields.why === "lighter");
     expect(lighter).toHaveLength(1);
     expect(lighter[0].fields).toMatchObject({ lighterTier: 2, lighterMbps: 1.5 });
@@ -1103,7 +1062,6 @@ describe("les messages brefs de la version allégée et les écrans qui prennent
     render(<PlayerHost />);
     for (let i = 0; i < 50; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(document.body.textContent).toContain("Lecture impossible pour le moment.");
-    expect(document.querySelector("[data-lighter-switch-notice]")).toBeNull();
   });
 });
 

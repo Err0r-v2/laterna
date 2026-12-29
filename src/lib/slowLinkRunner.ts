@@ -11,7 +11,7 @@
 //
 // Rien ici ne lève : une erreur dans la décision n'interrompt jamais une lecture.
 
-import { cancelPrewarm, prewarmGone, prewarmStatusOf, startPrewarm, type Prewarm } from "@/lib/lighterPrewarm";
+import { cancelPrewarm, handOverPrewarm, prewarmGone, prewarmStatusOf, startPrewarm, type HandedOver, type Prewarm } from "@/lib/lighterPrewarm";
 import {
   COMFORT_AHEAD_S,
   COMFORT_LOST_S,
@@ -360,6 +360,30 @@ export class SlowLinkRunner {
     }
   }
 
+  /**
+   * Le lecteur vient de s'ouvrir : la version préparée pendant l'ouverture est donnée à la bascule fluide (§210), si elle porte la piste
+   * qui joue. `wait` : Jellyfin n'a pas encore répondu. `no` : à l'appelant de la rendre.
+   */
+  handOver(audioStreamIndex: number | undefined, give: (given: HandedOver) => boolean): "given" | "wait" | "no" {
+    const held = this.held;
+    if (held?.cause !== "ouverture" || audioStreamIndex === undefined) return "no";
+    const { state, data } = held.prewarm;
+    if (state === "running" && !data) return "wait";
+    if (data?.audioStreamIndex !== audioStreamIndex) return "no";
+    const given = handOverPrewarm(held.prewarm);
+    if (!given) return "no";
+    this.disarm();
+    this.stopRawWatch();
+    this.held = null;
+    this.clearEarlyTimer();
+    if (!give(given)) {
+      given.stop();
+      return "no";
+    }
+    this.host().log().note(`version préparée à l'ouverture reprise par la bascule fluide (${mbps(given.step.targetBps)} Mb/s)`);
+    return "given";
+  }
+
   /** Exécute ce que la décision dit : préchauffer, basculer, l'écran final, ou renoncer comme avant. */
   execute(action: SlowAction, cause: SwitchCause, at: number, reading: LinkReadingBps): void {
     try {
@@ -386,7 +410,7 @@ export class SlowLinkRunner {
         log.note(`préchauffage (${early ? "blocage" : cause}) à ${Math.round(at)} s : ${mbps(action.step.targetBps)} Mb/s palier ${action.step.tier} (${mbps(reading.recvBps)}/${mbps(reading.needBps)})`);
         host.trace?.(`connexion lente : préchauffage de la version allégée (${cause}) — ${action.step.targetBps} b/s à ${at.toFixed(1)} s`);
         void prewarm.ready.then((ok) => {
-          if (prewarm.state === "cancelled") return;
+          if (prewarm.state === "cancelled" || prewarm.handedOver) return;
           log.note(ok ? `préchauffage prêt en ${Math.round((prewarm.readyAt ?? 0) - prewarm.startedAt)} ms` : "préchauffage en échec");
           // En pleine lecture, la bascule suit le préchauffage dès qu'il est prêt.
           if (cause === "lecture" || (this.held?.prewarm === prewarm && this.held.cause === "lecture")) this.host().playbackDecision();

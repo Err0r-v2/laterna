@@ -107,7 +107,8 @@ its own, and what it did rides on the lines already sent — `slowLink` (a bound
 `lighterCleared`, `switch.*`, `prewarm.*`, `switchGapMs` and `quality`; since 2026-10-28 `opening` also carries `swMs` (what the service worker cost the first stream request, or `sw: "hors"`) and `mcSmooth`/`mcEfficient`, the browser's `decodingInfo` verdict for the file (DECISIONS §126) — measured only; since 2026-11-18 a first `start` says where its position came from (`resumeFrom`: `appelant`, `serveur`, `lecture`, `reconstruction`, `début`, with `serverResumeS` when the caller supplied it) and both players' `stop` carry the last position actually reported to Jellyfin (`diag.beatPos`, `diag.beatAgoS`, `diag.beatOk: false` on a failure) — a film closed at 96 % reopened 30 min before the end, every report answered « ok », and nothing said what they had carried; server-player `start`/`error`/`stop` carry `startup.*` (lists,
 first segment, picture, ms from the request, and `startup.stage` on a failure — `startup.pictureMs` is the picture *before*
 the resume seek; since 2026-10-15 a resumed session's `stop` also carries `diag.resumeAt`, `diag.resumeSeekMs` and
-`diag.resumePictureMs`, the picture at the resume position); `stall`, `error`,
+`diag.resumePictureMs`, the picture at the resume position; since 2026-12-28 a lighter one carries `diag.climbProbes`, the number of link probes and
+the last eight readings in Mb/s (§78); `source` lines carry `fromMbps` and `rebuilt`, and `fluid` counts `p` raises and `k` rebuilds, §210); `stall`, `error`,
 `fallback`, `rebuild`, `network` and `stop` carry `timeline`, the last two minutes sampled every 5 s in
 memory (`pos,s,Mb/s,ahead,reserveMB,state;…`, `playbackTimeline.ts`) — no extra line is ever sent for it.
 Since 2026-10-14 a source loss's `rebuild` (and the `fallback`/`error` that ends a run of them) also carries `lastBuffered` (both buffers' ranges after the last successful append or removal — once the source has closed they read « illisible »), `videoQuality` (`getVideoPlaybackQuality` at the failure), `mediaError` (code and `MediaError.message`), and `lastFragment`/`headFragment` (the fragment last sent and the one under the head: `mfhd` number, rank since the seek, first dts/pts and the head's offset, read from the moof by `fragmentProbe.ts`), each in its own guard; a seek's trace says « vidage fait » with each buffer's removal time and what is left in it.
@@ -199,13 +200,18 @@ bench"). **The player lines a bench causes do not go to `player.log`**: any line
 is written to `data/logs/bench-player.log` (same format, same cleaning, two archives). A full
 bench used to rotate the previous day's viewers out of `player.log`, and the bench plan — which
 picks its films from that log — counted the bench's own stalls as a viewer's.
-The switch lab (`/labo-bascule`, DECISIONS §207) writes there too, one line per trial: `facts.essai: "bascule"`, the timings, and
+The switch lab (`/labo?essai=bascule`, DECISIONS §207) writes there too, one line per trial: `facts.essai: "bascule"`, the timings, and
 `facts.requests` — every playlist, init segment and segment the browser asked for, with Jellyfin's answer time.
 Likewise every player line written by a `next dev` server goes to `data/logs/dev-player.log`: the dev stack shares `data/`, and StrictMode's double mount wrote a `stop "unmount"` into production's `player.log` at each opening.
 
-The « same player, other source » lab (`/labo-mse`) writes one line per way of switching: `facts.essai: "mse"`, `mode` (`fresh`,
+The « same player, other source » lab (`/labo?essai=source`) writes one line per way of switching: `facts.essai: "mse"`, `mode` (`fresh`,
 `picture`, `sound`) and `steps` — `cutMs` is the longest time without a new picture around the switch, absent when none was seen.
 
 **The fluid switch (§210)** writes one `source` line per change (`to`: `light` or `original`, `reloaded`, `leadS`, `at`, `holeMs`, `gapMs`,
-`joinMs`, `readyMs`, `lighterMbps`, `recvMbps`, `needMbps`; `trial`: `minuterie` or `faible` when it comes from the lab), and `fluid` on `stop`:
-`b` down, `r` back, `e` return attempts, `a` cancelled, `c` reloaded, `s` seconds light, `m` worst join in ms. The reasons are in `slow`.
+`joinMs`, `readyMs`, `lighterMbps`, `fromMbps` (the lighter version before, absent from the original), `rebuilt` (source rebuilt for another sound
+codec, WebKit), `recvMbps`, `needMbps`; `trial`: `minuterie` or `faible` when it comes from the lab), and `fluid` on `stop`:
+`b` steps down, `r` back to the original, `e` return attempts, `a` cancelled, `c` reloaded, `p` steps up, `k` rebuilds, `s` seconds light,
+`m` worst join in ms. The reasons are in `slowLink`.
+
+**A lighter session of the server player** (§78) says in `slowLink` when it prepares, gives up or makes its return to the native player, and
+`diag.climbProbes` on `stop` keeps its probes (`3 : 4.1, 18.2, 17.9`). The native player then writes its own `start`: one viewing, two sessions.

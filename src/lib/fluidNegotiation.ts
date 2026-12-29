@@ -1,7 +1,8 @@
 import { detectCodecSupport } from "@/lib/codecSupport";
 import { touchHintHeaders } from "@/lib/deviceLabel";
 import { simulateRequestGate, simulateSilence, simulatorActive } from "@/lib/linkSimulator";
-import type { FluidHost, Negotiated } from "@/lib/fluidSwitch";
+import { LightUnfit, SoundTooHeavy, type FluidHost, type Negotiated } from "@/lib/fluidSwitch";
+import { isWebKit } from "@/lib/webkitEngine";
 
 /** La version allégée de la bascule fluide (DECISIONS.md §210), demandée par la route de lecture ordinaire. */
 export async function negotiateLight(
@@ -26,19 +27,25 @@ export async function negotiateLight(
       audioStreamIndex,
       startTicks: at > 0 ? Math.floor(at * 10_000_000) : undefined,
       codecSupport: { video: support.video, audio: sound ? { [sound.codec]: true } : {} },
-      ...(sound?.copied ? { keepAudio: true } : {}),
+      ...(sound?.copied ? { keepAudio: true, soundFixed: isWebKit() } : {}),
       disableAudioCodecs: [],
       forCast: false,
       nativeHls: false,
     }),
     signal,
   });
+  if (res.status === 409) throw new SoundTooHeavy("son trop lourd pour ce palier");
   if (!res.ok) throw new Error(`négociation ${res.status}`);
-  const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string };
+  const data = (await res.json()) as { isDirectPlay?: boolean; manifestUrl?: string; playSessionId?: string; mediaSourceId?: string; audioStreamIndex?: number | null };
   const stop = () => stopAtJellyfin(itemId, data);
   if (data.isDirectPlay || !data.manifestUrl) {
     stop();
     throw new Error("rien à alléger");
+  }
+  // Une autre piste que celle du menu : jamais. `null` : Jellyfin n'a pas trouvé celle-ci (fichier remplacé), et servirait la sienne.
+  if (audioStreamIndex !== undefined && data.audioStreamIndex !== audioStreamIndex) {
+    stop();
+    throw new LightUnfit("Jellyfin sert une autre piste audio");
   }
   return { manifestUrl: data.manifestUrl, stop };
 }

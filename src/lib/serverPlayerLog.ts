@@ -54,9 +54,7 @@ export type ServerStartWhy =
   /** Une bascule en version allégée réparée d'après ce que le relais a vu (`lighterRepair.ts`, §209). */
   | "repair"
   /** La bascule automatique sur la version allégée, sur une connexion trop lente (§78) : débit abaissé. */
-  | "lighter"
-  /** L'inverse, pendant le film : le lien est revenu, un meilleur palier ou l'original (`linkClimb.ts`). */
-  | "climb";
+  | "lighter";
 
 export const SERVER_START_WHY_LABELS: Record<ServerStartWhy, string> = {
   open: "ouverture",
@@ -71,7 +69,6 @@ export const SERVER_START_WHY_LABELS: Record<ServerStartWhy, string> = {
   ladder: "relance après erreur",
   repair: "réparation de la version allégée",
   lighter: "bascule en version allégée",
-  climb: "remontée en qualité",
 };
 
 export function isStartWhy(why: unknown): why is ServerStartWhy {

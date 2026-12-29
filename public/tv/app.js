@@ -514,7 +514,7 @@
       byJellyfin.set(item.jellyfinItemId, item);
     }));
     ranks = new Map();
-    // Les tendances du jour, qu'on ait le titre ou non (§213) : celui qu'on a garde sa fiche. Le compte ne
+    // Les tendances du jour, qu'on ait le titre ou non (§214) : celui qu'on a garde sa fiche. Le compte ne
     // les a pas choisies (Compte → Interface, sur le site), ou introuvables : le classement de la bibliothèque.
     trending = !!(discover && discover.top10);
     shelves = [movies, series].map((data, index) => {

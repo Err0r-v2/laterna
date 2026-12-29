@@ -393,6 +393,12 @@ browser can't play over to Jellyfin* off for a hard guarantee that no playback s
 those files then end on a playback error naming the reason. `data/logs/player.log` records every
 handover with its reason. Technical details: [DOC-TECH.md](DOC-TECH.md).
 
+**Slow connections.** The lighter version is a video transcode by Jellyfin, down to 0.35 Mbit/s if the connection requires it,
+and each change of quality starts another one. The account must be allowed to transcode video in Jellyfin.
+*Slow connection: move to a lighter version, and back, without stopping the film (beta)* (`FLUID_SWITCH`) is on for administrators
+by default; it can be opened to everyone or turned off. The other accounts get the lighter version as well, with an
+interruption at each change.
+
 **Chromecast and AirPlay.** AirPlay is offered on Apple devices; Chromecast on Chrome and Edge
 (computer or Android), marked *beta*. The television fetches the stream itself, so the app's
 address must be reachable from the television, and the proxy must follow the rules of
@@ -446,8 +452,9 @@ In the cinema's Account panel, for administrators:
   everyone.
 - **Maintenance** — a banner on every screen during work on the server, and a warning sent to
   playback in progress before a restart.
-- **Lab** — the device test bench, which plays a list of films on the device in hand and records
-  what happened, and miscellaneous display tests.
+- **Lab** — one page (`/labo`) for every test: a film in the real player on a simulated weak connection, changes of
+  quality without and with a page reload, the device test bench, which plays a list of films on the device in hand
+  and records what happened, and miscellaneous display tests.
 - **Open management** — the way to Management. Management leads back with **Back to Cinema**.
 
 ### Account — personal preferences
@@ -493,6 +500,23 @@ else (hardware acceleration, settings, troubleshooting, models and licences) is 
 [xray/README.md](xray/README.md).
 
 ---
+
+## Optional: faster lighter versions of heavy films (a Jellyfin setting)
+
+When the connection is too slow for the original, Jellyfin prepares a lighter version. Before every such transcode it
+reads the beginning of the file to learn what it contains: up to 200 seconds or 1 GB by default, which takes seconds on
+a large remux. Two environment variables on the **Jellyfin** container shorten that read:
+
+```yaml
+    environment:
+      - JELLYFIN_FFmpeg__analyzeduration=20M   # 20 seconds of film (in microseconds; default 200M)
+      - JELLYFIN_FFmpeg__probesize=100M        # 100 MB at most (default 1G)
+```
+
+Recreate the container to apply them (playback in progress stops); remove the two lines to go back. Measured with
+Jellyfin 12.4 on a 64 Mb/s remux: the first segment arrives in 1.9 s instead of 3.9 s, with identical output. Lighter files
+gain nothing. The setting also applies when Jellyfin analyses newly added files. Do not go much lower: at 10 seconds and
+50 MB, a film whose sound starts late had an incompletely described audio track.
 
 ## 6. Updates and backups
 

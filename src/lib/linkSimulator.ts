@@ -43,6 +43,7 @@ export function simulatorActive(): boolean {
 
 /** Armé par la page de test (administrateur), pour cet onglet seulement. */
 export function armLinkSimulator(): void {
+  if (!armed) carried = { bits: freeAtBits, at: performance.now() };
   armed = true;
   try {
     sessionStorage.setItem(FLAG, "1");
@@ -65,6 +66,8 @@ export function disarmLinkSimulator(): void {
 }
 
 export function setSimulatedLink(next: { mbps?: number; cut?: boolean; cutForMs?: number; silent?: boolean }): void {
+  const now = performance.now();
+  carried = { bits: carriedBits(now), at: now };
   state = {
     bps: typeof next.mbps === "number" && next.mbps > 0 ? next.mbps * 1e6 : state.bps,
     cut: typeof next.cut === "boolean" ? next.cut : state.cut,
@@ -141,6 +144,7 @@ export async function simulateSilence(signal?: AbortSignal | null): Promise<void
 
 /** En dessous, une réponse passe entre deux morceaux au lieu d'attendre son tour : sur un vrai lien, elle partage. */
 const SMALL_BYTES = 64 * 1024;
+const CHECK_MS = 100;
 
 /**
  * Après réception d'un corps de `bytes` octets dont les en-têtes sont arrivés à `headersAt`
@@ -153,26 +157,45 @@ const SMALL_BYTES = 64 * 1024;
  * parallèle du lecteur natif cumulaient quatre à six fois ce débit (« à 1 Mbit/s tout se lit », Victor,
  * 12/10/2026 — mesuré 4,2 Mbit/s reçus pour 1 réglé).
  */
-let linkFreeAt = 0;
+let freeAtBits = 0;
+/**
+ * Ce que le lien aurait livré depuis l'ouverture, en bits : les places dans la file se comptent ainsi, pas en instants. Une attente
+ * calculée au débit du départ durait encore quinze secondes après « Rétablir », à 0,3 Mb/s (28/12/2026).
+ */
+let carried = { bits: 0, at: 0 };
+function carriedBits(now = performance.now()): number {
+  return carried.bits + ((now - carried.at) * state.bps) / 1000;
+}
 
-export async function simulateTransfer(bytes: number, headersAt: number, signal?: AbortSignal | null): Promise<void> {
+export async function simulateTransfer(bytes: number, headersAt: number, signal?: AbortSignal | null, onBytes?: (bytes: number) => void): Promise<void> {
+  let told = 0;
+  /** Ce que le lien aurait livré jusqu'ici, pour qui compte au fil de l'eau. */
+  const tell = (delivered: number) => {
+    const whole = Math.min(bytes, Math.floor(delivered));
+    if (whole > told) onBytes?.(whole - told);
+    told = Math.max(told, whole);
+  };
   await simulateSilence(signal);
-  const due = (bytes * 8 * 1000) / state.bps;
-  if (bytes < SMALL_BYTES && !signal?.aborted) return void (await sleep(due, signal));
+  if (bytes < SMALL_BYTES && !signal?.aborted) return void (await sleep((bytes * 8 * 1000) / state.bps, signal), tell(bytes));
   // La réponse occupe le lien après celles déjà en file : au plus tôt quand ses en-têtes sont arrivés.
-  const start = Math.max(headersAt, linkFreeAt);
-  const end = start + due;
-  linkFreeAt = end;
-  await sleep(end - performance.now(), signal);
+  const start = Math.max(carriedBits(headersAt), freeAtBits);
+  const end = start + bytes * 8;
+  freeAtBits = end;
+  for (let left = end - carriedBits(); left > 0 && !signal?.aborted; left = end - carriedBits()) {
+    tell((carriedBits() - start) / 8);
+    // Par petits pas : le débit peut changer en route.
+    await sleep(Math.min(CHECK_MS, Math.ceil((left * 1000) / state.bps)), signal);
+  }
   await simulateSilence(signal);
   if (signal?.aborted) {
     // Abandonnée (saut, fermeture) : elle rend le temps qu'elle n'a pas pris, et ne compte pas comme livrée.
     // `sleep` se termine sans lever : la place restait prise, et le saut simulé attendait encore les morceaux
     // qu'il venait d'abandonner (24/12/2026). Chacune rend le sien — un saut en abandonne plusieurs à la fois.
-    linkFreeAt -= Math.max(0, end - Math.max(start, performance.now()));
+    freeAtBits -= Math.max(0, end - Math.max(start, carriedBits()));
     throw new DOMException("Transfert abandonné", "AbortError");
   }
   if (cutNow()) throw new TypeError("coupure simulée");
+  tell(bytes);
   delivered.push([Date.now(), bytes]);
   if (delivered.length > 2000) delivered.splice(0, 1000);
   emit();
@@ -230,7 +253,7 @@ export function throttledHlsLoader<T extends new (config: never) => unknown>(Bas
 
 /** Pour les tests. */
 export function resetLinkSimulator(): void {
-  linkFreeAt = 0;
+  freeAtBits = 0;
   armed = false;
   state = { bps: 50_000_000, cut: false, cutUntil: 0, silent: false };
   delivered.length = 0;

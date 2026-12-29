@@ -133,17 +133,16 @@ export function ServerWaitPill({
 
 /**
  * Les messages brefs de la version allégée (§78), en bas à gauche, au-dessus des commandes, retirés
- * seuls : la bascule, et une génération de sous-titres qui ne suivra pas.
+ * seuls : le toucher que Safari attend, et une génération de sous-titres qui ne suivra pas. La bascule, elle, ne s'annonce
+ * plus (28/12/2026) : la qualité suit le lien sans rien demander au spectateur, le panneau technique dit laquelle joue.
  */
 export function LighterNotices({
   awaitingTap,
-  switchNotice,
   subtitleGenNotice,
   imageSubtitleNotice,
   chromeEdges,
 }: {
   awaitingTap: boolean;
-  switchNotice: boolean;
   subtitleGenNotice: boolean;
   imageSubtitleNotice: boolean;
   chromeEdges: ChromeEdges | null;
@@ -159,16 +158,10 @@ export function LighterNotices({
       }}
       role="status"
     >
-      {awaitingTap ? (
+      {awaitingTap && (
         <p data-lighter-tap-notice="" className="nav-glass animate-fade-in rounded-2xl px-3 py-2 text-xs leading-snug text-white">
           {t("player.slowLink.tapToResume")}
         </p>
-      ) : (
-        switchNotice && (
-          <p data-lighter-switch-notice="" className="nav-glass animate-fade-in rounded-2xl px-3 py-2 text-xs leading-snug text-white">
-            {t("player.slowLink.switched")}
-          </p>
-        )
       )}
       {subtitleGenNotice && (
         <p data-subtitle-gen-notice="" className="nav-glass animate-fade-in rounded-2xl px-3 py-2 text-xs leading-snug text-white">

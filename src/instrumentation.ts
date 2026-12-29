@@ -94,6 +94,11 @@ export async function register() {
     const { startCatalogueWarm } = await import("./lib/catalogueWarm");
     startCatalogueWarm();
 
+    // Un titre arrivé dans Jellyfin, annoncé aux écrans ouverts (DECISIONS.md §211) : deux comptes toutes les
+    // quinze secondes, et seulement tant qu'un écran est ouvert — voir `libraryWatch.ts`.
+    const { startLibraryWatch } = await import("./lib/libraryWatch");
+    if (jobs) startLibraryWatch();
+
     // La page Statistiques préparée après les préchauffages du catalogue — mesure du disque, analyse du
     // stockage, acteurs et réalisateurs — pour que sa première ouverture n'attende rien (13/11/2026,
     // `statsPrewarm.ts`). Derrière l'interrupteur : une copie de test n'a pas à parcourir le disque ni
@@ -178,7 +183,7 @@ export async function register() {
     if (!jobs) taskLog("tasks", "off (CINE_BACKGROUND_JOBS=off): only the read-only catalogue warm-ups run");
     else taskLog(
       "tasks",
-      "scheduled: services 1 min · torrents 15 s · available requests 5 min · watchlist and new episodes 1 h · " +
+      "scheduled: services 1 min · torrents 15 s · new titles 15 s while a screen is open · available requests 5 min · watchlist and new episodes 1 h · " +
         "new accounts 5 min · share links 1 min · backup daily · Jellyfin devices daily · " +
         "disk usage daily · statistics prepared at startup · " +
         "library lists re-read before they expire · offline, generated subtitles, dialogue index and integrity as queued"

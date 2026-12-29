@@ -12,6 +12,13 @@ import { AppSignature } from "@/components/AppSignature";
 import { useLiquidDelegation } from "@/lib/liquidGlass/useLiquidDelegation";
 import { APP_NAME } from "@/lib/appBuild";
 
+/**
+ * Combien de temps un mot de passe refusé n'est pas renvoyé tel quel. Une télécommande bloquée sur OK a compté six échecs en dix
+ * secondes : l'adresse de la maison bannie par le pare-feu, et le compte à quatre essais de son verrouillage (28/12/2026).
+ * Court exprès : le mot de passe refusé devient le bon s'il vient d'être changé ailleurs.
+ */
+const REFUSED_HOLD_MS = 10_000;
+
 export default function LoginPage() {
   return (
     <Suspense>
@@ -50,7 +57,20 @@ function LoginForm() {
     };
   }, []);
   const reason = searchParams.get("reason");
+  /** Le dernier mot de passe que le serveur a refusé, avec ce qu'il en a dit. En mémoire seulement, le temps de la page. */
+  const refused = useRef<{ endpoint: string; username: string; password: string; message: string; at: number } | null>(null);
   async function submit(endpoint: string) {
+    const last = refused.current;
+    if (
+      last &&
+      last.endpoint === endpoint &&
+      last.username === username &&
+      last.password === password &&
+      Date.now() - last.at < REFUSED_HOLD_MS
+    ) {
+      setError(last.message);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -67,14 +87,16 @@ function LoginForm() {
         // Le serveur nomme ce qu'il a vu dans ce qui lui a été envoyé — jamais ce qu'il sait du
         // mot de passe attendu. Une espace de tête est invisible et ne pardonne pas ; la signaler
         // transforme six tentatives identiques en une correction.
-        if (data.code === "password-leading-space") throw new Error(t("auth.passwordLeadingSpace"));
+        const message = data.code === "password-leading-space" ? t("auth.passwordLeadingSpace") : data.error || t("auth.error.failed");
+        // Le 401 seul : une panne ou une attente imposée se réessaie telle quelle.
+        if (res.status === 401) refused.current = { endpoint, username, password, message, at: Date.now() };
         // Le refus du compteur, dans la langue de la page et avec le vrai temps restant (BUREAU-2) :
         // il arrivait en français, et annonçait toujours « 15 minutes ».
         if (data.code === "rate_limited") {
           const minutes = Math.max(1, Math.ceil((Number(data.retryAfterS) || 60) / 60));
           throw new Error(t("auth.error.rateLimited", { n: minutes }));
         }
-        throw new Error(data.error || t("auth.error.failed"));
+        throw new Error(message);
       }
       /**
        * La connexion locale n'a pas d'identité Jellyfin — et donc pas de lecture.

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 /**
- * Le Top 10 des tendances du jour (28/12/2026, DECISIONS.md §213) : les films encore en salle n'y
+ * Le Top 10 des tendances du jour (28/12/2026, DECISIONS.md §214) : les films encore en salle n'y
  * figurent pas, et seul un compte qui l'a choisi le reçoit.
  */
 const { tmdb, prefs, hidden } = vi.hoisted(() => ({

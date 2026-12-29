@@ -1,7 +1,8 @@
 import { firstVariantUrl, laneChunk, laneInit, readInit, readPlaylist, segmentIndexAt, type LaneChunk, type LaneInit, type PlaylistSegment } from "@/lib/webcodecs/lightSegments";
 import { simulateRequestGate, simulateSilence, simulateTransfer, simulatorActive } from "@/lib/linkSimulator";
 import { NetworkUnavailable, ReadAbandoned } from "@/lib/webcodecs/byteSource";
-import { diagRequest, diagRequestFailed } from "@/lib/webcodecs/playbackDiagnosis";
+import { readCounted } from "@/lib/slowLink";
+import { diagArriving, diagRequest, diagRequestFailed, type Arriving } from "@/lib/webcodecs/playbackDiagnosis";
 
 /**
  * Une version allégée de Jellyfin, tirée par la page (DECISIONS.md §210) : la liste, l'en-tête et les segments, chacun demandé quand nous
@@ -19,9 +20,13 @@ export class LightSession {
   /** Ce qui est en route, pour le couper seul quand la lecture part ailleurs (`abandon`). */
   private readonly loading = new Map<number, AbortController>();
   private lastBytesAt = 0;
+  /** Les derniers segments arrivés : depuis quand chacun était attendu, et quand il est venu (`Date.now()`). */
+  landed: { from: number; to: number }[] = [];
   private sequence = 1;
   /** Le débit des derniers segments, du premier octet au dernier. */
   private rates: number[] = [];
+  /** Le poids des derniers segments reçus et leur durée : le débit réel de cette version, pas celui demandé. */
+  private weights: { bytes: number; seconds: number }[] = [];
   readonly timings: { listMs: number; firstSegmentMs: number; initMs: number; firstBytes: number };
 
   private constructor(
@@ -38,9 +43,10 @@ export class LightSession {
     manifestUrl: string,
     at: number,
     /** Préparée d'avance : le premier segment fait partir l'encodeur, mais ses octets ne serviront peut-être pas. */
-    { peek = false }: { peek?: boolean } = {}
+    { peek = false, signal }: { peek?: boolean; signal?: AbortSignal } = {}
   ): Promise<LightSession> {
     const abort = new AbortController();
+    signal?.addEventListener("abort", () => abort.abort(), { once: true });
     const began = performance.now();
     const text = async (url: string) => new TextDecoder().decode(await fetchBytes(url, abort.signal));
     const master = new URL(manifestUrl, location.href).href;
@@ -81,10 +87,17 @@ export class LightSession {
         this.lastBytesAt = Date.now();
       };
       // Un échec n'est pas gardé : la demande suivante repart.
-      asked.then(done, () => {
-        done();
-        if (this.held.get(index) === asked) this.held.delete(index);
-      });
+      asked.then(
+        (bytes) => {
+          this.landed = [...this.landed, { from: this.lastBytesAt, to: Date.now() }].slice(-KEPT_SEGMENTS);
+          done();
+          this.weights = [...this.weights, { bytes: bytes.byteLength, seconds: this.segments[index].duration }].slice(-KEPT_SEGMENTS);
+        },
+        () => {
+          done();
+          if (this.held.get(index) === asked) this.held.delete(index);
+        }
+      );
     }
     this.held.delete(index);
     this.held.set(index, held);
@@ -120,6 +133,12 @@ export class LightSession {
     return this.rates.length === 0 ? null : Math.max(...this.rates);
   }
 
+  /** Ce que cette version pèse vraiment, image et son, sur les derniers segments ; `null` avant le premier. */
+  get mediaBps(): number | null {
+    const seconds = this.weights.reduce((n, w) => n + w.seconds, 0);
+    return seconds > 0 ? (this.weights.reduce((n, w) => n + w.bytes, 0) * 8) / seconds : null;
+  }
+
   /** Une piste du segment, sur l'horloge du lecteur (`shiftS` : son avance sur celle du fichier). */
   async chunk(index: number, lane: LaneInit, shiftS = 0, from?: number): Promise<LaneChunk | null> {
     return laneChunk(await this.bytes(index), lane, this.sequence++, shiftS, from);
@@ -140,6 +159,9 @@ export class LightSession {
   }
 }
 
+/** Ce qu'une réponse compressée pèse sur le fil quand le navigateur ne le dit pas : une liste d'adresses se réduit d'au moins dix fois. */
+const UNPACKED_SHARE = 0.1;
+
 /**
  * Ce que la réponse a coûté au lien. La liste d'un film de trois heures fait 2,3 Mo et voyage compressée : comptée dépliée,
  * elle prenait 4 s au lien bridé du labo, et la bascule y paraissait deux fois plus lente qu'elle n'est (28/12/2026).
@@ -147,8 +169,7 @@ export class LightSession {
 function wireBytes(res: Response, unpacked: number): number {
   if (!res.headers.get("content-encoding")) return unpacked;
   const entry = performance.getEntriesByName(res.url, "resource").at(-1) as PerformanceResourceTiming | undefined;
-  // Un navigateur qui ne le dit pas : une liste d'adresses se réduit d'au moins dix fois.
-  return entry?.encodedBodySize || Math.round(unpacked / 10);
+  return entry?.encodedBodySize || Math.round(unpacked * UNPACKED_SHARE);
 }
 
 /** `headersOnly` : Jellyfin ne répond qu'une fois le segment produit — savoir qu'il l'est ne coûte pas ses octets au lien. */
@@ -157,6 +178,7 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
     const sentAt = performance.now();
     const late = new AbortController();
     const limit = setTimeout(() => late.abort(), ATTEMPT_LIMIT_MS);
+    let arriving: Arriving | null = null;
     try {
       // Le lien bridé des labos (§78, §210) tient aussi la version allégée ; ailleurs, rien n'est pris ici.
       if (simulatorActive()) {
@@ -170,13 +192,19 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
         return new Uint8Array();
       }
       if (res.ok) {
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        if (simulatorActive()) await simulateTransfer(wireBytes(res, bytes.byteLength), headersAt, AbortSignal.any([signal, late.signal]));
+        const counted = (arriving = diagArriving(sentAt, headersAt));
+        const simulated = simulatorActive();
+        const share = res.headers.get("content-encoding") ? UNPACKED_SHARE : 1;
+        const bytes = simulated ? new Uint8Array(await res.arrayBuffer()) : await readCounted(res, { received: (n) => counted.received(n * share) });
+        const wire = wireBytes(res, bytes.byteLength);
+        if (simulated) await simulateTransfer(wire, headersAt, AbortSignal.any([signal, late.signal]), counted.received);
         // Comptée comme une lecture du fichier : la mesure du lien ne connaît qu'un lien. Le temps de l'encodeur
-        // tombe avant les en-têtes, donc hors du débit.
+        // tombe avant les en-têtes, donc hors du débit. Ses octets sur le fil : la liste, comptée dépliée, faisait paraître
+        // le lien trop rapide pendant la préparation, et la première version se choisissait trop haut.
         const endAt = performance.now();
-        diagRequest(sentAt, headersAt, endAt, bytes.byteLength, null);
-        if (bytes.byteLength >= 100_000 && endAt - headersAt >= 5) onRate?.((bytes.byteLength * 8000) / (endAt - headersAt));
+        counted.end(true);
+        diagRequest(sentAt, headersAt, endAt, wire, null, counted.parts);
+        if (wire >= 100_000 && endAt - headersAt >= 5) onRate?.((wire * 8000) / (endAt - headersAt));
         return bytes;
       }
       if (res.status < 500 || attempt >= RETRY_MS.length) throw new Error(`segment allégé ${res.status}`);
@@ -188,6 +216,7 @@ async function fetchBytes(url: string, signal: AbortSignal, headersOnly = false,
       if (attempt >= RETRY_MS.length) throw new NetworkUnavailable(error instanceof Error ? error.message : String(error));
     } finally {
       clearTimeout(limit);
+      arriving?.end(false);
     }
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS[attempt]));
   }

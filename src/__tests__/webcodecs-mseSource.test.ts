@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MseSource, playabilityOf } from "@/lib/webcodecs/mseSource";
+import { buffersChangeType } from "@/lib/webcodecs/mseSupport";
 import type { Remuxer, RemuxPlan, RemuxSegment } from "@/lib/webcodecs/remuxer";
 import { traceReset, traceText } from "@/lib/webcodecs/trace";
 import { mediaSegment, type MuxTrackInfo } from "@/lib/webcodecs/mp4Muxer";
+import { ReadAbandoned } from "@/lib/webcodecs/byteSource";
 import { UnreadableZone } from "@/lib/webcodecs/unreadableZone";
 
 // MediaSource does not exist in jsdom, and the parts of it that matter here — when a buffer
@@ -406,6 +408,26 @@ async function until(condition: () => boolean, what: string, timeoutMs = 3000): 
   }
   throw new Error(`Toujours faux après ${timeoutMs} ms : ${what}`);
 }
+
+// Sans `changeType`, la version allégée figeait l'image puis perdait la source (WebKit sous Linux, 28/12/2026).
+describe("buffersChangeType", () => {
+  const able = { prototype: { changeType() {} } };
+  const unable = { prototype: {} };
+  it("croit le tampon qui servira : sur iPhone, SourceBuffer répond non et ManagedSourceBuffer oui", () => {
+    vi.stubGlobal("SourceBuffer", unable);
+    expect(buffersChangeType()).toBe(false);
+    vi.stubGlobal("ManagedSourceBuffer", able);
+    expect(buffersChangeType()).toBe(true);
+    vi.stubGlobal("SourceBuffer", able);
+    vi.stubGlobal("ManagedSourceBuffer", undefined);
+    expect(buffersChangeType()).toBe(true);
+  });
+  it("n'interdit rien quand le navigateur n'expose aucun des deux", () => {
+    vi.stubGlobal("SourceBuffer", undefined);
+    vi.stubGlobal("ManagedSourceBuffer", undefined);
+    expect(buffersChangeType()).toBe(true);
+  });
+});
 
 describe("playabilityOf", () => {
   it("accepts a plan whose codecs the browser declares", () => {
@@ -3777,6 +3799,24 @@ describe("une coupure en pleine lecture, bornée (§97)", () => {
     expect(traceText()).not.toMatch(/aucun octet reçu/);
     mse.destroy();
   });
+
+  it("un pipeline rouvert qui n'a jamais joué rend la main lui aussi, 48 s après sa naissance", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const video = fakeVideo();
+    const onError = vi.fn();
+    const born = Date.now();
+    const remuxer = Object.assign(fakeRemuxer(500), {
+      networkSilentMs: () => Date.now() - born + 30_000,
+      nextSegment: () => new Promise<never>(() => {}),
+    });
+    const mse = await MseSource.attach(video, remuxer, PLAN, { onError });
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(onError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][1]).toBe("network");
+    mse.destroy();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -4194,6 +4234,36 @@ describe("une source reprise par WebKit puis rouverte", () => {
     mse.destroy();
   });
 
+  // 28/12/2026 : Firefox laisse la source ouverte derrière un échec de décodage. Tout était chargé, aucun envoi ne suivait, et le
+  // film restait figé sans que l'hôte en sache rien.
+  function decodeFails(video: HTMLVideoElement) {
+    Object.defineProperty(video, "error", { value: { code: 3, message: "NS_ERROR_DOM_MEDIA_DECODE_ERR" }, configurable: true });
+    video.dispatchEvent(new Event("error"));
+  }
+
+  it("un élément en erreur est perdu, même si la source reste ouverte et que plus rien ne s'envoie", async () => {
+    const { video, onError, mse } = await playingAt(12);
+    video.dispatchEvent(new Event("playing"));
+    decodeFails(video);
+    expect(FakeSource.instances[0].readyState).toBe("open");
+    expect(mse.lost).toBe(true);
+    await settle();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toMatch(/^source perdue \(MediaSource open, élément code 3/);
+    // Le passage du film peut y être pour quelque chose : l'hôte a le droit de sauter au-delà.
+    expect(mse.reclaimed).toBe(false);
+    expect(mse.position).toBeCloseTo(12, 1);
+    mse.destroy();
+  });
+
+  it("à l'ouverture, avant la première lecture, l'hôte garde son propre chemin", async () => {
+    const { video, onError, mse } = await playingAt(12);
+    decodeFails(video);
+    expect(mse.lost).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+    mse.destroy();
+  });
+
   it("détruite, elle ne dit plus rien", async () => {
     const { video, onError, mse } = await playingAt(8);
     reclaim(video);
@@ -4201,5 +4271,64 @@ describe("une source reprise par WebKit puis rouverte", () => {
     await settle();
     expect(mse.lost).toBe(false);
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+// Une ouverture sur un lien trop faible pour le premier segment (28/12/2026, DECISIONS §210) : 64 Mb/s à 0,3, rien en 48 s.
+describe("changer de source avant le premier segment", () => {
+  const lane = { info: { id: 1, timescale: 1000 } } as never;
+  /** Un fichier dont rien n'arrive, tant que `light` est faux ; ses lectures se coupent comme les vraies. */
+  function silent() {
+    let cut: ((e: Error) => void) | null = null;
+    const state = { light: false };
+    const seeks: number[] = [];
+    let at = 0;
+    const remuxer = Object.assign(fakeRemuxer(500), {
+      seekTo: (s: number) => void (seeks.push(s), (at = s)),
+      abandonReads: () => cut?.(new ReadAbandoned()),
+      nextSegment: (): Promise<RemuxSegment> => {
+        if (!state.light) return new Promise((_, reject) => (cut = reject));
+        const from = at;
+        at += 2;
+        const video = [mediaSegment({ id: 1, timescale: 1000 } as unknown as MuxTrackInfo, 1, [{ data: new Uint8Array(4), decodeTime: from * 1000, duration: 2000, compositionOffset: 0, isKeyframe: true }])];
+        return Promise.resolve({ video, audio: null, subtitles: [], endSeconds: at } as unknown as RemuxSegment);
+      },
+    });
+    return { remuxer, seeks, state, place: (s: number) => void (at = s) };
+  }
+
+  it.each([0, 1200])("ouverte à %s s : l'original se suspend, et la version allégée prend sa place sans saut", async (start) => {
+    if (start) mediaStartsAtDefault = start;
+    const video = fakeVideo();
+    const { remuxer, seeks, state, place } = silent();
+    const mse = await MseSource.attach(video, remuxer, { ...PLAN, audioInit: null, audioMimeType: null }, { onError: () => {} }, start);
+    await until(() => mse.holdReading(true), "la suspension");
+    expect(mse.canChangeSource).toBe(true);
+    const before = seeks.length;
+    let head = -1;
+    const done = await mse.changeSource((ends) => {
+      head = ends.head;
+      state.light = true;
+      place(start);
+      return { at: start, video: { mime: "video/mp4", init: new Uint8Array(1), lane }, audio: null };
+    }, true);
+    expect(done).toBe(true);
+    expect(head).toBe(start);
+    await until(() => mse.joins === 1 && video.buffered.length > 0, "le premier segment allégé");
+    // Un saut écrirait la tête sur un tampon vide, que WebKit n'honore jamais.
+    expect(seeks.length).toBe(before);
+    expect(video.currentTime).toBeGreaterThanOrEqual(start);
+    mse.destroy();
+  });
+
+  it("une reprise rendue à l'original repart de sa position, pas du début du film", async () => {
+    mediaStartsAtDefault = 1200;
+    const { remuxer, seeks } = silent();
+    const mse = await MseSource.attach(fakeVideo(), remuxer, { ...PLAN, audioInit: null, audioMimeType: null }, { onError: () => {} }, 1200);
+    await until(() => mse.holdReading(true), "la suspension");
+    mse.holdReading(false);
+    await until(() => seeks.length === 2, "la relecture");
+    expect(seeks).toEqual([1200, 1200]);
+    mse.destroy();
   });
 });
