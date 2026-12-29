@@ -474,7 +474,7 @@ export interface FluidPort {
   /** La piste du fichier dont le son est dans le tampon. */
   readonly track: number | null;
   /** Suspend la version allégée qui joue, ou la reprend : celle qui la remplace prend tout le lien. Le film continue sur son avance. */
-  suspendLight(suspended: boolean): void;
+  suspendLight(suspended: boolean): boolean;
 }
 
 /**
@@ -852,7 +852,8 @@ export class RemuxPlayback {
         return track ? self.soundOf(track) : null;
       },
       suspendLight: (suspended) => {
-        if (!suspended || self.dual?.active === "light") self.mse?.holdReading(suspended);
+        if (suspended && self.dual?.active !== "light") return false;
+        return self.mse?.holdReading(suspended) ?? false;
       },
       toOriginal: async () => {
         const { mse, dual } = self;

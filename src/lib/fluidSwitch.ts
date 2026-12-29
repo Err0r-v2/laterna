@@ -1106,10 +1106,10 @@ export class FluidSwitch {
       asked.addEventListener("abort", abandon, { once: true });
       this.changing = preparation;
       this.cut = false;
-      if (before) fluid.suspendLight(true);
-      else fluid.suspendOriginal(true);
+      const hush = () => (before ? fluid.suspendLight(true) : fluid.suspendOriginal(true));
+      const hushed = hush();
       this.host.log().note(`piste ${track} demandée à ${Math.round(fluid.headS)} s : ${mbps(preparation.step.targetBps)} Mb/s, ${from.toFixed(1)} s d'avance`);
-      const limit = this.trackLimit(preparation);
+      const limit = this.trackLimit(preparation, hushed ? null : hush);
       try {
         const opened = await unlessAborted(this.insist(preparation), signal, (late) => late.stop());
         preparation.opened = opened;
@@ -1165,9 +1165,12 @@ export class FluidSwitch {
   }
 
   /** Au bout de ce temps, le lecteur serveur portera la piste. Ni une page cachée ni une coupure ne comptent comme de la lenteur. */
-  private trackLimit(preparation: Preparation): ReturnType<typeof setInterval> {
+  private trackLimit(preparation: Preparation, hush: (() => boolean) | null): ReturnType<typeof setInterval> {
     let [waitedMs, silentMs] = [0, 0];
     return setInterval(() => {
+      // Un passage tout juste accepté, pas encore posé, refuse la suspension : ce qui joue gardait la moitié du lien, et la nouvelle piste
+      // courait derrière la tête, vingt-cinq secondes à 3 Mb/s (Chromium, 29/12/2026).
+      if (hush?.()) hush = null;
       if (this.host.blocked()) return;
       if (this.silent()) silentMs += TICK_MS;
       else waitedMs += TICK_MS;

@@ -38,7 +38,7 @@ vi.mock("@/lib/webcodecs/lightSession", () => ({
 async function bench({ ask, until = "light" }: { ask?: (track: number) => Promise<void>; until?: "light" | "preparing" } = {}) {
   const [asked, stopped]: [{ track: number; mbps: number; codec?: string; copied?: boolean; at: number }[], number[]] = [[], []];
   const [suspended, original, reports]: [boolean[], boolean[], Record<string, unknown>[]] = [[], [], []];
-  const state = { track: 2, wanted: 2, mbps: 5, lead: 14, accept: true, blocked: false, mute: false };
+  const state = { track: 2, wanted: 2, mbps: 5, lead: 14, accept: true, blocked: false, mute: false, joining: false };
   const fluid = {
     get leadS() {
       return state.lead;
@@ -63,7 +63,10 @@ async function bench({ ask, until = "light" }: { ask?: (track: number) => Promis
       original.push(held);
       return held;
     },
-    suspendLight: (held: boolean) => void suspended.push(held),
+    suspendLight: (held: boolean) => {
+      suspended.push(held);
+      return held && !state.joining;
+    },
     joinIndex: () => 0,
     warmReload: () => {},
     needsRebuild: () => false,
@@ -425,6 +428,19 @@ describe("changer de piste pendant une version allégée", () => {
     await b.run(65);
     expect(await done).toBe("failed");
     expect(b.original.at(-1)).toBe(false);
+    b.sw.close();
+  });
+
+  it("choisie juste après un passage, pas encore posé : la suspension refusée est redemandée jusqu'à être prise, puis plus", async () => {
+    const b = await bench({ ask: (track) => (track === 2 ? Promise.resolve() : new Promise(() => {})) });
+    b.state.joining = true;
+    void b.change(3);
+    await b.run(3);
+    const before = b.suspended.length;
+    expect(before).toBeGreaterThan(2);
+    b.state.joining = false;
+    await b.run(5);
+    expect([b.suspended.length, b.suspended.every(Boolean)]).toEqual([before + 1, true]);
     b.sw.close();
   });
 

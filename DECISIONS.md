@@ -12173,6 +12173,8 @@ Qui fait quoi, et rien d'autre ne décide :
   - Trente secondes sans réponse (`TRACK_LIMIT_MS`, page cachée non comptée) : le lecteur serveur porte la piste, comme avant, avec la
     même raison (`linkClimb.ts` la lit). Un refus ou une source qui ne se refait pas : lui aussi si une version allégée jouait ; si
     l'original jouait encore, la reconstruction ordinaire.
+  - Choisie juste après un passage pas encore posé, la suspension de ce qui joue est refusée : elle est redemandée jusqu'à être prise.
+    Sans cela, les deux versions se partageaient le lien, et la piste arrivait en 25 s (3 Mb/s, 29/12/2026).
   - Jamais une autre piste que celle du menu : `negotiateLight` refuse ce que Jellyfin sert d'autre, et un fichier dont il ne compte pas
     les mêmes pistes audio (un son à côté du film) garde le lecteur serveur, qui montre ce qu'il a reçu.
 
