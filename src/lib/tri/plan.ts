@@ -20,6 +20,8 @@ import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, TV_PATH } from "@/lib/media-paths"
 import { qbittorrent, type QbTorrent } from "@/lib/clients/qbittorrent";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
+import { jellyseerr } from "@/lib/clients/jellyseerr";
+import { logError } from "@/lib/logger";
 import type { TriKind, TriPlan } from "./types";
 
 /** Un fichier du disque : son chemin vu d'ici, son inode (« périphérique:numéro »), ses liens, sa taille. */
@@ -250,5 +252,18 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   const historyHashes = new Set<string>(
     (history as { downloadId?: string }[]).map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h))
   );
-  return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, ...meta });
+  // La collecte ne connaît le média Jellyseerr que par une demande. Un titre ajouté directement dans Radarr
+  // ou Sonarr n'en a pas, mais Jellyseerr le suit quand même (658 titres sur 1 292 le 29/12/2026) : l'étape
+  // était sautée, et le titre y restait « disponible » après sa suppression. On le demande alors par TMDB,
+  // comme le font les fiches. Un échec n'empêche pas la suppression : il est noté.
+  let jellyseerrMediaId = meta.jellyseerrMediaId;
+  if (jellyseerrMediaId === null && item.tmdbId) {
+    try {
+      const media = await (kind === "movie" ? jellyseerr.getMovieMedia(item.tmdbId) : jellyseerr.getTvMedia(item.tmdbId));
+      jellyseerrMediaId = media.mediaInfo?.id ?? null;
+    } catch (e) {
+      logError("tri", e, { step: "jellyseerr-media", title: item.title });
+    }
+  }
+  return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, requests: meta.requests, jellyseerrMediaId });
 }

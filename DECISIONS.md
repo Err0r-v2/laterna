@@ -11285,6 +11285,9 @@ l'ordre, chaque étape dans sa garde : qBittorrent (torrents **avec leurs fichie
 les caches ; l'espace rendu est mesuré au disque (`df`, jusqu'à 30 s). Le serveur recalcule le plan sur un disque
 relu et refuse (409) si son empreinte diffère de l'aperçu. Une suppression à la fois. Journal : table
 `tri_removals` et une ligne `[tâche] tri`. Laterna n'efface rien lui-même (le disque est monté en lecture seule).
+Le média Jellyseerr vient des demandes ; pour un titre sans demande (ajouté directement dans Radarr ou Sonarr),
+`planRemoval` le cherche par l'identifiant TMDB (29/12/2026). Avant, l'étape était sautée sans rien dire et le titre
+restait « disponible » dans Jellyseerr. Un échec de cette recherche est journalisé et n'empêche pas la suppression.
 
 **Ce qui coûte.** Le parcours du disque (bibliothèque + partages, tous fichiers) prend 15 à 25 s : gardé dix
 minutes, préparé après la collecte, jamais en même temps que les appels aux services — huit `stat` à la fois au plus :
@@ -11293,7 +11296,7 @@ leurs 5 s (mesuré le 19/11/2026). La collecte (≈ 15 s) est gardée dix minute
 commencée avant une suppression n'est jamais gardée (24/12/2026).
 
 Tests : `tri-collecte.test.ts` ; `tri.test.ts` (scores, appareils, plan sur un faux disque : cross-seeds, fichier partagé, historique,
-empreinte, dossier de catégorie).
+empreinte, dossier de catégorie) ; `tri-plan-jellyseerr.test.ts`.
 
 ## 199. L'image de fond des écrans de connexion : une image que l'administrateur envoie, jamais la bibliothèque (20/11/2026)
 
