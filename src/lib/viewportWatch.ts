@@ -2,7 +2,7 @@ import { APP_BUILD, APP_VERSION } from "@/lib/appBuild";
 import { isAppleTouchDevice } from "@/lib/iosInstall";
 
 /**
- * L'écran rétréci de l'application installée sur iPhone et iPad (04/11/2026) — **relevé, pas réparé**.
+ * L'écran rétréci de l'application installée sur iPhone et iPad (04/11/2026) — **relevé, pas réparé**, sauf la fenêtre nulle, à l'essai.
  *
  * Le clavier ouvert dans une autre app, puis retour dans Laterna par un glissé de la barre d'accueil :
  * la page reste coupée aux deux tiers, la barre flottante au milieu de l'écran, du noir dessous. Elle
@@ -25,6 +25,13 @@ import { isAppleTouchDevice } from "@/lib/iosInstall";
  * visuelle à 0, `outer` juste), dès le 17/11 et notamment à l'ouverture du centre de contrôle ou de
  * l'enregistrement d'écran. Le relevé garde le zoom de la vue visuelle et le haut du `body` (`vvScale`, `bodyTop`).
  *
+ * Une cinquième, à l'essai depuis le 29/12/2026, pour la seule fenêtre **nulle** (cinq fois pendant un film de onze
+ * minutes, à chaque fois après une rotation, et plus aucun toucher) : `viewport-fit` changé un instant dans la balise
+ * `viewport`. C'est le seul réglage de la page qu'iOS applique dans l'application et non dans la page, là où la zone
+ * visible est calculée. Le relevé dit la fenêtre après (`after`), puis, tant qu'elle reste nulle, ce qui a précédé son
+ * retour (`trigger: "remise"`, `last`) : le propriétaire la récupère par pause puis lecture au centre de contrôle, et
+ * rien ne dit encore lequel des deux gestes, la pause ou le centre de contrôle, y suffit.
+ *
  * Sur iPhone, la référence est aussi l'écran : en application installée, `black-translucent` et
  * `viewport-fit=cover`, la page en occupe toute la hauteur. Pas sur iPad, où une fenêtre partagée
  * (Split View, Stage Manager) est légitimement plus basse.
@@ -32,6 +39,12 @@ import { isAppleTouchDevice } from "@/lib/iosInstall";
 
 const SETTLE_AFTER_BLUR_MS = 140;
 const SETTLE_AFTER_SHOW_MS = 300;
+/** Le temps que `viewport-fit` reste changé, puis celui laissé à iOS avant de relever le résultat. */
+const REFIT_MS = 120;
+const REFIT_CHECK_MS = 400;
+/** Une fenêtre restée nulle : relue à ce rythme, et pas au-delà de cette durée. */
+const NULL_POLL_MS = 500;
+const NULL_WATCH_MS = 90_000;
 /** Le jeu toléré entre deux mesures de la même orientation. */
 const SLACK_PX = 4;
 
@@ -67,6 +80,19 @@ function viewportSnapshot(win: Window, shell: HTMLElement | null): Record<string
   };
 }
 
+/**
+ * Demande à iOS de recalculer la zone visible : `viewport-fit` passe à `auto`, puis revient. Rend la balise telle
+ * qu'elle était, même si la page l'a remplacée entre-temps. Faux : pas de balise à changer.
+ */
+function refitViewport(win: Window): boolean {
+  const meta = win.document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  const content = meta?.getAttribute("content") ?? "";
+  if (!meta || !/viewport-fit=cover/.test(content)) return false;
+  meta.setAttribute("content", content.replace("viewport-fit=cover", "viewport-fit=auto"));
+  win.setTimeout(() => meta.setAttribute("content", content), REFIT_MS);
+  return true;
+}
+
 function editableFocused(doc: Document): boolean {
   const el = doc.activeElement as HTMLElement | null;
   if (!el || el === doc.body) return false;
@@ -98,6 +124,48 @@ export function watchViewportStuck({ win, shell, playing, fullHeight = () => nul
     if (report) report({ trigger, best: expected(), decision, before });
   };
 
+  /** La fenêtre nulle en cours : sa réparation essayée une fois, puis la surveillance de son retour. */
+  let nullSince: number | null = null;
+  let nullTimer: number | undefined;
+  let last: { what: string; at: number } | null = null;
+  const onAnything = (event: Event) => {
+    if (nullSince !== null) last = { what: event.type, at: Date.now() };
+  };
+  const NULL_EVENTS = ["pause", "play", "blur", "focus", "resize"] as const;
+  const listen = (on: boolean) => {
+    for (const type of NULL_EVENTS) {
+      if (on) win.addEventListener(type, onAnything, true);
+      else win.removeEventListener(type, onAnything, true);
+    }
+  };
+  const endNull = () => {
+    win.clearTimeout(nullTimer);
+    nullSince = null;
+    last = null;
+    listen(false);
+  };
+  const followNull = () => {
+    if (nullSince === null) return;
+    const lasted = Date.now() - nullSince;
+    if (win.innerHeight > 0) {
+      report?.({ trigger: "remise", best: expected(), decision: playing() ? "film" : "rien", lasted, last: last?.what ?? null, lastAgo: last ? Date.now() - last.at : null, before: viewportSnapshot(win, shell()) });
+      endNull();
+    } else if (lasted > NULL_WATCH_MS) endNull();
+    else nullTimer = win.setTimeout(followNull, NULL_POLL_MS);
+  };
+  const repairNull = (why: string, decision: string, before: Record<string, unknown>) => {
+    if (nullSince !== null) return;
+    nullSince = Date.now();
+    listen(true);
+    const refit = refitViewport(win);
+    nullTimer = win.setTimeout(() => {
+      const after = viewportSnapshot(win, shell());
+      report?.({ trigger: why, best: expected(), decision, refit, before, after });
+      if (win.innerHeight > 0) endNull();
+      else followNull();
+    }, REFIT_MS + REFIT_CHECK_MS);
+  };
+
   let timer: number | undefined;
   let trigger = "";
   const check = () => {
@@ -109,7 +177,9 @@ export function watchViewportStuck({ win, shell, playing, fullHeight = () => nul
       if (trigger === "retour") relate(trigger, "rien", before);
       return;
     }
-    relate(trigger, editableFocused(doc) ? "champ" : playing() ? "film" : "coincée", before);
+    const decision = editableFocused(doc) ? "champ" : playing() ? "film" : "coincée";
+    if (before.inner === 0) return repairNull(trigger, decision, before);
+    relate(trigger, decision, before);
   };
   const later = (why: string, ms: number) => {
     if (timer !== undefined) win.clearTimeout(timer);
@@ -134,6 +204,7 @@ export function watchViewportStuck({ win, shell, playing, fullHeight = () => nul
   win.addEventListener("pageshow", onPageShow);
   return () => {
     if (timer !== undefined) win.clearTimeout(timer);
+    endNull();
     win.removeEventListener("resize", onResize);
     doc.removeEventListener("focusout", onFocusOut);
     doc.removeEventListener("visibilitychange", onVisible);
@@ -163,8 +234,8 @@ export function installViewportWatch(): () => void {
   });
 }
 
-/** Six relevés d'écart par onglet au plus : de quoi voir le défaut, pas un journal de chaque retour. */
-const DIAG_MAX = 6;
+/** Seize relevés d'écart par onglet au plus : de quoi voir le défaut (deux par fenêtre nulle), pas un journal. */
+const DIAG_MAX = 16;
 /** Et deux retours sans écart, comptés à part pour ne pas manger la place des autres. */
 const DIAG_PLAIN_MAX = 2;
 

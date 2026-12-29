@@ -362,6 +362,9 @@ const BLOCK_WINDOW = 4096;
 /** Un bloc de sous-titre plus gros que ça n'en est pas un. */
 const MAX_TEXT_BLOCK = 256 * 1024;
 
+/** Le premier octet où le bloc d'une entrée peut commencer — voir `readIndexedBlock`. */
+const blockWindowStart = (cue: TextCue, relative: number) => cue.clusterOffset + 4 + 1 + relative;
+
 /**
  * Lit le bloc qu'une entrée de l'index désigne, **d'une seule lecture**.
  *
@@ -380,7 +383,7 @@ const MAX_TEXT_BLOCK = 256 * 1024;
  */
 async function readIndexedBlock(source: ByteSource, cue: TextCue): Promise<ReadBlock | null> {
   if (cue.relative === null) return null;
-  const from = cue.clusterOffset + 4 + 1 + cue.relative;
+  const from = blockWindowStart(cue, cue.relative);
   const window = await source.read(from, BLOCK_WINDOW + 8);
   for (let width = 0; width < 8; width++) {
     const id = readElementId(window, width);
@@ -410,8 +413,10 @@ async function readIndexedBlock(source: ByteSource, cue: TextCue): Promise<ReadB
   return null;
 }
 
-function textOf(payload: Uint8Array, codecId: string): string {
-  return displayText(new TextDecoder("utf-8").decode(payload), codecId);
+type CueFormat = (raw: string, codecId: string) => string;
+
+function textOf(payload: Uint8Array, codecId: string, format: CueFormat): string {
+  return format(new TextDecoder("utf-8").decode(payload), codecId);
 }
 
 /** Les fins manquantes : la réplique suivante, bornée — une réplique sans durée ne couvre pas le film. */
@@ -443,6 +448,9 @@ export async function readTextTracks(
   text: MatroskaText,
   trackNumbers: readonly number[],
   scanSource: () => Promise<ByteSource>,
+  // `format` : le nettoyage du texte (celui de la recherche coupe à 400 caractères et perd la position). `ahead` :
+  // combien de répliques demander au disque de front — la source garde ce qu'elles ramènent.
+  { format = displayText, ahead = 1 }: { format?: CueFormat; ahead?: number } = {},
 ): Promise<TrackReadResult> {
   const { file } = text;
   const ticksToMs = file.timestampScaleNs / 1e6;
@@ -470,6 +478,10 @@ export async function readTextTracks(
   };
   let step = 0;
   for (const cue of wanted) {
+    if (ahead > 1 && step % ahead === 0) {
+      // Une lecture d'avance qui échoue n'est rien : celle qui compte, plus bas, dira l'erreur.
+      await Promise.allSettled(wanted.slice(step, step + ahead).map((c) => (c.relative === null ? null : source.read(blockWindowStart(c, c.relative), BLOCK_WINDOW + 8))));
+    }
     await breathe(++step);
     if (needScan.has(cue.track)) continue;
     const key = `${cue.track}:${cue.clusterOffset}:${cue.relative}`;
@@ -486,7 +498,7 @@ export async function readTextTracks(
     const track = tracks.get(cue.track)!;
     const samples = parseBlock(block.data, 0, file.timestampScaleNs, true, true);
     for (const sample of samples) {
-      const body = textOf(sample.data, track.codecId);
+      const body = textOf(sample.data, track.codecId, format);
       if (!body) continue;
       const startMs = Math.round(block.timeTicks * ticksToMs);
       const durationTicks = block.durationTicks ?? cue.durationTicks;
@@ -505,7 +517,7 @@ export async function readTextTracks(
         await breathe(++step);
         if (!needScan.has(sample.trackNumber)) continue;
         const track = tracks.get(sample.trackNumber)!;
-        const body = textOf(sample.data, track.codecId);
+        const body = textOf(sample.data, track.codecId, format);
         if (!body) continue;
         const startMs = Math.round(sample.timestampUs / 1000);
         addLine(sample.trackNumber, sample.durationUs !== null ? { startMs, endMs: startMs + Math.round(sample.durationUs / 1000), text: body } : { startMs, endMs: startMs, text: body, open: true });

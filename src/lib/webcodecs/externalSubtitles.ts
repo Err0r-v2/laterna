@@ -79,6 +79,9 @@ const TIMING = /(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{2
  */
 const LOOSE_BREAK = /\n[ \t]+\n(?=(?:\d+[ \t]*\n)?(?:\d+:)?\d{2}:\d{2}[.,]\d{1,3}[ \t]*-->)/g;
 
+/** Le réglage écrit par `toWebVtt` pour une réplique voulue en haut de l'image, rendu ici à sa forme d'origine. */
+export const TOP_CUE_SETTING = "line:5%";
+
 function seconds(h: string | undefined, m: string, s: string, fraction: string): number {
   // A cue may be written with one, two or three decimals; ".5" is half a second, not five
   // milliseconds, so the fraction is scaled by its own length rather than assumed to be three.
@@ -135,7 +138,8 @@ export function parseSubtitles(text: string): SubtitleCue[] {
     if (at === -1) continue; // the WEBVTT header, a NOTE, a STYLE block, or a numbering line alone
 
     const [, h1, m1, s1, f1, h2, m2, s2, f2] = TIMING.exec(lines[at])!;
-    const body = plainText(lines.slice(at + 1));
+    const words = plainText(lines.slice(at + 1));
+    const body = words && lines[at].endsWith(` ${TOP_CUE_SETTING}`) ? `{\\an8}${words}` : words;
     if (!body) continue;
 
     cues.push({

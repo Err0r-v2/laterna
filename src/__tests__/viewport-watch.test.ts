@@ -91,4 +91,59 @@ describe("watchViewportStuck", () => {
     stop();
   });
 
+
+  describe("la fenêtre nulle (29/12/2026)", () => {
+    const FIT = "width=device-width, viewport-fit=cover";
+    const rotate = () => {
+      height = 0;
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(300);
+    };
+    let meta: HTMLMetaElement;
+    beforeEach(() => {
+      meta = document.createElement("meta");
+      meta.name = "viewport";
+      meta.content = FIT;
+      document.head.appendChild(meta);
+    });
+    afterEach(() => meta.remove());
+
+    it("change `viewport-fit` un instant, le rend, et relève la fenêtre après", () => {
+      const { stop } = setup();
+      rotate();
+      expect(meta.content).toContain("viewport-fit=auto");
+      height = 390;
+      vi.advanceTimersByTime(600);
+      expect(meta.content).toBe(FIT);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toMatchObject({ trigger: "redimensionné", refit: true, before: { inner: 0 }, after: { inner: 390 } });
+      vi.advanceTimersByTime(100_000);
+      expect(reports).toHaveLength(1);
+      stop();
+    });
+
+    it("restée nulle : un seul essai, puis ce qui a précédé son retour", () => {
+      const { stop } = setup();
+      rotate();
+      vi.advanceTimersByTime(600);
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(1000);
+      expect(meta.content).toBe(FIT);
+      window.dispatchEvent(new Event("pause"));
+      height = 390;
+      vi.advanceTimersByTime(500);
+      expect(reports.at(-1)).toMatchObject({ trigger: "remise", last: "pause", before: { inner: 390 } });
+      expect(reports).toHaveLength(2);
+      stop();
+    });
+
+    it("une hauteur seulement trop basse n'y touche pas", () => {
+      const { stop } = setup();
+      height = 500;
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(300);
+      expect(meta.content).toBe(FIT);
+      stop();
+    });
+  });
 });

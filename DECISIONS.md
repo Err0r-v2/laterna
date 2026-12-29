@@ -12306,3 +12306,28 @@ n'y paraître qu'à la relecture suivante. Avec `CINE_BACKGROUND_JOBS=off`, rien
 **Tests.** `playback-progress-route`, `libraryWatch`, `libraryArrival`, `useCatalogueRefresh`, `maintenance-route`, `jellyfin-client-listes`, `background-jobs`.
 
 **Origine.** D'après une proposition d'Err0r-v2 : l'idée, la version opaque et l'annonce reprise par `catalogueRefresh` viennent de là.
+
+## 212. Un sous-titre du conteneur se lit dans le fichier, pas par Jellyfin (29/12/2026)
+
+**Règle.** La route des sous-titres (`stream/subtitle/[itemId]`) lit elle-même une piste de texte d'un Matroska, réplique par
+réplique, d'après l'index du fichier. Jellyfin ne sert plus que de repli : fichier hors de portée, autre conteneur, piste sans
+index, ou moindre doute sur la piste.
+
+**Pourquoi.** Sur *Mission : Impossible* (79 Go), les quatre sous-titres demandés pendant une version allégée ont reçu 404 : aucun
+texte choisi n'arrivait. Jellyfin 12.4 extrait toutes les pistes d'un coup en relisant tout le fichier, et compte les pistes sans
+celles en images, qu'il ne liste pas : il désignait une PGS à la place du français complet, et l'extraction échouait entière. 65
+titres ont ce décalage ; et sur tout gros fichier, relire l'ensemble dépasse de toute façon le délai de la route. La même piste
+(1 729 répliques) se lit par l'index en une quinzaine de secondes, disque froid, sans lecture d'avance.
+
+- **Une seule fonction** : `containerSubtitleVtt` (`src/lib/containerSubtitles.ts`). Appelante : la route, donc le lecteur natif en
+  version allégée, le lecteur serveur, AirPlay, Chromecast et le hors-ligne.
+- **La bonne piste** (`textTrackFor`) : même rang parmi les pistes de texte ; un nombre différent ou deux langues qui se
+  contredisent rendent `null`, jamais une voisine.
+- **Le bon fichier** (`localFileOf`) : la fin du chemin de Jellyfin sous nos racines, à la même taille à l'octet près.
+- **Mémoire** : les pistes de douze fichiers ; après la première demandée, les autres sont lues d'avance (6 000 répliques au plus).
+- **La position en haut** voyage en réglage WebVTT (`TOP_CUE_SETTING`), que `parseSubtitles` rend à sa forme d'origine.
+
+**Voulu.** La génération de sous-titres, le récapitulatif et l'analyse des pistes présentes demandent encore à Jellyfin. Un
+sous-titre posé à côté du film aussi : il le convertit bien.
+
+**Tests.** `container-subtitles.test.ts`, `repliques-index.test.ts`.

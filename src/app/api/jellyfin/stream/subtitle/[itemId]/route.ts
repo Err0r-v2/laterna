@@ -11,6 +11,7 @@ import { assertVisible } from "@/lib/itemVisibility";
 import { syncForSubtitleStream } from "@/lib/subtitleSync/serve";
 import { rewriteVttTimes } from "@/lib/subtitleSync";
 import { readBoundedText } from "@/lib/relayBody";
+import { containerSubtitleVtt } from "@/lib/containerSubtitles";
 
 type SubtitleParams = { params: Promise<{ itemId: string }> };
 
@@ -103,10 +104,13 @@ async function subtitle(req: NextRequest, { params }: SubtitleParams, notePass: 
   }
 
   try {
+    // Une piste du conteneur, lue par nous quand on le peut : Jellyfin relit tout le fichier, et se trompe de piste
+    // quand des sous-titres en images la précèdent (§212). `null` : à lui, comme avant.
+    const own = req.nextUrl.searchParams.get("external") === "1" ? null : await containerSubtitleVtt(itemId, mediaSourceId!, Number(index));
     // Témoin du coupe-circuit (10/12/2026, F79) : la première extraction d'une piste d'un gros fichier
     // peut dépasser son délai, et deux de ces délais, demandés par n'importe quel compte, ouvraient le
     // disjoncteur de toute la maison — voir `relayJellyfinFetch`.
-    const res = await relayJellyfinFetch(target, {
+    const res = own !== null ? new Response(own) : await relayJellyfinFetch(target, {
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(EXTRACT_TIMEOUT_MS)]),
       headers: jellyfinAuthHeaders(config.jellyfin.apiKey),
     });
