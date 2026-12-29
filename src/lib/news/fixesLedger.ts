@@ -2019,6 +2019,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.73",
+    version: "10.81.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur certains films, un sous-titre choisi pendant une version allégée ne s'affichait pas. Il apparaît maintenant, au bon moment.",
+        en: "On some films, a subtitle chosen during a lighter version did not show. It now appears, at the right moment.",
+        es: "En algunas películas, un subtítulo elegido durante una versión aligerada no se mostraba. Ahora aparece, en el momento justo.",
+        de: "Bei manchen Filmen wurde ein Untertitel, der während einer leichteren Version gewählt wurde, nicht angezeigt. Er erscheint jetzt, im richtigen Moment.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
