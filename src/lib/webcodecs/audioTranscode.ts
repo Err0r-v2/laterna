@@ -27,6 +27,7 @@ import { audioConfigFor } from "./codecConfig";
 import { containerAccepts } from "./mseSource";
 import { extractAudioSpecificConfig, opusSampleEntry, parseAacConfig } from "./mp4SampleEntries";
 import { pcmTrackKnown } from "./pcmAudio";
+import { vorbisTranscodable } from "./vorbisAudio";
 
 /** AAC-LC. The one encoder both an iPhone and a desktop browser were measured to offer. */
 const TARGET_CODEC = "mp4a.40.2";
@@ -154,6 +155,7 @@ export function audioDecoderExists(track: MatroskaTrack): boolean {
 
 export function transcodableAudio(track: MatroskaTrack): boolean {
   if (track.codecId === "A_OPUS") return (track.audio?.channels ?? 2) <= 2;
+  if (track.codecId === "A_VORBIS") return vorbisTranscodable(track);
   // Le MP3 (29/12/2026) : décodé par l'AudioDecoder du navigateur (ownAudio.ts), le seul décodeur qu'il ait ici.
   // Là où cette API manque, la piste reste refusée comme avant — et ne passe pas, au choix de la piste
   // d'ouverture, devant une piste qui, elle, se lit.

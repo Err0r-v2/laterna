@@ -25,6 +25,7 @@ import { openAc3DtsDecoder } from "./truehd/truehdDecoder";
 import { noteLumenFacts } from "./lumenFacts";
 import { streamInfoHeader } from "./flacHeader";
 import { pcmBlocks } from "./pcmAudio";
+import { VORBIS_LEAD_S, vorbisOpener } from "./vorbisAudio";
 
 /** Combien de son par message au worker : un quart de seconde, comme le TrueHD (truehdAudio.ts). */
 const BATCH_S = 0.25;
@@ -89,6 +90,7 @@ export function codecNamesFor(codecId: string, codecPrivate: Uint8Array | null):
   if (codecId === "A_DTS" || codecId.startsWith("A_DTS/")) return { name: "dts", webCodecs: "dtsc" };
   if (codecId === "A_FLAC") return { name: "flac", webCodecs: "flac" };
   if (codecId === "A_OPUS") return { name: "opus", webCodecs: "opus" };
+  if (codecId === "A_VORBIS") return { name: "vorbis", webCodecs: "vorbis" };
   // MP3 : l'AudioDecoder du navigateur, comme mediabunny (*The Leftovers* VF, 19/11/2026).
   if (codecId === "A_MPEG/L3") return { name: "mp3", webCodecs: "mp3" };
   // PCM : une simple conversion d'octets, ici (`pcmOpener`), comme mediabunny la faisait en JavaScript.
@@ -121,6 +123,8 @@ function webCodecsOpener(config: AudioDecoderConfig) {
         waiting?.();
         waiting = null;
         try {
+          // Une trame vide n'a pas de son, et Firefox lève à sa lecture.
+          if (data.numberOfFrames === 0) return;
           const ts = data.timestamp / 1e6;
           // Chromium ne respecte pas un instant de paquet négatif : on recale sur le premier envoyé.
           if (offset === null) offset = expectedFirst !== null ? expectedFirst - ts : 0;
@@ -310,18 +314,19 @@ export async function openOwnAudioTrack(source: ByteSource, file: MatroskaFile, 
   } else if (names.name === "flac") {
     opener = flacOpener(config);
     decoderName = "flac";
-  } else if (names.name === "opus" || names.name === "aac" || names.name === "mp3") {
+  } else if (names.name === "opus" || names.name === "aac" || names.name === "mp3" || names.name === "vorbis") {
     // Demandé au navigateur avant d'ouvrir, comme `canDecode` le faisait : un AAC refusé repart alors
     // vers le décodeur AAC en WebAssembly (softwareAudio.ts), au lieu d'échouer en pleine lecture.
     const Decoder = (globalThis as { AudioDecoder?: typeof AudioDecoder }).AudioDecoder;
     const answer = Decoder ? await Decoder.isConfigSupported(config).catch(() => null) : null;
     if (!answer?.supported) throw withCode("audio-conversion-failed", new Error(`le décodeur logiciel refuse ${names.name}`));
-    opener = webCodecsOpener(config);
+    opener = names.name === "vorbis" ? vorbisOpener(webCodecsOpener(config), sampleRate) : webCodecsOpener(config);
     decoderName = "navigateur";
   } else {
     throw withCode("audio-conversion-failed", new Error(`aucun décodeur pour ${names.name}`));
   }
   const stats = newAudioDemuxStats();
+  const lead = names.name === "vorbis" ? VORBIS_LEAD_S : 0;
   if (!decoderName.startsWith("ffmpeg-")) noteLumenFacts({ decoder: decoderName });
   return {
     format: { sampleRate, numberOfChannels },
@@ -329,7 +334,7 @@ export async function openOwnAudioTrack(source: ByteSource, file: MatroskaFile, 
       // Un saut ailleurs abandonne cette lecture par `return()` : levé tout de suite, pour que la
       // lecture des paquets cesse au tour suivant au lieu de chercher encore.
       const cancel = { stopped: false };
-      const read = audioPacketsFrom(source, file, trackNumber, fromSeconds, stats, cancel);
+      const read = audioPacketsFrom(source, file, trackNumber, fromSeconds - lead, stats, cancel);
       const packets = names.name === "pcm" ? pcmBlocks(read, (numberOfChannels * (track.audio?.bitDepth ?? 16)) / 8, sampleRate) : read;
       return stoppable(decodedFrom(packets, opener, fromSeconds, sampleRate, cancel, numberOfChannels), cancel);
     },

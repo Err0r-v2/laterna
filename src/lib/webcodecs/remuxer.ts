@@ -38,6 +38,7 @@ import { trace } from "./trace";
 import type { DialogueMode } from "./dialogueEnhance";
 import { diagInterval, diagNow } from "./playbackDiagnosis";
 import { containerAccepts } from "./mseSource";
+import { askVorbis } from "./vorbisAudio";
 import { createSampleReader, type MediaSampleReader } from "./mediaFile";
 import type { ByteSource } from "./byteSource";
 
@@ -577,6 +578,7 @@ export function deliveredAudio(track: MatroskaTrack): DeliveredAudio {
  * pour la piste retenue. Quelques `isConfigSupported`, rien de lu dans le fichier.
  */
 export async function primeAudioDelivery(file: MatroskaFile): Promise<void> {
+  for (const track of file.tracks) await askVorbis(track);
   for (const track of file.tracks) {
     if (track.type !== "audio" || audioDelivery(track) !== "transcode") continue;
     try {
