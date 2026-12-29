@@ -1950,7 +1950,7 @@ export function ExperimentalPlayerHost({
     };
 
     /**
-     * Un AAC à PCE copié tel quel que ce navigateur refuse, avant toute image de ce pipeline : la
+     * Un AAC à PCE (ou un AC-3, un E-AC-3, un FLAC) copié tel quel que ce navigateur refuse, avant toute image de ce pipeline : la
      * réponse est gardée (`takePceCopyRefusal`) et le pipeline reconstruit une seule fois en le
      * décodant ; le lecteur serveur ne vient qu'après (DECISIONS.md §62). Écrit une fois pour ses
      * deux appelants — l'erreur du moteur et l'échec de l'ouverture — dont la garde avait déjà dû
@@ -1968,8 +1968,10 @@ export function ExperimentalPlayerHost({
         if (!lifecycle.mayRebuild()) return true;
         pceRebuildRef.current = true;
         const at = positionRef.current || startSeconds;
-        reportPlayback("rebuild", rebuildLine(describeFileRef.current(), `copie AAC à PCE ${refused} — ${message}`, at));
-        restart(at, "copie AAC à PCE refusée par le navigateur, décodée à la place");
+        // Un AC-3, un E-AC-3 ou un FLAC copié suit la même reprise depuis le 29/12/2026 : le journal ne le dit pas AAC.
+        const copy = pceDecisionFacts().aacPcePlan === "copy" ? "copie AAC à PCE" : "copie du son";
+        reportPlayback("rebuild", rebuildLine(describeFileRef.current(), `${copy} ${refused} — ${message}`, at));
+        restart(at, `${copy} refusée par le navigateur, décodée à la place`);
         return true;
       }
       return false;

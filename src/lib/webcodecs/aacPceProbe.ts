@@ -116,16 +116,61 @@ function readRefusals(): string[] {
  */
 const refusedHere = new Set<string>();
 
+/**
+ * Les codecs copiés sur la foi de `isTypeSupported`, et que la chaîne sait décoder si le navigateur a
+ * menti (29/12/2026). L'AAC ordinaire et l'Opus n'en sont pas : rien ici ne les décode à la place.
+ */
+const CODEC_COPIES = new Set(["A_AC3", "A_EAC3", "A_FLAC"]);
+type CopiedTrack = { codecId: string; audio?: { channels: number; sampleRate: number } };
+const codecKey = (track: CopiedTrack) => `${track.codecId}/${track.audio?.channels ?? 0}/${track.audio?.sampleRate ?? 0}`;
+
+/** La piste AC-3, E-AC-3 ou FLAC que le pipeline qui s'ouvre copie, jusqu'à sa première image. */
+let codecCopy: string | null = null;
+/** Le navigateur a refusé son tampon audio, ou ce qu'on y mettait — voir `noteAudioRefused`. */
+let audioRefused = false;
+/** Lu une fois par page : la question est posée à chaque classement de pistes. */
+let storedRefusals: string[] | null = null;
+
+/** Cette piste, que le navigateur dit prendre, a-t-elle déjà été refusée ici (même codec, canaux, fréquence, même build) ? */
+export function codecCopyRefused(track: CopiedTrack): boolean {
+  if (!CODEC_COPIES.has(track.codecId)) return false;
+  return refusedHere.has(codecKey(track)) || (storedRefusals ??= readRefusals()).includes(codecKey(track));
+}
+
+/** Ce que copie le pipeline qui s'ouvre ; `null` quand son son est ré-encodé, ou absent. */
+export function noteCodecCopy(track: CopiedTrack | null): void {
+  codecCopy = track && CODEC_COPIES.has(track.codecId) ? codecKey(track) : null;
+  audioRefused = false;
+}
+
+/**
+ * Le tampon audio vient d'être refusé, à sa création ou à un envoi. Dit par `MseSource`, qui sait de quel
+ * tampon il s'agit : la phrase de l'erreur ne le nomme pas, et ne change pas.
+ */
+export function noteAudioRefused(): void {
+  audioRefused = true;
+}
+
+/**
+ * La panne désigne-t-elle le son ? Le tampon audio refusé, ou le message que l'élément cite « … » quand il
+ * nomme le décodeur audio (Chrome, Firefox). Le « Media failed to decode » de Safari ne nomme personne :
+ * rien n'est alors reproché au son, et un message qui parle de vidéo l'innocente toujours.
+ */
+function blamesAudio(message: string | undefined): boolean {
+  const said = /élément code \d+ « ([^»]*)/.exec(message ?? "")?.[1] ?? "";
+  if (/video/i.test(said)) return false;
+  return audioRefused || /audio/i.test(said);
+}
+
 function shapeRefused(asc: Uint8Array): boolean {
   const key = shapeKey(asc);
   return refusedHere.has(key) || readRefusals().includes(key);
 }
 
-function rememberShapeRefusal(asc: Uint8Array): void {
-  refusedHere.add(shapeKey(asc));
+function rememberRefusal(key: string): void {
+  refusedHere.add(key);
   try {
     const shapes = readRefusals();
-    const key = shapeKey(asc);
     if (!shapes.includes(key)) shapes.push(key);
     localStorage.setItem(REFUSALS_KEY, JSON.stringify({ build: APP_BUILD, shapes: shapes.slice(-32) }));
   } catch {
@@ -189,15 +234,25 @@ export function isPceRefusalMessage(message: string): boolean {
  * La copie d'un PCE vient d'être refusée par le navigateur avant la première image : vrai une seule
  * fois — le refus est gardé pour CETTE forme (et ce build), et la reconstruction qui suit décode.
  * `message`, la panne : seul un refus de source ou d'envoi compte (`isPceRefusalMessage`).
+ *
+ * Même réponse, depuis le 29/12/2026, pour un AC-3, un E-AC-3 ou un FLAC copié — un nom gardé, pour qu'un
+ * hôte qui l'appelle déjà en profite sans rien changer. La panne doit alors désigner le son (`blamesAudio`).
  */
 export function takePceCopyRefusal(message?: string): boolean {
+  if (codecCopy) {
+    const copied = codecCopy;
+    const blamed = blamesAudio(message);
+    noteCodecCopy(null);
+    if (blamed) rememberRefusal(copied);
+    return blamed;
+  }
   if (!pceCopyInEffect) return false;
   pceCopyInEffect = false;
   if (message !== undefined && !isPceRefusalMessage(message)) {
     pceCopyAsc = null;
     return false;
   }
-  if (pceCopyAsc) rememberShapeRefusal(pceCopyAsc);
+  if (pceCopyAsc) rememberRefusal(shapeKey(pceCopyAsc));
   pceCopyAsc = null;
   pendingFallback = "copie refusée → décodage";
   return true;
@@ -205,6 +260,7 @@ export function takePceCopyRefusal(message?: string): boolean {
 
 /** La copie d'un PCE a donné une image : rien à retenir hors Chromium — c'est le comportement par défaut. */
 export function notePceCopyWorked(): void {
+  noteCodecCopy(null);
   if (!pceCopyInEffect) return;
   pceCopyInEffect = false;
   pceCopyAsc = null;
@@ -355,6 +411,8 @@ export const __testing = {
     lastPceDecision = null;
     legacyDropped = false;
     refusedHere.clear();
+    noteCodecCopy(null);
+    storedRefusals = null;
   },
   STORAGE_KEY,
   REFUSALS_KEY,
