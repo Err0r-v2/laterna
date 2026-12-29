@@ -11250,6 +11250,14 @@ identiques à celles de 10.62.2, d'avant Lumen.
 décodeurs AC-3, E-AC3 et DTS sont les mêmes à l'octet entre les deux versions, et `audio-ref-bench` redonne la
 référence du 19/11/2026 sur ses 143 pistes, plus 82 autres (DTS-HD, DTS:X, Atmos, FLAC) avant et après.
 
+**Le MP3 se lit** (29/12/2026). `ownAudio.ts` savait l'ouvrir depuis le 19/11/2026, pour couvrir ce que mediabunny décodait,
+mais `transcodableAudio` ne le nommait pas : la piste partait au lecteur serveur. Elle est maintenant décodée par
+l'AudioDecoder du navigateur puis ré-encodée partout, jamais copiée (Chromium refuse le MP3 dans un MP4 ; un seul
+chemin à tenir). Sans AudioDecoder, elle reste refusée, et ne passe pas devant une piste lisible. Mesuré sur un bip calé
+sur un éclair, Chromium, Firefox et WebKit de Playwright : le `CodecDelay` du Matroska est retranché (`encoderDelayUs`,
+sinon 23 à 25 ms de retard), aucun instant négatif ne va au décodeur et le son part à l'encodeur par 1 024 échantillons
+(`mp3Blocks.ts`) — deux défauts du WebKit de Linux. Le MP2 reste refusé. Tests : `webcodecs-mp3`.
+
 ## 198. Le tri de la bibliothèque : ce qui n'a jamais été ouvert, qui l'a demandé, et la suppression complète (19/11/2026)
 
 **La règle.** Infrastructure → Tri (`/tri`, administrateur seul : `ADMIN_ONLY_PAGES`, `ADMIN_ONLY_READS`, et

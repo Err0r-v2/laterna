@@ -21,6 +21,7 @@ import {
   type PacketDecoder,
   type RawFrame,
 } from "./audioDemux";
+import { inAacBlocks } from "./mp3Blocks";
 import { openAc3DtsDecoder } from "./truehd/truehdDecoder";
 import { noteLumenFacts } from "./lumenFacts";
 import { streamInfoHeader } from "./flacHeader";
@@ -110,6 +111,9 @@ function webCodecsOpener(config: AudioDecoderConfig) {
     let expectedFirst: number | null = null;
     let offset: number | null = null;
     let waiting: (() => void) | null = null;
+    // Le MP3 commence avant 0 (le retard de son encodeur), et le décodeur de WebKit sous Linux mélange alors les
+    // morceaux du son qu'il rend. Ses instants partent donc de 0 ; `offset` remet les vrais (29/12/2026).
+    let lift: number | null = config.codec === "mp3" ? null : 0;
     const decoder = new AudioDecoder({
       output: (data) => {
         // Une place se libère aussi quand une trame sort : un navigateur sans l'évènement `dequeue`
@@ -143,7 +147,8 @@ function webCodecsOpener(config: AudioDecoderConfig) {
     return {
       decode: async (p: DemuxedAudioPacket) => {
         expectedFirst ??= p.timestamp;
-        decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: Math.round(p.timestamp * 1e6), duration: Math.round(p.duration * 1e6), data: p.data }));
+        lift ??= Math.max(0, -p.timestamp);
+        decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: Math.round((p.timestamp + lift) * 1e6), duration: Math.round(p.duration * 1e6), data: p.data }));
         // Pas plus de huit paquets en attente : le décodé sort au fil de la lecture, pas d'un bloc.
         while (decoder.decodeQueueSize > 8) await new Promise<void>((resolve) => (waiting = resolve));
       },
@@ -323,12 +328,13 @@ export async function openOwnAudioTrack(source: ByteSource, file: MatroskaFile, 
       // Un saut ailleurs abandonne cette lecture par `return()` : levé tout de suite, pour que la
       // lecture des paquets cesse au tour suivant au lieu de chercher encore.
       const cancel = { stopped: false };
-      return stoppable(decodedFrom(audioPacketsFrom(source, file, trackNumber, fromSeconds, stats, cancel), opener, fromSeconds, sampleRate, cancel, numberOfChannels), cancel);
+      const decoded = decodedFrom(audioPacketsFrom(source, file, trackNumber, fromSeconds, stats, cancel), opener, fromSeconds, sampleRate, cancel, numberOfChannels);
+      return stoppable(names.name === "mp3" ? inAacBlocks(decoded) : decoded, cancel);
     },
     stats,
     decoder: decoderName,
   };
 }
 
-/** Pour les tests : les ouvreurs qui ne passent ni par le worker ni par le navigateur. */
-export const __testing = { flacOpener, pcmOpener };
+/** Pour les tests : les ouvreurs qui ne passent pas par le worker. */
+export const __testing = { flacOpener, pcmOpener, webCodecsOpener };

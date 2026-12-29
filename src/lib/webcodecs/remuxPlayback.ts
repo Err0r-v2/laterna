@@ -923,7 +923,7 @@ export class RemuxPlayback {
   /**
    * « Améliorer les dialogues » aurait-il prise sur cette piste ? Oui si elle est déjà ré-encodée
    * (DTS, TrueHD… là où le navigateur ne les prend pas), ou si notre chaîne sait la décoder pour la
-   * ré-encoder (`dialogueCanShape`). Non pour un AAC 5.1 ou un MP3 copiés : le menu le dit.
+   * ré-encoder (`dialogueCanShape`). Non pour un Opus 5.1 copié : le menu le dit.
    */
   canShapeDialogue(trackNumber: number): boolean {
     const track = this.file.tracks.find((t) => t.number === trackNumber && t.type === "audio");

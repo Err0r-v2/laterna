@@ -501,7 +501,7 @@ export function audioDelivery(track: MatroskaTrack, file?: MatroskaFile, options
  *   **désordonné sur Chromium** (L Rs C R Ls LFE). Donc jusqu'à trois canaux partout, le 5.1 sur
  *   Gecko seulement ; ailleurs il reste copié (CLAUDE.md, « ne pas parier sur l'ordre des
  *   canaux »). Safari n'est pas concerné : l'Opus multicanal y part au lecteur serveur.
- * Le reste (MP3, Vorbis, PCM) reste copié.
+ * Le reste (Vorbis, PCM) reste copié ; le MP3, jamais copié, passe toujours par le ré-encodage.
  */
 export function dialogueCanShape(track: MatroskaTrack): boolean {
   const channels = track.audio?.channels ?? 2;
@@ -910,7 +910,7 @@ export class Remuxer {
   }
 
   /**
-   * Rouvrir comblerait-il ce silence ? Non pour une piste que notre chaîne ne ré-encode pas (MP3, Vorbis,
+   * Rouvrir comblerait-il ce silence ? Non pour une piste que notre chaîne ne ré-encode pas (Vorbis,
    * AAC 7.1), ni quand un pipeline l'a déjà demandé et que celui-ci copie encore : le suivant copierait
    * de même, et trois reconstructions identiques useraient le budget de l'hôte.
    */

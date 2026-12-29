@@ -62,6 +62,8 @@ export interface MatroskaTrack {
   isHearingImpaired: boolean;
   isEnabled: boolean;
   defaultDurationNs: number | null;
+  /** Le retard de l'encodeur (`CodecDelay`), à retrancher des instants de la piste. Suivi pour le MP3 seulement : `encoderDelayUs`, audioDemux.ts. */
+  codecDelayNs?: number;
   /**
    * `displayWidth` et `displayHeight` : la taille d'affichage que dit le conteneur, dans son unité —
    * seul leur rapport compte. `pixelAspect` : la paire `pasp` d'un MP4, telle quelle. Voir
@@ -351,6 +353,9 @@ async function parseTrackEntry(source: ByteSource, start: number, end: number, u
         break;
       case ID.DefaultDuration:
         track.defaultDurationNs = readUint(await payload(source, el));
+        break;
+      case ID.CodecDelay:
+        track.codecDelayNs = readUint(await payload(source, el));
         break;
       case ID.ContentEncodings: {
         const stripped = await readStrippedHeader(source, el.offset, el.offset + (el.size ?? 0));

@@ -153,6 +153,10 @@ export function audioDecoderExists(track: MatroskaTrack): boolean {
 
 export function transcodableAudio(track: MatroskaTrack): boolean {
   if (track.codecId === "A_OPUS") return (track.audio?.channels ?? 2) <= 2;
+  // Le MP3 (29/12/2026) : décodé par l'AudioDecoder du navigateur (ownAudio.ts), le seul décodeur qu'il ait ici.
+  // Là où cette API manque, la piste reste refusée comme avant — et ne passe pas, au choix de la piste
+  // d'ouverture, devant une piste qui, elle, se lit.
+  if (track.codecId === "A_MPEG/L3") return typeof (globalThis as { AudioDecoder?: unknown }).AudioDecoder === "function";
   // L'AAC se copie partout — sauf un PCE que ce navigateur ne prend pas et qu'aucune configuration
   // standard ne décrit (DECISIONS.md §62) : décodé par l'AudioDecoder du navigateur, comme l'Opus
   // (ownAudio.ts).

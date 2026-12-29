@@ -349,7 +349,7 @@ flowchart TB
     RX --> AQ{"Audio — deliveredAudio<br/>can it cross MediaSource as-is?"}
     AQ -->|"yes"| ACP["Copied bit for bit<br/>AAC · AC-3 · E-AC-3 · FLAC · Opus, per browser"]
     AQ -->|"no"| SWA["softwareAudio.ts — SoftwareAudioTrack<br/>samples(from) → Float32 planes"]
-    AQ -->|"nothing carries it: MP2, MP3, Vorbis, PCM"| FALL
+    AQ -->|"nothing carries it: MP2, Vorbis, PCM"| FALL
 
     subgraph ACHAIN["Sound decoded in the tab — §197"]
         direction TB
@@ -1512,10 +1512,13 @@ as the TrueHD module but in a worker instance of its own (one worker per module,
 `truehd/truehdDecoder.ts`: a film with only AC-3 never loads the TrueHD one); libFLAC (`flacOpener`,
 `ownAudio.ts`); the browser's own `AudioDecoder` for mono and stereo Opus and for an AAC with a PCE on
 Chromium. Packets come from the player's own container reader (`audioDemux.ts`), the one that already
-serves the picture (DECISIONS §197). `ownAudio.ts` can also open MP3 (browser decoder) and PCM (a byte
-conversion), but the player never asks it to: neither is in `transcodableAudio`, nor copied
+serves the picture (DECISIONS §197). MP3 also goes through the browser's `AudioDecoder`, then the
+re-encoder, never copied: its Matroska `CodecDelay` is subtracted (`encoderDelayUs`), its timestamps reach
+the decoder from 0 (`lift`, `ownAudio.ts`) and its sound is regrouped by 1024 samples (`mp3Blocks.ts`);
+without `AudioDecoder` it goes to the server player. `ownAudio.ts` can also open PCM (a byte
+conversion), but the player never asks it to: it is not in `transcodableAudio`, nor copied
 (`audioCodecString`), so such a track goes to the server player like MP2 and Vorbis — only
-`audio-ref-bench.spec.ts` decodes them.
+`audio-ref-bench.spec.ts` decodes it.
 
 The `start` line says which decoder produced the sound when a track was decoded (`lumenDecoder`:
 `ffmpeg-7.1.6-eac3`, `flac`, `navigateur`…, with `lumenThread` `worker` / `principal` and, on the main
