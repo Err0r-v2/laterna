@@ -136,7 +136,7 @@ play() {
       sh -c "npm init -y >/dev/null && npm i --no-audit --no-fund playwright@$PW_VERSION >/dev/null"
   fi
   # `--network host` + localhost : un contexte sécurisé, sans lequel ni AudioEncoder ni OPFS n'existent.
-  docker run --rm --name "cine-regress-pw-$sha" --network host --ipc host \
+  docker run --rm --name "cine-regress-pw-$sha" --network host --shm-size 2g \
     -v "$WORK/pw/node_modules:/w/node_modules:ro" \
     -v "$HERE:/tool:ro" -v "$CREDS:/creds.txt:ro" -v "$data/logs:/logs:ro" -v "$out:/out" \
     -e BASE="http://localhost:$PORT" -e PROFILES="${REGRESS_PROFILES:-chromium firefox webkit iphone}" \
