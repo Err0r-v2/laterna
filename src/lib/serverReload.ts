@@ -21,6 +21,7 @@
 import { readPlaybackQuality } from "@/lib/playbackQuality";
 import type { LighterStep } from "@/lib/slowLinkPolicy";
 import type { StableTakeover } from "@/lib/useStableFallback";
+import { parseCastSubtitle, type CastSubtitle } from "@/lib/castSubtitle";
 import { sceneCarryOf } from "@/lib/sceneMode";
 import { nativeHlsOpened } from "@/lib/nativeHlsOpened";
 
@@ -69,7 +70,9 @@ export interface ReloadCarry {
    * (`cast-reload`) au lieu de se faire passer pour un changement de piste — voir `relaunchCast`.
    */
   castRelaunch?: true;
-  /** La marche H.264 en cours au changement de piste (`changeAudio`) : la page rechargée la redemande d'emblée. */
+  /** Le sous-titre que cette diffusion incrustait : la page rechargée ne sait plus qu'elle diffuse, et la télé le perdait (§202). */
+  castSubtitle?: CastSubtitle;
+  /** La marche H.264, en cours (`changeAudio`) ou décidée par « Relancer » (§202) : la page rechargée la demande d'emblée. */
   videoH264Only?: true;
 }
 
@@ -169,6 +172,7 @@ export function parseReloadIntent(raw: string): PlayerReloadIntent | null {
     const carry = value.carry && typeof value.carry === "object" ? (value.carry as Record<string, unknown>) : undefined;
     const lighter = carry?.lighter as Record<string, unknown> | undefined;
     const direct = carry?.direct as Record<string, unknown> | undefined;
+    const castSubtitle = parseCastSubtitle(carry?.castSubtitle);
     return {
       itemId: value.itemId,
       title: typeof value.title === "string" ? value.title : "",
@@ -200,6 +204,7 @@ export function parseReloadIntent(raw: string): PlayerReloadIntent | null {
                 ? { scene: { watchedMs: Math.max(0, (carry.scene as { watchedMs: number }).watchedMs) } }
                 : {}),
               ...(carry.castRelaunch === true ? { castRelaunch: true as const } : {}),
+              ...(castSubtitle ? { castSubtitle } : {}),
               ...(carry.videoH264Only === true ? { videoH264Only: true as const } : {}),
             },
           }

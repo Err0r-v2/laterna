@@ -25,7 +25,7 @@ export function negotiationBody({
   codecSupport: CodecSupport;
   disableAudioCodecs: string[];
   castSession: boolean;
-  /** Le sous-titre à incruster dans l'image du téléviseur (AirPlay) — absent, le corps d'avant. */
+  /** Le sous-titre à incruster dans l'image du téléviseur (AirPlay), seulement pour une diffusion ou sa relance rechargée (§202). */
   castSubtitle?: CastSubtitle;
   nativeHls: boolean;
   bench: string | undefined;
@@ -53,10 +53,10 @@ export function negotiationBody({
      * récepteur ne voit rien de ce que la page dessine — et l'adresse revient absolue et
      * signée, puisque c'est lui qui ira la chercher, sans notre cookie.
      */
-    forCast: castSession,
+    forCast: castSession || castSubtitle !== undefined,
     // Incrusté dans l'image, puisqu'un téléviseur n'a souvent aucun menu pour choisir une piste du
     // manifeste (`castSubtitle.ts`).
-    ...(castSession && castSubtitle ? { burnSubtitle: castSubtitle } : {}),
+    ...(castSubtitle ? { burnSubtitle: castSubtitle } : {}),
     // Lets the server skip its manifest pre-warm for us — see the route. hls.js retries a
     // slow first manifest patiently; Safari's native pipeline does not, which is who that
     // pre-warm was built for.

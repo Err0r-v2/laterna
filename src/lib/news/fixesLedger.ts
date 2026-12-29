@@ -2045,6 +2045,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.83",
+    version: "10.83.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "En AirPlay, quand un téléviseur refuse un film, « Relancer la diffusion » lui envoie une version plus simple, en Full HD, et garde le sous-titre choisi.",
+        en: "With AirPlay, when a TV refuses a film, “Restart the cast” sends it a simpler Full HD version and keeps the chosen subtitle.",
+        es: "Con AirPlay, cuando un televisor rechaza una película, «Reiniciar la emisión» le envía una versión más sencilla en Full HD y conserva el subtítulo elegido.",
+        de: "Wenn ein Fernseher einen Film über AirPlay ablehnt, sendet „Übertragung neu starten“ ihm eine einfachere Full-HD-Version und behält den gewählten Untertitel bei.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

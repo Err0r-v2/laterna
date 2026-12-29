@@ -11444,7 +11444,18 @@ page rechargée rouvre le lecteur serveur pile à la position et le dit : `start
 chaque relance est un geste du spectateur, jamais une boucle, et elle ne consomme pas le rechargement de l'échelle ou
 du relais natif. Stockage refusé, ou hors WebKit : la relance dans la page d'avant (`cast-relaunch`).
 
-**Tests :** `PlayerHost-cycle-diffusion.test.tsx` (« Relancer » sur WebKit et hors WebKit, `cast-reload`),
+**Un téléviseur qui refuse l'image reçoit plus simple (29/12/2026).** « Relancer » redemandait l'image que le téléviseur
+venait de refuser : *I Play Rocky* (4K HDR10+), neuf diffusions, neuf échecs le 22/12. Au journal du proxy, le récepteur lit
+`master.m3u8` (200) et ne demande ni la liste ni un segment, avec le maître HDR comme avec le maître SDR à sous-titre incrusté ;
+l'iPhone lit le même flux. Le même récepteur prenait la 4K HDR jusqu'au 02/12, avec une version antérieure de son logiciel : cause
+probable, non prouvée. Un ancien récepteur webOS échoue autrement (le 19/12) : maître, liste et premier segment lus, puis code 3.
+Après un **code 3** (`MEDIA_ERR_DECODE`), « Relancer » prend donc la marche H.264 (§67, `videoH264Only`) : 1080p SDR, son AAC, gardée
+par les relances suivantes. Un autre code relance la même image, comme avant. Cette marche est plafonnée à 20 Mb/s
+(`H264_ONLY_MAX_BPS`, route de démarrage), partout où elle sert. Le sous-titre incrusté passe aussi le rechargement
+(`carry.castSubtitle`) : la page rechargée ne sait plus qu'elle diffuse, et le téléviseur le perdait. Au journal : `start`
+`why: "cast-reload"`, `trigger` « image refusée par le téléviseur ».
+
+**Tests :** `PlayerHost-cycle-diffusion.test.tsx` (« Relancer » sur WebKit et hors WebKit, `cast-reload`, code 3),
 `PlayerHost-gardes.test.tsx` (stockage refusé : relance dans la page, sélecteur rouvert), `sceneMode.test.tsx` (relecture de la marque).
 
 **Pas fait :** empêcher la route de tomber. Les quinze pertes de route de ce compte depuis octobre sont toutes arrivées
