@@ -23,6 +23,7 @@ import { audioLeadGapSeconds, rememberLeadGap, rememberedLeadGap, rememberShortT
 import { SilenceWatch } from "./audioDemux";
 import { initSegment, mediaSegment, type MuxSample, type MuxTrackInfo } from "./mp4Muxer";
 import { audioSampleEntryFor, isOpusHead, pixelAspectOf, videoSampleEntry } from "./mp4SampleEntries";
+import { vp9CodecString } from "./vp9Config";
 // `opusCopyConsidered` (DECISIONS.md §66) et `geckoEngine` : écrits ici jusqu'au 22/10/2026.
 import { geckoEngine, opusCopyConsidered } from "./browserEngine";
 import {
@@ -203,6 +204,7 @@ function videoCodecString(track: MatroskaTrack): string | null {
   if (track.codecId === "V_MPEGH/ISO/HEVC") return hevcCodecString(track.codecPrivate);
   if (track.codecId === "V_MPEG4/ISO/AVC") return avcCodecString(track.codecPrivate);
   if (track.codecId === "V_AV1") return av1CodecString(track.codecPrivate);
+  if (track.codecId === "V_VP9") return vp9CodecString(track.codecPrivate);
   return null;
 }
 

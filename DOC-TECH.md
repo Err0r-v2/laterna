@@ -345,7 +345,7 @@ flowchart TB
     MP4 --> SR
 
     SR --> RX["Remuxer — remuxer.ts<br/>segments cut on random access points · strayUnits · RASL dropped on a CRA restart"]
-    RX --> VID["Video — samples copied<br/>H.264 · HEVC · AV1 · HDR · Dolby Vision"]
+    RX --> VID["Video — samples copied<br/>H.264 · HEVC · AV1 · VP9 · HDR · Dolby Vision"]
     RX --> AQ{"Audio — deliveredAudio<br/>can it cross MediaSource as-is?"}
     AQ -->|"yes"| ACP["Copied bit for bit<br/>AAC · AC-3 · E-AC-3 · FLAC · Opus, per browser"]
     AQ -->|"no"| SWA["softwareAudio.ts — SoftwareAudioTrack<br/>samples(from) → Float32 planes"]
@@ -1228,7 +1228,7 @@ identical, and every sample's presentation time, size, file offset and sync flag
   same bytes a `<video>` given the URL would read before its first frame.
 - **Sample entries → Matroska codec ids**: `avc1`/`avc3` → `V_MPEG4/ISO/AVC` (`avcC`),
   `hvc1`/`hev1`/`dvh1`/`dvhe` → `V_MPEGH/ISO/HEVC` (`hvcC`; `dvcC`/`dvvC` → `dolbyVision`),
-  `av01` → `V_AV1`, `mp4a` → `A_AAC` (the AudioSpecificConfig out of `esds`) or `A_MPEG/L3`,
+  `av01` → `V_AV1`, `vp09` → `V_VP9` (`vp9Config.ts`), `mp4a` → `A_AAC` (the AudioSpecificConfig out of `esds`) or `A_MPEG/L3`,
   `ac-3`/`ec-3` → `A_AC3`/`A_EAC3` (no codec private, as in Matroska: the remuxer describes them
   from a frame), `Opus` → `A_OPUS` (`dOps` rewritten as the Ogg `OpusHead` Matroska keeps), `fLaC`
   → `A_FLAC` (`fLaC` + the `dfLa` blocks), `mlpa` → `A_TRUEHD`, `tx3g` → `S_TEXT/UTF8`. Anything

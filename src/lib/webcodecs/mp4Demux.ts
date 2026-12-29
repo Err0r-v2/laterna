@@ -426,8 +426,8 @@ function describeVisual(bytes: Uint8Array, entry: Box): SampleEntryDescription {
     case "av01":
       return { codecId: "V_AV1", codecPrivate: payload("av1C"), video };
     case "vp09":
-      // vpcC n'est pas le CodecPrivate d'un Matroska, et le VP9 porte tout en bande.
-      return { codecId: "V_VP9", codecPrivate: null, video };
+      // Absent ou sans niveau, il est refait depuis la première image clé (`completeVp9Config`).
+      return { codecId: "V_VP9", codecPrivate: payload("vpcC"), video };
     case "vp08":
       return { codecId: "V_VP8", codecPrivate: null, video };
     case "mp4v": {
