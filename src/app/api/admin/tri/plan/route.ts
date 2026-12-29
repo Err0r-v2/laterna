@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   if (!target) return NextResponse.json({ error: "titre invalide" }, { status: 400 });
   try {
     const title = (await triPayload()).titles.find((t) => t.kind === target.kind && t.id === target.id);
-    const plan = await planRemoval(target.kind, target.id, { jellyseerrMediaId: title?.jellyseerrMediaId ?? null, requests: title?.requests.length ?? 0 });
+    const plan = await planRemoval(target.kind, target.id, { jellyseerrMediaId: title?.jellyseerrMediaId ?? null, requests: title?.requests.length ?? 0 }, true);
     return NextResponse.json(plan);
   } catch (e) {
     logError("tri", e);

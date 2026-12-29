@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /**
  * Le tri de la bibliothèque (DECISIONS.md §198) — administrateur seul, lecture comprise (`proxy.ts` le
  * range dans `ADMIN_ONLY_READS`) : il nomme chaque demande de chaque compte et ce que chacun a vu.
- * `?force=1` recalcule au lieu de servir la collecte des dix dernières minutes.
+ * `?force=1` recalcule au lieu de servir la collecte des 60 dernières secondes.
  */
 export async function GET(req: NextRequest) {
   const session = await adminOnly(req);

@@ -12,7 +12,7 @@
 //  6. l'espace rendu, mesuré au disque (qBittorrent efface en arrière-plan : on attend qu'il bouge).
 // Laterna n'efface rien lui-même : le disque des médias est monté en lecture seule ici.
 import { dfStatsAsync } from "@/lib/diskUsage";
-import { MEDIA_ROOT } from "@/lib/media-paths";
+import { MOVIES_PATH, TV_PATH } from "@/lib/media-paths";
 import { qbittorrent } from "@/lib/clients/qbittorrent";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
@@ -60,7 +60,7 @@ export async function executeRemoval(input: {
         logError("tri", e, { step: name, title: plan.title });
       }
     };
-    const before = await dfStatsAsync(MEDIA_ROOT);
+    const before = await dfStatsAsync(input.kind === "movie" ? MOVIES_PATH : TV_PATH);
 
     if (plan.torrents.length) {
       await step("qbittorrent", async () => {
@@ -97,7 +97,7 @@ export async function executeRemoval(input: {
     if (before.total > 0) {
       for (let i = 0; i < 15; i++) {
         await new Promise((r) => setTimeout(r, 2000));
-        const after = await dfStatsAsync(MEDIA_ROOT);
+        const after = await dfStatsAsync(input.kind === "movie" ? MOVIES_PATH : TV_PATH);
         // Un `df` qui échoue rend -1 : la différence valait alors tout l'espace occupé, inscrit pour toujours au
         // registre des suppressions (24/12/2026). On garde la dernière mesure valable.
         if (after.total <= 0) continue;

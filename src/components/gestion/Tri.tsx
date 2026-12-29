@@ -49,7 +49,7 @@ const FLAG_FILTERS: FlagFilter[] = ["neverOpened", "documentary", "animationMovi
 /** Les tailles dans la langue de l'écran (« 56,5 Go »), comme le reste de la gestion. */
 function useSize(): (bytes: number) => string {
   const { locale } = useLocale();
-  return (bytes: number) => fmtSize(bytes, locale);
+  return (bytes: number) => bytes === 0 ? (locale.startsWith("fr") ? "0 o" : "0 B") : fmtSize(bytes, locale);
 }
 
 function useDates() {
@@ -128,6 +128,7 @@ type RemovalState =
 
 function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemoved: () => void }) {
   const size = useSize();
+  const fr = useLocale().locale.startsWith("fr");
   const [state, setState] = useState<RemovalState>({ step: "idle" });
   const [showFiles, setShowFiles] = useState(false);
 
@@ -212,11 +213,17 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
           <p className="text-lg font-semibold text-white">{plan.libraryFiles.length}</p>
         </div>
         <div className="rounded-lg bg-white/4 px-3 py-2">
-          <p className="text-xs text-subtle">{t("tri.remove.torrents")}</p>
-          <p className="text-lg font-semibold text-white">{plan.torrents.length}</p>
+          <p className="text-xs text-subtle">{plan.torrents.length ? t("tri.remove.torrents") : fr ? "Taille des fichiers" : "File size"}</p>
+          <p className="text-lg font-semibold text-white">{plan.torrents.length || size(plan.libraryFiles.reduce((sum, f) => sum + f.sizeBytes, 0))}</p>
         </div>
       </div>
 
+      {!!plan.retainedBytes && (
+        <p className="text-sm text-warning">
+          {fr ? `${size(plan.retainedBytes)} resteront sur le disque car un autre lien vers ces fichiers existe ailleurs.`
+            : `${size(plan.retainedBytes)} will remain on disk because these files are also linked elsewhere.`}
+        </p>
+      )}
       <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
         {plan.torrents.length > 0 && <li>{t("tri.remove.step.qbit", { n: plan.torrents.length })}</li>}
         <li>{t(title.kind === "movie" ? "tri.remove.step.radarr" : "tri.remove.step.sonarr")}</li>
@@ -673,7 +680,7 @@ export function Tri() {
   const size = useSize();
   const t = useT();
   const d = useDates();
-  const { data, error, isLoading, mutate } = useSWR<TriPayload>(TRI_KEY, fetcher, { revalidateOnFocus: false });
+  const { data, error, isLoading, mutate } = useSWR<TriPayload>(TRI_KEY, fetcher, { revalidateOnFocus: true, refreshInterval: 60_000 });
   const [tab, setTab] = useState<Tab>("titles");
   const [account, setAccount] = useState("");
   const [refreshing, setRefreshing] = useState(false);

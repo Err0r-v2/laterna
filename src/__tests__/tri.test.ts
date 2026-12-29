@@ -115,6 +115,12 @@ describe("plan de suppression", () => {
   ];
   const base = { torrents, historyHashes: new Set<string>(), index, jellyseerrMediaId: 7, requests: 1 };
 
+  it("sépare les octets conservés et libérables sans client torrent", () => {
+    const plan = buildPlan({ ...base, torrents: [], kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
+    expect(plan.retainedBytes).toBe(100);
+    expect(plan.freedBytesEstimate).toBe(1);
+  });
+
   it("emporte le seed et tous les cross-seeds, et rend tout l'espace", () => {
     const plan = buildPlan({ ...base, kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
     expect(plan.torrents.map((t) => t.hash[0]).sort()).toEqual(["a", "b", "c"]);

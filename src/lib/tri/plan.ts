@@ -15,8 +15,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { config } from "@/lib/config";
 import { fsSlots } from "@/lib/fsSlots";
-import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, TV_PATH } from "@/lib/media-paths";
+import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, SEED_MOVIES_PATH, SEED_TV_PATH, TV_PATH } from "@/lib/media-paths";
 import { qbittorrent, type QbTorrent } from "@/lib/clients/qbittorrent";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
@@ -162,7 +163,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     const local = localPath(content);
     // Ni une racine, ni un dossier de catégorie (enfant direct des partages) : ce serait les fichiers de
     // tous les torrents de la catégorie.
-    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH].includes(local) || local === path.join(SEEDS_PATH, t.category)) return [];
+    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH, SEED_MOVIES_PATH, SEED_TV_PATH].includes(local) || local === path.join(SEEDS_PATH, t.category)) return [];
     return filesUnder(local);
   };
 
@@ -197,6 +198,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
   const removedPaths = new Set<string>(libraryFiles.map((f) => f.path));
   for (const { t } of chosen.values()) for (const f of filesOfTorrent(t)) removedPaths.add(f.path);
   let freed = 0;
+  let retainedBytes = 0;
   const counted = new Set<string>();
   for (const p of removedPaths) {
     const f = byPath.get(p);
@@ -205,13 +207,14 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     const links = input.index.byInode.get(f.inode) ?? [f];
     const goneLinks = links.filter((l) => removedPaths.has(l.path)).length;
     if (goneLinks >= f.links) freed += f.size;
+    else if (titleInodes.has(f.inode)) retainedBytes += f.size;
   }
 
   const torrents = [...chosen.values()]
     .map(({ t, why }) => ({ hash: t.hash, name: t.name, category: t.category, sizeBytes: t.size, why }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size]), torrents.map((t) => t.hash)]))
+    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size, f.links]), torrents.map((t) => t.hash)]))
     .digest("hex")
     .slice(0, 16);
   return {
@@ -221,6 +224,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     libraryFiles: libraryFiles.map((f) => ({ path: f.path.slice(MEDIA_ROOT.length + 1), sizeBytes: f.size })),
     torrents,
     freedBytesEstimate: freed,
+    retainedBytes,
     jellyseerrMediaId: input.jellyseerrMediaId,
     requests: input.requests,
     fingerprint,
@@ -249,6 +253,11 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
     jellyseerrMediaId = media?.mediaInfo?.id ?? null;
   }
   const index = await diskIndex(freshDisk);
+  // Sans client torrent, seuls les liens de la bibliothèque sont retirés.
+  // Une configuration partielle ou un serveur en panne doit toujours bloquer le plan.
+  if (!config.qbittorrent.url.trim() && !config.qbittorrent.password) {
+    return buildPlan({ kind, id, title: item.title, folder, torrents: [], historyHashes: new Set<string>(), index, ...meta, jellyseerrMediaId });
+  }
   const [torrents, history] = await Promise.all([
     qbittorrent.getTorrents(),
     (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as { downloadId?: string }[]),
