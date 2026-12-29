@@ -62,7 +62,7 @@ export function makeFireWatchdog({
   setLinkSignal,
   unstableRef,
   linkMeterRef,
-  needBps,
+  streamNeedRef,
   nativeHls,
   directPlay,
   video,
@@ -86,7 +86,7 @@ export function makeFireWatchdog({
   setLinkSignal: Dispatch<SetStateAction<LinkSignal>>;
   unstableRef: RefObject<boolean>;
   linkMeterRef: RefObject<LinkMeter | null>;
-  needBps: number | null;
+  streamNeedRef: RefObject<number | null>;
   nativeHls: boolean;
   directPlay: boolean;
   /** L'élément du lecteur, lu seulement pour la ligne d'échec (`elementFacts`). */
@@ -112,6 +112,7 @@ export function makeFireWatchdog({
     if (linkWatch.current) clearInterval(linkWatch.current);
     linkWatch.current = null;
     setLinkSignal(NO_LINK_SIGNAL);
+    const needBps = streamNeedRef.current;
     let slow: ReturnType<typeof slowLinkVerdict> = null;
     try {
       // Jamais pendant une coupure (hls.js réessaie, ou le navigateur est hors ligne) : une coupure
@@ -174,7 +175,7 @@ export function startLinkWatch({
   errorRef,
   linkMeterRef,
   measureStartRef,
-  needBps,
+  streamNeedRef,
   unstableRef,
   autoLighterRef,
   runner,
@@ -189,7 +190,7 @@ export function startLinkWatch({
   errorRef: RefObject<string | null>;
   linkMeterRef: RefObject<LinkMeter | null>;
   measureStartRef: RefObject<number>;
-  needBps: number | null;
+  streamNeedRef: RefObject<number | null>;
   unstableRef: RefObject<boolean>;
   autoLighterRef: RefObject<boolean>;
   runner: SlowLinkRunner;
@@ -212,7 +213,7 @@ export function startLinkWatch({
     const elapsed = Math.min(Date.now() - measureStartRef.current, 20_000 - 1);
     const { advice, action } = decideOpening({
       measure,
-      needBps,
+      needBps: streamNeedRef.current,
       elapsedMs: elapsed,
       unstable: unstableRef.current,
       auto: autoLighterRef.current,

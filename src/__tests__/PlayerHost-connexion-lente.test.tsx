@@ -216,6 +216,46 @@ async function trickle(bytesPerSecond: number | ((t: number) => number), seconds
 }
 
 describe("le chien de garde des 20 s", () => {
+  it.each([["Transcode", 100], ["DirectStream", 3.9]] as const)(
+    "%s : le chien de garde utilise les segments mesurés uniquement en transcodage", async (method, needMbps) => {
+      writePlaybackQuality("original");
+      reponse.playbackInfo.playMethod = method;
+      try {
+        await mounted();
+        act(() => {
+          for (const sn of [0, 1]) {
+            for (const cb of fake.listeners.get("hlsFragLoaded") ?? []) {
+              cb("hlsFragLoaded", { frag: { type: "main", sn, level: 0, cc: 0, duration: 6 }, payload: { byteLength: 75_000_000 } });
+            }
+          }
+        });
+        await trickle(40_000, 21);
+        expect(reported.find((r) => r.kind === "error")?.fields.needMbps).toBe(needMbps);
+      } finally {
+        reponse.playbackInfo.playMethod = "DirectStream";
+      }
+    }
+  );
+
+  it("Transcode : une scène calme ne fait pas descendre le besoin sous l'estimation de l'ouverture", async () => {
+    writePlaybackQuality("original");
+    reponse.playbackInfo.playMethod = "Transcode";
+    try {
+      await mounted();
+      act(() => {
+        for (const sn of [0, 1]) {
+          for (const cb of fake.listeners.get("hlsFragLoaded") ?? []) {
+            cb("hlsFragLoaded", { frag: { type: "main", sn, level: 0, cc: 0, duration: 6 }, payload: { byteLength: 750_000 } });
+          }
+        }
+      });
+      await trickle(40_000, 21);
+      expect(reported.find((r) => r.kind === "error")?.fields.needMbps).toBe(3.9);
+    } finally {
+      reponse.playbackInfo.playMethod = "DirectStream";
+    }
+  });
+
   it("connexion normale (ou rien de mesuré) : « trop long », comme avant", async () => {
     await mounted();
     await act(async () => void (await vi.advanceTimersByTimeAsync(21_000)));
