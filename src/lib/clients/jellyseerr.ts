@@ -210,7 +210,7 @@ export const jellyseerr = {
       posterPath?: string | null;
       firstAirDate?: string | null;
       seasons?: { seasonNumber: number; name?: string; episodeCount?: number }[];
-      mediaInfo?: { id: number; status: number; seasons?: { seasonNumber: number; status: number }[]; requests?: { id: number }[] };
+      mediaInfo?: { id: number; status: number; seasons?: { seasonNumber: number; status: number }[]; requests?: { id: number; status?: number; seasons?: { seasonNumber: number }[] }[] };
     }>(`${cfg.url}/api/v1/tv/${tmdbId}`, { headers: authHeaders(cookie) }),
   // Clears Jellyseerr's own tracking for a title (its Media row, cascading its Request rows) —
   // `mediaInfo.id` above, NOT the tmdbId. Deleting a movie/series directly in Radarr/Sonarr (not

@@ -7,7 +7,6 @@ import { useT } from "@/components/TranslationProvider";
 
 /** Ce que la confirmation montre du titre — ce que l'écran affiche déjà, rien de plus. */
 export interface RequestConfirmTarget {
-  type: "movie" | "series";
   title: string;
   year?: number | null;
   poster?: string | null;
@@ -23,8 +22,8 @@ export interface RequestConfirmTarget {
  * déjà l'annulation (§49) — en bas au téléphone, petite fenêtre centrée à l'ordinateur —, avec le
  * titre, l'année et l'affiche. Le focus d'arrivée va sur « Annuler », jamais sur « Demander ».
  *
- * Une seule fonction pour toutes les fiches qui demandent : la fiche découverte, film comme série,
- * au téléphone comme à l'ordinateur. Une confirmation écrite deux fois finit par différer.
+ * Pour un film, au téléphone comme à l'ordinateur. Une série choisit ses saisons, ce qui vaut
+ * confirmation : `useSeasonRequest` (§215).
  */
 export function useRequestConfirmation(target: RequestConfirmTarget | null, request: () => Promise<void> | void): { ask: () => void; open: boolean; sheet: ReactNode } {
   const t = useT();
@@ -36,7 +35,7 @@ export function useRequestConfirmation(target: RequestConfirmTarget | null, requ
       role="alertdialog"
       centerOnWide
       title={target ? (target.year ? `${target.title} (${target.year})` : target.title) : undefined}
-      subtitle={target ? t(target.type === "series" ? "player.discover.confirmRequestSeries" : "player.discover.confirmRequestMovie") : undefined}
+      subtitle={target ? t("player.discover.confirmRequestMovie") : undefined}
       poster={target?.poster ?? null}
       actions={[
         { label: t("player.discover.request"), icon: <Plus size={18} />, noAutoFocus: true, onClick: () => void request() },

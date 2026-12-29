@@ -357,8 +357,8 @@ describe("la demande d'une série", () => {
     const onClose = vi.fn();
     render(swr(<RequestFlowModal mediaType="series" tmdbId={7} title="Série" onClose={onClose} />, cache));
     await screen.findByText("modals.request.alreadyRequested");
-    const submit = () => screen.getByText("modals.request.requestMore") as HTMLButtonElement;
-    fireEvent.click(screen.getByRole("checkbox"));
+    const submit = () => screen.getByText("common.request") as HTMLButtonElement;
+    // Rien n'est coché d'avance (§215).
     expect(submit().disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(submit());

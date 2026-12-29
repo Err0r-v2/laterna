@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jellyseerr } from "@/lib/clients/jellyseerr";
+import { seasonCovered } from "@/lib/requestSeasons";
 import { hiddenTmdbKeysFor, requestSession } from "@/lib/blockedTags";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ export interface SeasonInfo {
    *  it yet (never requested), same meaning as 1/unknown. */
   status: number | null;
 }
+
+/** `MediaRequestStatus` de Jellyseerr → l'état de la saison : 1 en attente → 2, 2 approuvée → 3. Refusée, échouée ou finie : rien. */
+const REQUESTED: Record<number, number> = { 1: 2, 2: 3 };
 
 export async function GET(req: NextRequest) {
   const tmdbId = req.nextUrl.searchParams.get("tmdbId");
@@ -42,7 +46,16 @@ export async function GET(req: NextRequest) {
 
     const data = await jellyseerr.getTvMedia(Number(tmdbId));
     // Les saisons restent (elles sont celles de TMDB, publiques) ; leur état, non.
-    const statusBySeason = new Map(hidden ? [] : (data.mediaInfo?.seasons ?? []).map((s) => [s.seasonNumber, s.status]));
+    const statusBySeason = new Map<number, number>(hidden ? [] : (data.mediaInfo?.seasons ?? []).map((s) => [s.seasonNumber, s.status]));
+    // Une saison demandée n'est d'abord que dans la demande : `mediaInfo.seasons` reste vide jusqu'au passage
+    // suivant de Jellyseerr, et la saison se proposait encore (Suits, 29/12/2026).
+    for (const request of hidden ? [] : (data.mediaInfo?.requests ?? [])) {
+      const status = REQUESTED[request.status ?? 0];
+      if (!status) continue;
+      for (const { seasonNumber } of request.seasons ?? []) {
+        if (!seasonCovered(statusBySeason.get(seasonNumber))) statusBySeason.set(seasonNumber, status);
+      }
+    }
     const seasons: SeasonInfo[] = (data.seasons ?? [])
       // Jellyseerr's own request modal excludes season 0 (specials) from "all" by convention —
       // matched here too rather than offering something Jellyseerr itself treats as edge-case.

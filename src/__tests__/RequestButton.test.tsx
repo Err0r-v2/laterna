@@ -47,7 +47,7 @@ describe("RequestButton", () => {
 
     await user.click(screen.getByText("common.request"));
 
-    expect(await screen.findByText("modals.request.confirmTitle")).toBeInTheDocument();
+    expect(await screen.findByText("player.discover.confirmRequestMovie")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -57,7 +57,7 @@ describe("RequestButton", () => {
     renderButton();
 
     await user.click(screen.getByText("common.request"));
-    await screen.findByText("modals.request.confirmTitle");
+    await screen.findByText("player.discover.confirmRequestMovie");
     await clickModalConfirm(user);
 
     await waitFor(() => expect(screen.getByText("common.requested")).toBeInTheDocument());
@@ -73,7 +73,7 @@ describe("RequestButton", () => {
     renderButton();
 
     await user.click(screen.getByText("common.request"));
-    await screen.findByText("modals.request.confirmTitle");
+    await screen.findByText("player.discover.confirmRequestMovie");
     await clickModalConfirm(user);
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("boom"));
@@ -98,7 +98,7 @@ describe("RequestButton", () => {
     expect(onCardClick).not.toHaveBeenCalled();
   });
 
-  it("fetches per-season status for a series and preselects the missing ones", async () => {
+  it("fetches per-season status for a series and preselects nothing (§215)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -117,10 +117,10 @@ describe("RequestButton", () => {
 
     await user.click(screen.getByText("common.request"));
 
-    expect(await screen.findByText(/Saison 2/)).toBeInTheDocument();
+    expect(await screen.findAllByText("cinema.season")).toHaveLength(2);
     // Season 1 is already available (status 5) — shown as covered, not a checkbox.
-    expect(screen.getByText(/Saison 1/).closest("div")).not.toBeNull();
+    expect(screen.getByText("common.available").closest("div")).not.toBeNull();
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
   });
 });

@@ -38,6 +38,17 @@ describe("GET /api/jellyseerr/media — vue du compte", () => {
     expect(mockJellyseerr.getMovieMedia).not.toHaveBeenCalled();
   });
 
+  it("une saison tout juste demandée est couverte, même avant que Jellyseerr l'inscrive au média (29/12/2026)", async () => {
+    const seasons = [1, 2, 3, 4, 5].map((seasonNumber) => ({ seasonNumber, name: "", episodeCount: 8 }));
+    const ask = (status: number, seasonNumber: number) => ({ id: seasonNumber, status, seasons: [{ seasonNumber }] });
+    const answer = { mediaInfo: { status: 3, seasons: [{ seasonNumber: 5, status: 5 }], requests: [ask(2, 1), ask(1, 2), ask(3, 3), ask(5, 4), ask(2, 5)] }, seasons };
+    mockJellyseerr.getTvMedia.mockResolvedValue(answer);
+    const read = async (tmdbId: string) => (await (await GET(req({ tmdbId, type: "series" }))).json()).seasons.map((x: { status: number | null }) => x.status);
+    // Approuvée, en attente, refusée, finie (le média fait foi), déjà là.
+    expect(await read("8")).toEqual([3, 2, null, null, 5]);
+    expect(await read("7")).toEqual([null, null, null, null, null]);
+  });
+
   it("une série cachée : ses saisons (celles de TMDB), sans aucun état", async () => {
     expect(await (await GET(req({ tmdbId: "7", type: "tv" }))).json()).toEqual({
       status: 1,

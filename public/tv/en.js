@@ -24,8 +24,14 @@ window.LaternaEnglish = {
   // Fiche et épisodes
   "Lecture": "Play", "Reprendre": "Resume", "Depuis le début": "From the beginning", "Épisodes": "Episodes", "Plus d’infos": "More info",
   "voir plus": "more", "Dans ma liste": "In my list", "Vu": "Watched", "Marquer comme vu": "Mark as watched", "Titres similaires": "More like this",
-  "Téléchargement ": "Downloading ", " %": "%", "Demander": "Request", "Demander cette série ?": "Request this show?",
-  "Demander ce film ?": "Request this movie?", "Confirmer": "Confirm", "Annuler": "Cancel", "Aucun épisode disponible.": "No episodes available.",
+  "Téléchargement ": "Downloading ", " %": "%", "Demander": "Request",
+  "Demander ce film ?": "Request this movie?", "Demander d’autres saisons": "Request more seasons",
+  "Choisissez les saisons à demander": "Pick the seasons to request", "Demande envoyée": "Request sent",
+  "Ça fait beaucoup à télécharger. Prenez celles que vous voulez voir maintenant, vous pourrez demander la suite plus tard.": "That’s a lot to download. Pick the ones you want to watch now, you can request the rest later.",
+  "Déjà demandée": "Already requested",
+  "En partie disponible": "Partly available", "Tout est déjà demandé ou disponible": "Everything is already requested or available",
+  "Impossible de charger les saisons.": "Couldn’t load the seasons.",
+  "Confirmer": "Confirm", "Annuler": "Cancel", "Aucun épisode disponible.": "No episodes available.",
   "Saison ": "Season ", "Hors-série": "Specials", "Épisode ": "Episode ", "saison": "season", "épisode": "episode",
   "Reste {}": "{} left", "Retour": "Back",
   // Recherche

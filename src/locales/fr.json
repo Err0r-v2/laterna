@@ -1961,16 +1961,17 @@
       "openClose": "Appuyez sur {key} pour ouvrir / fermer"
     },
     "request": {
-      "confirmTitle": "Confirmer la demande",
-      "confirmBody": "La demande sera envoyée via Jellyseerr et associée à votre compte.",
       "loadingSeasons": "Chargement des saisons…",
       "loadError": "Impossible de charger les saisons.",
       "noSeasons": "Aucune saison trouvée pour cette série.",
       "allCovered": "Déjà demandée ou disponible en entier.",
-      "pickSeasons": "Choisissez les saisons à demander :",
+      "pickSeasons": "Choisissez les saisons à demander",
       "alreadyRequested": "Déjà demandée",
       "episodeCount": "{n} ép.",
-      "requestMore": "Demander plus",
+      "manySeasons": "{n} saisons, ça fait beaucoup à télécharger",
+      "manySeasonsHint": "Prenez celles que vous voulez voir maintenant, vous pourrez demander la suite plus tard.",
+      "requestAnyway": "Demander quand même",
+      "changeSeasons": "Changer mon choix",
       "sentToast": "Demande envoyée"
     }
   },
@@ -2401,7 +2402,6 @@
       "open": "Ouvrir la fiche",
       "request": "Demander",
       "confirmRequestMovie": "Demander ce film ?",
-      "confirmRequestSeries": "Demander cette série ?",
       "addToList": "Ajouter à ma liste",
       "inList": "Dans ma liste",
       "watched": "Vu",
@@ -2838,6 +2838,7 @@
     "moviesTab": "Films",
     "seriesTab": "Séries",
     "moreEpisodes": "Plus d'épisodes",
+    "requestSeasons": "Demander d'autres saisons",
     "season": "Saison {n}",
     "specials": "Épisodes spéciaux",
     "timeRemaining": "{time} restantes",

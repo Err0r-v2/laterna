@@ -5971,8 +5971,8 @@ demande — le film a été téléchargé dans l'heure (MOBILE-7) ; au clavier, 
 **Porteur.** `useRequestConfirmation` (`src/components/player/RequestConfirm.tsx`).
 
 **Appelants.** `PlayerDiscoverSheet` — ses deux mises en page (téléphone et ordinateur), film comme
-série : c'est la seule fiche du cinéma qui demande. Les saisons ne se demandent pas depuis le cinéma
-(`CinemaMissingEpisodes`, 23/09/2026). La gestion (`RequestFlowModal`, `GlobalSearch`) a son propre
+série : c'est la seule fiche du cinéma qui demande. Une série choisit ses saisons depuis le
+29/12/2026 (§215). La gestion (`RequestFlowModal`, `GlobalSearch`) a son propre
 parcours d'administrateur, hors de cette règle.
 
 **Tests.** `discover-sheet-desktop.test.tsx` (la question, le focus sur « Annuler », la demande au
@@ -12370,3 +12370,26 @@ salle occupaient un tiers du haut du classement. Une série compte dès sa premi
 **Porteur.** `trendingTop10.ts` (serveur, une heure de cache), `homeTop10.ts` (quel classement montrer, bureau et téléphone),
 `load` dans `public/tv/app.js`. **Tests.** `trending-top10.test.ts`, `laterna-tv-top10.test.ts`,
 `discovery-rows-home.test.tsx`.
+
+## 215. Une série se demande saison par saison (29/12/2026)
+
+**Règle.** Demander une série, c'est cocher ses saisons. Rien n'est coché d'avance, sur la TV comme sur le site, et la route
+`POST /api/player/requests` refuse une série sans saisons (`request_seasons_required`) au lieu de les ajouter toutes. Sur la fiche
+d'une série déjà là ou déjà demandée, « Demander d'autres saisons » paraît tant qu'il en reste une ni demandée ni présente. La
+saison 0 n'est jamais proposée. Remplace la règle du 23/09/2026 (une série se demande en entier) ; redemander un *épisode* manquant
+reste l'affaire de Sonarr.
+
+**Pourquoi.** Les demandes s'approuvent d'elles-mêmes : un appui sur la TV lançait neuf saisons, plusieurs centaines de Go, et la
+pause faute de place arrêtait aussi les téléchargements des autres.
+
+**§95 tient.** Un double Entrée ne demande rien : sur la TV, OK répété coche et décoche, et « Demander » est dans l'autre colonne ;
+sur le site, le focus d'arrivée est sur une case.
+
+**Conseil.** À partir de trois saisons (`MANY_SEASONS`), un message propose de prendre celles à regarder maintenant et la suite
+plus tard : sur le site, une carte à la place de la liste au moment de demander ; sur la TV, une ligne sous les boutons. Rien n'est bloqué.
+
+**Porteur.** `requestSeasons.ts` (la règle), `RequestFlowModal` (la carte en verre
+`ActionSheet` du §95, la même en gestion et dans la recherche),
+`useSeasonRequest` et `MoreSeasonsButton` (`src/components/player/SeasonRequest.tsx`), `pickSeasons` dans `public/tv/app.js`.
+**Reste.** Le bouton « Demander » de la page Sonarr de la gestion, réservé à l'administrateur, demande toujours toute la série.
+**Tests.** `laterna-tv-saisons.test.ts`, `season-request.test.tsx`, `player-routes.test.ts`.

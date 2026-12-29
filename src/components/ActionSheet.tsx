@@ -24,6 +24,8 @@ export interface SheetAction {
    * « Demander », qui lance un téléchargement — ne doit pas partir d'un Entrée de plus (15/10/2026).
    */
   noAutoFocus?: boolean;
+  /** La feuille reste ouverte après l'appui : l'action la refermera elle-même, une fois réussie (§215). */
+  keepOpen?: boolean;
 }
 
 interface Props {
@@ -31,6 +33,8 @@ interface Props {
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  /** Le sous-titre en couleur d'avertissement (29/12/2026, « ça fait beaucoup à télécharger »). */
+  warning?: boolean;
   poster?: string | null;
   actions: SheetAction[];
   /** `alertdialog` pour une confirmation : une question qui attend une réponse, pas un menu. */
@@ -95,7 +99,7 @@ function startsADrag(target: EventTarget | null, centerOnWide: boolean): boolean
   return true;
 }
 
-export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSubtitle, poster: livePoster, actions, role = "dialog", centerOnWide = false, children, ariaLabel, calm = false }: Props) {
+export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSubtitle, poster: livePoster, actions, role = "dialog", centerOnWide = false, children, ariaLabel, calm = false, warning = false }: Props) {
   /**
    * L'en-tête reste celui de l'ouverture pendant la sortie.
    *
@@ -240,7 +244,7 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
             )}
             <div className="min-w-0 pointer-events-none">
               {title && <p className="font-semibold text-white leading-tight truncate">{title}</p>}
-              {subtitle && <p className="mt-0.5 text-sm text-muted truncate">{subtitle}</p>}
+              {subtitle && <p className={`mt-0.5 text-sm truncate ${warning ? "text-warning" : "text-muted"}`}>{subtitle}</p>}
             </div>
           </div>
         )}
@@ -261,7 +265,7 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
               data-variant={action.variant}
               data-no-autofocus={action.noAutoFocus ? "" : undefined}
               disabled={action.disabled}
-              onClick={() => { action.onClick(); onClose(); }}
+              onClick={() => { action.onClick(); if (!action.keepOpen) onClose(); }}
               className={`flex w-full items-center gap-4 px-5 py-3.5 text-sm font-medium transition-colors active:bg-white/5 disabled:opacity-40 ${
                 action.variant === "danger"
                   ? "text-danger"

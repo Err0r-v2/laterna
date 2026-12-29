@@ -23,6 +23,7 @@
   const status = $("#status"), video = $("video"), controls = $("#controls");
   const playback = "/api/jellyfin/playback/";
   const ticks = 10000000;
+  const JELLYFIN_ONLY = 1000000000;
   const packaged = location.search === "?app";
   let busy, opening, session, hls, hideTimer, seekTimer, seekTarget, seekDirection, seekCount = 0;
 
@@ -52,7 +53,7 @@
   let playingItem, progressTimer, imageTimer, previewTimer, artTimer, searchTimer, tileTimer, nameTimer;
   let mode = "", list = [], selected = 0, lastFocus, seasons = [], serial;
   // `saved` : les clés de « Ma liste ». `returnTo` rouvre l'écran d'où vient une fiche.
-  let saved, asking, returnTo, paintPlay;
+  let saved, asking, returnTo, paintPlay, lastSeason;
   // La recherche : le texte tapé ou un genre, la grille du clavier, et le nombre d'affiches par ligne.
   let query = "", genre = "", pad, padRow, padColumn, cols = 4;
   const states = { unreleased: T("Pas encore sorti"), processing: T("Demande en cours"), available: T("Disponible"), removed: T("Plus disponible"), failed: T("Demande non aboutie") };
@@ -879,6 +880,7 @@
     if (item.genres && item.genres.length) element(meta, "span", item.genres.slice(0, 2).join(" · "));
     if (item.absent) {
       if (!item.requestState && item.downloading == null && !item.owned) action("ask", T("Demander"), () => ask(item)).className = "ask";
+      else if (kindOf(item) === "series") seasonsControl(item);
       listControl(item);
       moreControl(item);
       return;
@@ -897,7 +899,10 @@
     };
     paintPlay();
     if (detail) {
-      if (series) action("list", T("Épisodes"), () => episodes(item));
+      if (series) {
+        action("list", T("Épisodes"), () => episodes(item));
+        seasonsControl(item);
+      }
       listControl(item);
       seenControl(item);
       moreControl(item);
@@ -1006,19 +1011,119 @@
     drawGrid(true);
   }
 
-  // Une demande lance un téléchargement : elle se confirme, focus sur « Annuler » (§95).
+  // Une demande lance un téléchargement : elle se confirme, focus sur « Annuler » (§95). Une série
+  // choisit ses saisons à la place (§215).
   function ask(item) {
+    if (kindOf(item) === "series") return pickSeasons(item);
     asking = true;
     actions.textContent = "";
-    element(actions, "h2", kindOf(item) === "series" ? T("Demander cette série ?") : T("Demander ce film ?"));
+    element(actions, "h2", T("Demander ce film ?"));
     button(actions, T("Confirmer"), async () => {
-      await api("/api/player/requests", { type: kindOf(item), tmdbId: item.tmdbId });
-      const fresh = await fetchTitle(item).catch(() => null);
-      if (fresh && fresh.absent) Object.assign(item, fresh);
-      if (!item.requestState) item.requestState = "processing";
+      await api("/api/player/requests", { type: "movie", tmdbId: item.tmdbId });
+      await refreshAsked(item);
       if (detail === item) sheet(item);
     });
     button(actions, T("Annuler"), () => sheet(item)).focus();
+  }
+
+  async function refreshAsked(item) {
+    const fresh = await fetchTitle(item).catch(() => null);
+    if (fresh && fresh.absent) Object.assign(item, fresh);
+    if (!item.requestState) item.requestState = "processing";
+  }
+
+  // Le seuil du conseil, celui de `requestSeasons.ts`.
+  const MANY_SEASONS = 3;
+  // Ni demandée ni là : la règle de `seasonCovered` (`requestSeasons.ts`).
+  const seasonLeft = season => !(season.status >= 2 && season.status <= 5);
+
+  async function loadSeasons(item) {
+    const data = await api("/api/jellyseerr/media?type=series&tmdbId=" + item.tmdbId);
+    if (data.unavailable) throw new Error(T("Impossible de charger les saisons."));
+    return data.seasons;
+  }
+
+  // Une série déjà là ou déjà demandée : le bouton ne paraît que s'il reste une saison à demander.
+  // Un numéro Sonarr au-delà d'un milliard est inventé, pour une série que Jellyfin a seule (§89).
+  function seasonsControl(item) {
+    if (!detail || !item.tmdbId || item.sonarrId >= JELLYFIN_ONLY) return;
+    const control = action("ask", T("Demander d’autres saisons"), () => pickSeasons(item));
+    control.className = "ask";
+    control.hidden = !item.seasonsLeft;
+    if (item.seasonsLeft === undefined) loadSeasons(item).then(found => {
+      item.seasonsLeft = found.some(seasonLeft);
+      control.hidden = !item.seasonsLeft;
+    }).catch(() => {});
+  }
+
+  // Les saisons à cocher à droite, « Demander » à gauche. Rien n'est coché d'avance, et OK répété ne
+  // fait que cocher et décocher : aucune demande ne part sans aller la chercher.
+  async function pickSeasons(item) {
+    const found = await loadSeasons(item), chosen = new Set();
+    if (detail !== item) return;
+    overlay("request");
+    const about = element(panel, "div"), side = element(panel, "div");
+    about.id = "about";
+    side.id = "pick";
+    element(about, "h1", item.title);
+    const hint = element(about, "small"), many = element(about, "p", T("Ça fait beaucoup à télécharger. Prenez celles que vous voulez voir maintenant, vous pourrez demander la suite plus tard."));
+    many.setAttribute("role", "status");
+    const send = button(about, "", async () => {
+      const wanted = Array.from(chosen).sort((a, b) => a - b);
+      await api("/api/player/requests", { type: "series", tmdbId: item.tmdbId, seasons: wanted });
+      found.forEach(season => { if (chosen.has(season.seasonNumber)) season.status = 3; });
+      chosen.clear();
+      item.seasonsLeft = found.some(seasonLeft);
+      if (item.absent) await refreshAsked(item);
+      if (mode !== "request" || detail !== item) return;
+      draw();
+      hint.textContent = T("Demande envoyée");
+      leave.focus();
+    });
+    const leave = button(about, "", leaveSeasons);
+    send.className = "primary";
+    function update() {
+      hint.textContent = found.some(seasonLeft) ? T("Choisissez les saisons à demander") : T("Tout est déjà demandé ou disponible");
+      send.hidden = !chosen.size;
+      many.hidden = chosen.size < MANY_SEASONS;
+      send.textContent = T("Demander") + " " + plural(chosen.size, T("saison"));
+      leave.textContent = chosen.size ? T("Annuler") : T("Retour");
+    }
+    function draw() {
+      side.textContent = "";
+      found.forEach(season => {
+        const left = seasonLeft(season), row = element(side, left ? "button" : "div");
+        const box = element(row, "i");
+        element(row, "strong", T("Saison ") + season.seasonNumber);
+        element(row, "small", left ? season.episodeCount ? plural(season.episodeCount, T("épisode")) : "" : season.status === 5 ? T("Disponible") : season.status === 4 ? T("En partie disponible") : T("Déjà demandée"));
+        if (!left) return;
+        row.setAttribute("role", "checkbox");
+        const paint = () => {
+          const on = chosen.has(season.seasonNumber);
+          row.className = on ? "on" : "";
+          row.setAttribute("aria-checked", String(on));
+          box.innerHTML = on ? '<svg viewBox="0 0 24 24">' + icons.check + "</svg>" : "";
+        };
+        row.onclick = () => {
+          if (!chosen.delete(season.seasonNumber)) chosen.add(season.seasonNumber);
+          paint();
+          update();
+        };
+        paint();
+      });
+      update();
+    }
+    draw();
+    (side.querySelector("button") || leave).focus();
+    glide(side, 1.6, 0, true);
+  }
+
+  // La fiche se redessine : ce qui vient d'être demandé change son état et ses boutons.
+  function leaveSeasons() {
+    const item = detail;
+    shut();
+    scene.hidden = !scene.naturalWidth;
+    sheet(item);
   }
 
   // Le serveur dit si le titre est là, demandé ou absent.
@@ -1282,7 +1387,7 @@
     // Rouverte depuis une fiche, une page du menu se referme quand même sur son entrée.
     lastFocus = { search: $("#find"), account }[name] || (mode ? lastFocus : document.activeElement);
     mode = name;
-    panel.className = { search: "find", episodes: "series", similar: "more", account: "profile", story: "story" }[name];
+    panel.className = { search: "find", episodes: "series", similar: "more", request: "series pick", account: "profile", story: "story" }[name];
     panel.textContent = "";
     panel.tvVisit = null;
     main.hidden = scene.hidden = true;
@@ -1321,7 +1426,8 @@
   }
 
   function back() {
-    if (mode) closePanel();
+    if (mode === "request") leaveSeasons();
+    else if (mode) closePanel();
     else if (asking) sheet(detail);
     else if (detail) {
       const again = returnTo;
@@ -3102,6 +3208,15 @@
     const active = document.activeElement;
     const dx = key === 37 ? -1 : key === 39 ? 1 : 0;
     const dy = key === 38 ? -1 : key === 40 ? 1 : 0;
+    function moveSeasons(active, dx, dy) {
+      const side = $("#pick"), about = $("#about");
+      if (dy) return move(side.contains(active) ? side : about, dy);
+      const from = side.contains(active) ? side : about;
+      const to = dx < 0 && from === side ? about : dx > 0 && from === about ? side : null;
+      const next = to && (to === side && side.contains(lastSeason) ? lastSeason : to.querySelector("button:not([hidden])"));
+      if (from === side) lastSeason = active;
+      if (next) next.focus();
+    }
     function move(container, delta) {
       const nodes = Array.from(container.children).filter(el => el.tagName === "BUTTON" && !el.hidden);
       const next = nodes[nodes.indexOf(active) + delta];
@@ -3133,6 +3248,7 @@
     if (mode === "story") { panel.scrollTop += dy * innerHeight * .2; return; }
     if (mode === "search") return moveSearch(active, dx, dy, event.repeat);
     if (mode === "similar") return moveGrid(dx, dy, event.repeat);
+    if (mode === "request") return moveSeasons(active, dx, dy);
     if (mode) {
       if (list.length) moveEpisodes(active, dx, dy, event.repeat);
     } else if (active === account) {
