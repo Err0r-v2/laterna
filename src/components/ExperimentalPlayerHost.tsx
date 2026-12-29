@@ -2633,6 +2633,14 @@ export function ExperimentalPlayerHost({
           enterNetworkLost(message, `réseau : lecture interrompue — ${message}`, true);
           return;
         }
+        // L'image acceptée et jetée (§216) : la même image, reconstruite ici ou copiée par le serveur, finirait pareil.
+        // Le serveur donc, et une image ré-encodée. Avant la première image aussi : une reprise ne démarrait jamais.
+        if (code === "image-not-kept") {
+          const { viewerPausedAt, waitingPaused } = background.pauseFacts();
+          const place = takeoverNowRef.current() ?? { resumeAt: positionRef.current };
+          fallToStable(message, { ...place, videoH264Only: true, ...(viewerPausedAt !== null || waitingPaused ? { paused: true } : {}) }, { ...remuxRef.current?.lossReport(), code });
+          return;
+        }
         // Un AAC à PCE copié tel quel — hors Chromium, comme avant le 10/10/2026 — que ce navigateur
         // refuse à l'envoi, avant toute image : la réponse est gardée et le pipeline reconstruit une
         // seule fois en le décodant ; le lecteur serveur ne vient qu'après (DECISIONS.md §62).

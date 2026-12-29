@@ -2071,6 +2071,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.83",
+    version: "10.83.4",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Quand le navigateur n'arrive pas à garder l'image d'un film, une version convertie prend le relais en quelques secondes, au lieu d'un chargement sans fin. Vu surtout sur Firefox pour Mac.",
+        en: "When the browser cannot hold on to a film's picture, a converted version takes over within seconds instead of loading forever. Mostly seen on Firefox for Mac.",
+        es: "Cuando el navegador no consigue conservar la imagen de una película, una versión convertida toma el relevo en unos segundos, en lugar de cargar sin fin. Ocurría sobre todo en Firefox para Mac.",
+        de: "Wenn der Browser das Bild eines Films nicht behalten kann, übernimmt innerhalb von Sekunden eine umgewandelte Version, statt endlos zu laden. Betraf vor allem Firefox für Mac.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

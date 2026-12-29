@@ -12402,7 +12402,7 @@ décider quoi faire.
 - **Appelants** : `ExperimentalPlayerHost.tsx` l'écrit dans le journal (`code` sur `rebuild` et `fallback`) ; le plugin en tire une
   phrase anglaise (`plugin/web/src/reasons.ts`).
 
-**Voulu.** Laterna ne décide rien d'après le code : ses reprises suivent `kind` et `facts`, comme avant.
+**Voulu.** Laterna ne décide rien d'après le code : ses reprises suivent `kind` et `facts`, comme avant. Une exception, `image-not-kept` (§216).
 
 **Tests.** `webcodecs-errorCode.test.ts` : phrases inchangées, code de chaque refus, et chaque appel à `onError` en porte un.
 
@@ -12428,3 +12428,25 @@ gauche et l'avant droit, sans les voix), et toujours sur un système Apple, où 
 decode » de Safari ne désigne personne : rien n'en est conclu, l'hôte garde ses reprises.
 
 **Tests.** `audioPlanFallback.test.ts`, `audioCopyRefusal.test.ts`, `webcodecs-mseSource.test.ts`, `aacPce-refusal-guards.test.tsx`.
+
+## 216. L'image acceptée et jamais gardée : un autre lecteur, tout de suite, avec une image ré-encodée (29/12/2026)
+
+**Règle.** Le tampon d'image entièrement vide après huit segments acceptés (`FRUITLESS_APPENDS`), c'est un navigateur qui jette
+l'image sans le dire. Une reprise ; au second constat, le lecteur serveur avec `videoH264Only`. On regarde ce fait, **jamais le
+navigateur, sa version ni le codec** : la règle vaut pour le prochain défaut du même genre, et ne sert plus quand il est corrigé.
+
+**Pourquoi.** Deux films de suite chargeaient sans fin sur Firefox pour Mac. Il ne reconnaît pas comme images clés les CRA du HEVC
+(`MP4Demuxer.cpp`, sous `MOZ_APPLEMEDIA`, jusqu'à la 163 ; corrigé en amont le 04/12/2026, bug 2065822). Beaucoup de fichiers n'ont
+d'IDR qu'à la première image : une reprise ne démarrait jamais, et une lecture depuis le début s'arrêtait vers 32 s, quand le retrait
+de ce qui est vu (`trimBehind`) emportait tout le tampon d'image.
+
+La garde « rien retenu » existait, mais comptait le son qui avançait pour un progrès. Les reprises relisaient donc la même image, huit
+fois à sept secondes d'écart, avant la première des trois reconstructions : des minutes sous l'indicateur de chargement.
+
+**Porteurs.** `MseSource.imageNotKept` et `refuseImage`, code d'erreur `image-not-kept` ; `ExperimentalPlayerHost` (`onError`), qui
+passe la main sans reconstruire : la même image finirait pareil, et le serveur la copierait telle quelle sans `videoH264Only` (§206).
+
+**Voulu.** Rien n'est conclu page cachée, sur des segments sans image, ni pendant la lecture d'avance d'un saut. Un réseau lent n'est
+pas concerné : seuls comptent des segments arrivés et acceptés.
+
+**Tests.** `webcodecs-mseSource.test.ts` (« une image acceptée et jamais gardée »), `ExperimentalPlayerHost-correctifs-23-10.test.tsx`.
