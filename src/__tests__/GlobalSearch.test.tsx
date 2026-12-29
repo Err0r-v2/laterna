@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, back: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/TranslationProvider", () => ({
+  useLocale: () => ({ locale: "fr" }),
   useT: () => (key: string, vars?: Record<string, unknown>) => (vars ? `${key}:${JSON.stringify(vars)}` : key),
 }));
 const toastError = vi.fn();
@@ -303,9 +304,14 @@ describe("GlobalSearch — au clavier, et vers la bonne fiche", () => {
     await user.keyboard("{ArrowDown}{Enter}");
     const calls = vi.mocked(fetch).mock.calls.map(([url]) => url);
     expect(calls).not.toContain("/api/jellyseerr/requests");
-    expect(screen.getByText("modals.request.confirmTitle")).toBeInTheDocument();
+    expect(screen.getByText("player.discover.confirmRequestMovie")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
 
+    // La carte garde ses touches ; Échap la ferme seule, et le champ retrouve le focus.
+    await waitFor(() => expect(screen.getByText("common.cancel").closest("button")).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText("player.discover.confirmRequestMovie")).not.toBeInTheDocument());
+    expect(screen.getByPlaceholderText("search.placeholder")).toHaveFocus();
     await user.keyboard("{ArrowUp}{Enter}");
     expect(push).toHaveBeenCalledWith("/person/525");
   });

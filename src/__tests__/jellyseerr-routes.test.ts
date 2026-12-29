@@ -250,12 +250,21 @@ describe("POST /api/jellyseerr/requests", () => {
     expect(mockJellyseerr.createRequest).not.toHaveBeenCalled();
   });
 
+  // Les saisons choisies, une fois chacune, comme `/api/player/requests` (DECISIONS.md §215).
+  it.each([[[0]], [["1"]], [[1, 1.5]], ["1"]])("refuses a tv request without usable seasons (%j)", async (seasons) => {
+    const { POST } = await import("@/app/api/jellyseerr/requests/route");
+    const res = await POST(fakeReq({ body: { mediaType: "tv", mediaId: 7, seasons } }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("request_seasons_required");
+    expect(mockJellyseerr.createRequest).not.toHaveBeenCalled();
+  });
+
   it("passes seasons through for a tv request", async () => {
     mockVerifySessionFull.mockResolvedValue({ role: "user", jfUser: "victor", jsCookie: "s%3Asecret" });
     mockJellyseerr.createRequest.mockResolvedValue({ id: 1 });
     mockJellyseerr.getMe.mockResolvedValue({ id: 1 });
     const { POST } = await import("@/app/api/jellyseerr/requests/route");
-    await POST(fakeReq({ body: { mediaType: "tv", mediaId: 7, seasons: [1, 2] } }));
+    await POST(fakeReq({ body: { mediaType: "tv", mediaId: 7, seasons: [2, 1, 2] } }));
     expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("tv", 7, undefined, "s%3Asecret", [1, 2]);
   });
 });

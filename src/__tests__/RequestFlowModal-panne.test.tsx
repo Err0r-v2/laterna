@@ -4,9 +4,8 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { SWRConfig } from "swr";
 
 /** Jellyseerr en panne : la fenêtre de demande d'une série ne doit pas conclure qu'elle n'a aucune saison (24/12/2026). */
-vi.mock("@/components/TranslationProvider", () => ({ useT: () => (key: string) => key }));
+vi.mock("@/components/TranslationProvider", () => ({ useT: () => (key: string) => key, useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/components/Toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
-vi.mock("@/components/Modal", () => ({ Modal: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 const answer = vi.hoisted(() => ({ value: {} as unknown }));
 vi.mock("@/lib/swr", () => ({ fetcher: async () => answer.value }));
 

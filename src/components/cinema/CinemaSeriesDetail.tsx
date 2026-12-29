@@ -35,6 +35,8 @@ import { CinemaRatingsLine, CinemaTagline, DottedFacts, ReservedLine, useLateArr
 import { sheetOverview, sheetLeadFacts, sheetEpisodeRuntime, sheetSeasonCount } from "@/lib/sheetFacts";
 import { OfflinePlayButton } from "@/components/offline/OfflineDownloadControl";
 import { DetailIconActions } from "@/components/cinema/DetailIconActions";
+import { MoreSeasonsButton, useSeasonRequest } from "@/components/player/SeasonRequest";
+import { isJellyfinOnlyId } from "@/lib/jellyfinOnlyId";
 import { CinemaDetailPages, CinemaDetailTitle, CinemaDetailCastLine } from "@/components/cinema/CinemaDetailPages";
 
 const TrailerModal = dynamic(() => import("@/components/TrailerModal").then((m) => m.TrailerModal), { ssr: false });
@@ -153,6 +155,8 @@ export function CinemaSeriesDetail({
   // the library there's no second screen, so neither should exist.
   const similar = useCinemaSimilar(item, "series");
   const hasSimilar = !!onSelectSimilar && similar.length > 0;
+  // Les saisons qui ne sont ni là ni demandées (§215). Une série que Jellyfin a seule (§89) n'en a pas.
+  const seasonRequest = useSeasonRequest(!underneath && item.tmdbId && !isJellyfinOnlyId(item.sonarrId) ? { tmdbId: item.tmdbId, title: item.title, year: item.year, poster: item.posterUrl } : null);
   const cast = info?.tmdb?.cast ?? [];
   const runtimeLabel = useRuntimeLabel();
   const seasonCount = sheetSeasonCount(episodesData?.seasons?.length, item.seasonCount);
@@ -180,7 +184,7 @@ export function CinemaSeriesDetail({
   useSheetKeys({
     // CinemaEpisodeBrowser has its own Escape handler (also on window) that closes just
     // itself — same guard TrailerModal needed, for the same reason.
-    listening: !underneath && !showTrailer && !playerOwnsKeyboard && !(showEpisodes && episodesShown),
+    listening: !underneath && !showTrailer && !seasonRequest.open && !playerOwnsKeyboard && !(showEpisodes && episodesShown),
     // L'adresse dit « épisodes » mais l'écran n'est pas dessiné : sa liste n'est pas encore là
     // (rechargement, retour sur cette entrée) ou n'arrivera pas (Jellyfin en panne). Personne
     // n'écoutait alors Échap — la fiche s'effaçait devant un écran absent, et la touche restait
@@ -389,6 +393,7 @@ export function CinemaSeriesDetail({
                 <span className="text-sm font-medium">{t("cinema.moreEpisodes")}</span>
               </button>
             )}
+            <MoreSeasonsButton request={seasonRequest} variant="row" />
 
             {/* « Vu », « À voir » et « Poser une question » : la rangée ronde de la fiche film
                 (`DetailIconActions`, 10.27). */}
@@ -413,6 +418,8 @@ export function CinemaSeriesDetail({
           )
         }
       />
+
+      {seasonRequest.sheet}
 
       {showTrailer && lead.trailerKey && (
         <TrailerModal

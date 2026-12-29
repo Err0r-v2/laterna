@@ -5977,8 +5977,8 @@ demande — le film a été téléchargé dans l'heure (MOBILE-7) ; au clavier, 
 **Porteur.** `useRequestConfirmation` (`src/components/player/RequestConfirm.tsx`).
 
 **Appelants.** `PlayerDiscoverSheet` — ses deux mises en page (téléphone et ordinateur), film comme
-série : c'est la seule fiche du cinéma qui demande. Les saisons ne se demandent pas depuis le cinéma
-(`CinemaMissingEpisodes`, 23/09/2026). La gestion (`RequestFlowModal`, `GlobalSearch`) a son propre
+série : c'est la seule fiche du cinéma qui demande. Une série choisit ses saisons depuis le
+29/12/2026 (§215). La gestion (`RequestFlowModal`, `GlobalSearch`) a son propre
 parcours d'administrateur, hors de cette règle.
 
 **Tests.** `discover-sheet-desktop.test.tsx` (la question, le focus sur « Annuler », la demande au
@@ -12428,3 +12428,28 @@ gauche et l'avant droit, sans les voix), et toujours sur un système Apple, où 
 decode » de Safari ne désigne personne : rien n'en est conclu, l'hôte garde ses reprises.
 
 **Tests.** `audioPlanFallback.test.ts`, `audioCopyRefusal.test.ts`, `webcodecs-mseSource.test.ts`, `aacPce-refusal-guards.test.tsx`.
+
+## 215. Une série se demande saison par saison (29/12/2026)
+
+**Règle.** Demander une série, c'est cocher ses saisons. Rien n'est coché d'avance, et les deux routes qui créent une demande
+(`POST /api/player/requests`, `POST /api/jellyseerr/requests`) refusent une série sans saisons (`request_seasons_required`) au lieu
+de les ajouter toutes. Sur la fiche d'une série déjà là ou déjà demandée, « Demander d'autres saisons » paraît tant qu'il en reste
+une ni demandée ni présente. La saison 0 n'est jamais proposée. Remplace la règle du 23/09/2026 (une série se demande en entier) ;
+redemander un *épisode* manquant reste l'affaire de Sonarr.
+
+**Pourquoi.** Là où les demandes s'approuvent d'elles-mêmes, un appui lançait neuf saisons, plusieurs centaines de Go, sans que rien
+ne l'annonce.
+
+**Ce qui compte comme déjà demandé.** Ce que Jellyseerr refuserait : l'état de la saison, et les demandes en cours, qu'il n'inscrit
+dans cet état qu'à son passage suivant. Une demande en échec compte encore (il la refuse, elle se relance chez lui) ; une demande
+refusée, finie ou en 4K, non.
+
+**§95 tient.** Un double Entrée ne demande rien : le focus d'arrivée est sur une case, jamais sur « Demander ».
+
+**Conseil.** À partir de trois saisons (`MANY_SEASONS`), une carte propose, au moment de demander, de prendre celles à regarder
+maintenant et la suite plus tard. Rien n'est bloqué. Pas de réglage : qui veut tout coche tout.
+
+**Porteur.** `requestSeasons.ts` (la règle), `RequestFlowModal` (la carte en verre `ActionSheet` du §95, la même en gestion et dans
+la recherche), `useSeasonRequest` et `MoreSeasonsButton` (`src/components/player/SeasonRequest.tsx`).
+**Reste.** Le bouton « Demander » de la page Sonarr de la gestion, réservé à l'administrateur, demande toujours toute la série.
+**Tests.** `season-request.test.tsx`, `player-routes.test.ts`, `jellyseerr-media-visibilite.test.ts`, `jellyseerr-routes.test.ts`.

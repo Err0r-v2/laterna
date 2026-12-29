@@ -12,6 +12,7 @@ import { useT } from "@/components/TranslationProvider";
 import { useErrorText } from "@/lib/useErrorText";
 import { usePlayerTitleActions } from "@/lib/usePlayerTitleActions";
 import { useRequestConfirmation } from "./RequestConfirm";
+import { MoreSeasonsButton, useSeasonRequest } from "./SeasonRequest";
 import { useTitleWatched } from "@/lib/useTitleWatched";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { useSwipeToDismiss, NOT_THE_HANDLE } from "@/lib/useSwipeToDismiss";
@@ -149,11 +150,16 @@ export function PlayerDiscoverSheet({
     { mediaType, tmdbId, title: data?.title ?? "", year: data?.year ?? null, posterPath: data?.poster ?? null, voteAverage: data?.rating ?? null },
     { status: data?.watchlistStatus ?? null }
   );
-  // « Demander » passe par une confirmation, la même partout (§95, `useRequestConfirmation`).
-  const confirmRequest = useRequestConfirmation(
-    data ? { type: mediaType, title: data.title, year: data.year, poster: data.poster } : null,
+  // « Demander » ne part jamais d'un seul geste : un film se confirme (§95, `useRequestConfirmation`),
+  // une série choisit ses saisons (§215, `useSeasonRequest`).
+  const confirmMovie = useRequestConfirmation(
+    data && mediaType === "movie" ? { title: data.title, year: data.year, poster: data.poster } : null,
     request
   );
+  const seasonRequest = useSeasonRequest(data && mediaType === "series" ? { tmdbId, title: data.title, year: data.year, poster: data.poster } : null);
+  const confirmRequest = mediaType === "series" ? seasonRequest : confirmMovie;
+  // Déjà demandée en partie : la suite se demande ici, sans attendre que la première saison arrive.
+  const moreSeasons = data && data.libraryId === null && data.requestState ? seasonRequest : null;
 
   // « Vu », même pour un titre que la bibliothèque n'a pas (DECISIONS.md §51).
   const watchedState = useTitleWatched(
@@ -407,6 +413,7 @@ export function PlayerDiscoverSheet({
               {t("player.discover.request")}
             </button>
           )}
+          {moreSeasons && <MoreSeasonsButton request={moreSeasons} variant="wide" />}
 
           {/* « À voir » puis « Vu », dans les mots, les icônes et l'ordre de la fiche de bibliothèque du
               téléphone (`TitleToggles`, §117.4) : rien dans le geste ne dit laquelle des deux s'ouvre. */}
@@ -543,6 +550,7 @@ export function PlayerDiscoverSheet({
                   <span className="text-sm font-medium">{t("player.discover.request")}</span>
                 </button>
               )}
+              {moreSeasons && <MoreSeasonsButton request={moreSeasons} variant="row" />}
 
               {/* « Vu » puis « À voir », dans les mots, les icônes et l'ordre des fiches de bibliothèque du
                   bureau (`TitleToggles`, §117.4) : un titre de saga sur trois ouvre cette fiche, les

@@ -345,23 +345,21 @@ describe("POST /api/player/requests", () => {
     expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, undefined, "s%3Amine", undefined);
   });
 
-  // Jellyseerr plante sur une demande de série sans saisons (constaté en production), et la
-  // saison 0 est le fourre-tout des bonus : personne ne la veut en demandant une série.
-  it("requests every season of a series except the specials", async () => {
-    jellyseerr.getTvMedia.mockResolvedValue({ seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }, { seasonNumber: 2 }] });
+  // Une série se demande par saisons (§215, 29/12/2026) : seulement celles choisies, une fois chacune.
+  it("requests only the chosen seasons of a series", async () => {
     jellyseerr.createRequest.mockResolvedValue({ id: 10 });
     const { POST } = await import("@/app/api/player/requests/route");
-    await POST(jsonReq({ type: "series", tmdbId: 1399 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("tv", 1399, undefined, "s%3Amine", [1, 2]);
+    expect((await POST(jsonReq({ type: "series", tmdbId: 1399, seasons: [3, 1, 3] }))).status).toBe(200);
+    expect(jellyseerr.createRequest).toHaveBeenCalledWith("tv", 1399, undefined, "s%3Amine", [1, 3]);
   });
 
-  it("falls back to TMDB's season count when Jellyseerr says nothing", async () => {
-    jellyseerr.getTvMedia.mockRejectedValue(new Error("down"));
-    tmdbClient.getTv.mockResolvedValue({ number_of_seasons: 3 });
-    jellyseerr.createRequest.mockResolvedValue({ id: 11 });
+  // Sans saisons, la route les demandait toutes : un ancien écran resté ouvert téléchargerait la série entière.
+  it.each([undefined, [], [0], ["1"], [1, 1.5], "1"])("refuses a series without usable seasons (%j)", async (seasons) => {
     const { POST } = await import("@/app/api/player/requests/route");
-    await POST(jsonReq({ type: "series", tmdbId: 1399 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("tv", 1399, undefined, "s%3Amine", [1, 2, 3]);
+    const res = await POST(jsonReq({ type: "series", tmdbId: 1399, seasons }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("request_seasons_required");
+    expect(jellyseerr.createRequest).not.toHaveBeenCalled();
   });
 
   // Le 23/09/2026 : une session ouverte avant l'import du compte dans Jellyseerr n'avait pas de

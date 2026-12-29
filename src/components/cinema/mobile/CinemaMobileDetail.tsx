@@ -26,6 +26,8 @@ import { usePlayback } from "@/components/PlaybackProvider";
 import { PosterImage } from "@/components/PosterImage";
 import { useIsShortViewport } from "@/lib/useIsMobile";
 import { usePlayerSeriesRequests } from "@/lib/usePlayerSeriesRequests";
+import { MoreSeasonsButton, useSeasonRequest } from "@/components/player/SeasonRequest";
+import { isJellyfinOnlyId } from "@/lib/jellyfinOnlyId";
 import { CinemaNextAiring } from "@/components/cinema/CinemaNextAiring";
 import { CinemaMissingEpisodes } from "@/components/cinema/CinemaMissingEpisodes";
 import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
@@ -277,6 +279,10 @@ export function CinemaMobileDetail({
   // fichiers qui manquent. Voir CinemaMissingEpisodes.
   const missing = usePlayerSeriesRequests(isSeries ? (item as { sonarrId?: number }).sonarrId : null);
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
+  // Les saisons qui ne sont ni là ni demandées (§215). Une série que Jellyfin a seule (§89) n'en a pas.
+  const seasonRequest = useSeasonRequest(
+    isSeries && !inert && item.tmdbId && !isJellyfinOnlyId((item as CinemaSeries).sonarrId) ? { tmdbId: item.tmdbId, title: item.title, year: item.year, poster: item.posterUrl } : null
+  );
 
   // Les deux listes réunies : une saison entière absente n'existe pas côté Jellyfin, et n'avait
   // donc aucune pastille — on voyait quatre saisons d'une série qui en compte cinq.
@@ -320,7 +326,7 @@ export function CinemaMobileDetail({
   useSheetKeys({
     // La fiche du dessous n'écoute rien : deux écouteurs pour la même touche fermeraient les
     // deux d'un coup, ce qui remonterait de deux crans dans l'historique.
-    listening: !inert && !playerOwnsKeyboard && !showTrailer,
+    listening: !inert && !playerOwnsKeyboard && !showTrailer && !seasonRequest.open,
     onClose: requestClose,
   });
 
@@ -618,6 +624,7 @@ export function CinemaMobileDetail({
             {t("cinema.trailer")}
           </button>
         )}
+        {isSeries && <MoreSeasonsButton request={seasonRequest} variant="wide" />}
         {/* Le téléchargement hors ligne (bêta, 19/10/2026), films seulement pour l'instant : sous la
             bande-annonce, collé à elle (la marge de 1rem de la bande-annonce reste sous le bloc). */}
         {/* Ni garde de lecture intégrée : voir « Lire le fichier téléchargé » plus haut. */}
@@ -816,6 +823,8 @@ export function CinemaMobileDetail({
             moindre écart (relevé le 23/09/2026). La fiche du bureau espace ses blocs elle-même. */}
         {belowFold && onSelectSimilar && <CinemaSimilarRow items={similar} onSelect={onSelectSimilar} className="mt-8" />}
       </div>
+
+      {seasonRequest.sheet}
 
       {showTrailer && lead.trailerKey && (
         <TrailerModal youtubeKey={lead.trailerKey} title={item.title} onClose={() => setShowTrailer(false)} />

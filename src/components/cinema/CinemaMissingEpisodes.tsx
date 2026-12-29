@@ -14,8 +14,8 @@ import { isSonarrPending } from "@/lib/sonarrPending";
  * dise.
  *
  * Il n'y a plus rien à demander d'ici (23/09/2026). Deux boutons proposaient de redemander un
- * épisode ou une saison précise — une recherche Sonarr sur ce seul morceau. Une série se demande
- * en entier, et Sonarr surveille déjà tout ce qui lui manque : pour un épisode que personne ne
+ * épisode ou une saison précise — une recherche Sonarr sur ce seul morceau. Sonarr
+ * surveille déjà ce qui manque à une saison demandée (les autres : `useSeasonRequest`, §215) : pour un épisode que personne ne
  * diffuse plus, la recherche ne trouvait rien, sans le dire, et le bouton passait pour cassé.
  * Reste ce qu'on veut savoir : ce qui manque, ce qui arrive et quand, ce qui est en route.
  */

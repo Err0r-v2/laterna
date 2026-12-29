@@ -142,6 +142,7 @@ function CreditCard({ c }: { c: PersonCredit }) {
           mediaType="series"
           tmdbId={c.tmdbId}
           title={c.title}
+          poster={poster}
           onClose={() => setPickSeasons(false)}
           onSuccess={() => setRequested(true)}
         />
