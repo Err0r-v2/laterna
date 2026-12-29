@@ -154,13 +154,26 @@ export function useFluidSwitch({
   }, []);
 
   // Le texte des pistes à l'écran, entier : pendant une version allégée, le fichier qui les apportait n'est plus lu.
+  // Une piste déjà reçue est gardée tant que ce lecteur vit : la rechoisir ne redemande rien au lien, et n'a pas de blanc (29/12/2026).
+  const receivedRef = useRef(new WeakMap<RemuxPlayback, Map<number, ExternalSubtitleTrack>>());
   const wantedText = source === "light" ? shown.filter((id): id is number => id !== null && !isExternalTrack(id)).join(",") : "";
   useEffect(() => {
     const playback = remuxRef.current;
     if (!wantedText || !playback) return;
     const abort = new AbortController();
     const held: number[] = [];
+    const received = receivedRef.current.get(playback) ?? new Map<number, ExternalSubtitleTrack>();
+    receivedRef.current.set(playback, received);
+    const adopt = (track: number, text: ExternalSubtitleTrack) => {
+      held.push(track);
+      playback.adoptText(track, text);
+    };
     for (const track of wantedText.split(",").map(Number)) {
+      const known = received.get(track);
+      if (known) {
+        adopt(track, known);
+        continue;
+      }
       const index = jellyfinSubtitleIndex(track, subtitleTracks, info?.embeddedSubtitleIndexes, []);
       // Une image (§208), que le lecteur relit d'après l'index du fichier ; ou une piste que Jellyfin ne sait pas nommer.
       if (index === null) continue;
@@ -170,8 +183,8 @@ export function useFluidSwitch({
       )
         .then((text) => {
           if (abort.signal.aborted || remuxRef.current !== playback || text.count === 0) return;
-          held.push(track);
-          playback.adoptText(track, text);
+          received.set(track, text);
+          adopt(track, text);
         })
         .catch(() => trace(`sous-titre ${track} : texte entier indisponible`));
     }
