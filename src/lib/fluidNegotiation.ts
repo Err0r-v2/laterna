@@ -42,8 +42,8 @@ export async function negotiateLight(
     stop();
     throw new Error("rien à alléger");
   }
-  // Une autre piste que celle du menu : jamais, quoi qu'il en coûte.
-  if (audioStreamIndex !== undefined && typeof data.audioStreamIndex === "number" && data.audioStreamIndex !== audioStreamIndex) {
+  // Une autre piste que celle du menu : jamais. `null` : Jellyfin n'a pas trouvé celle-ci (fichier remplacé), et servirait la sienne.
+  if (audioStreamIndex !== undefined && data.audioStreamIndex !== audioStreamIndex) {
     stop();
     throw new LightUnfit("Jellyfin sert une autre piste audio");
   }

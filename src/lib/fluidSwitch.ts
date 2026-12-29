@@ -379,7 +379,8 @@ export class FluidSwitch {
     let wanted = waiting && this.cut && (this.cutLinkBps() ?? 0) < needBps;
     // Rien n'est encore arrivé : un départ lent n'est pas un lien lent. Coupé, l'original ne pouvait plus montrer que le lien était bon, et
     // cinq secondes à 3 Mb/s devant cent finissaient en 1,5 (relecture du 29/12/2026).
-    const early = this.policy?.led === false && !this.policy.openingStalled(performance.now() / 1000);
+    // Reprise avant le premier tour, la règle n'existe pas encore : c'est aussi le tout début.
+    const early = !this.policy || (!this.policy.led && !this.policy.openingStalled(performance.now() / 1000));
     if (waiting && !this.cut && !early && fluid.leadS <= CUT_LEAD_S) {
       const { bps, quiet } = this.link();
       // La moyenne garde le début lent d'un lien qui vient de se remettre : les deux dernières secondes suffisent à le montrer.

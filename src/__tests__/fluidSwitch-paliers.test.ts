@@ -835,6 +835,16 @@ describe("la version préparée pendant l'ouverture, reprise", () => {
     expect(version.stop).toHaveBeenCalledTimes(1);
   });
 
+  // La règle ne naît qu'au premier tour, une demi-seconde après l'ouverture : reprise avant, l'original était suspendu d'emblée.
+  it("reprise avant le premier tour, puis le lien revient : l'original part, jamais suspendu", async () => {
+    const w = world({ opening: 0, need: 64e6 });
+    w.fluidSwitch.adopt(STEP, given());
+    await w.run(1.5, 3);
+    await w.run(30, 200);
+    expect([w.to(), w.suspensions.includes(true)]).toEqual([[], false]);
+    w.fluidSwitch.close();
+  });
+
   it("le film quitté pendant sa reprise : rendue une fois", async () => {
     const w = world({ opening: 0, need: 64e6 });
     const version = given();
@@ -958,15 +968,18 @@ describe("la demande au serveur", () => {
   // Un fichier son à côté du film : Jellyfin servait sa piste par défaut, sous un menu qui en cochait une autre.
   it("une autre piste que celle demandée : refusée pour ce film, et sa séance arrêtée", async () => {
     const urls: string[] = [];
+    let served: number | null = 2;
     vi.stubGlobal("location", { href: "https://film.test/" });
     vi.stubGlobal("fetch", async (url: string) => {
       urls.push(url);
-      return new Response(JSON.stringify({ manifestUrl: "/m.m3u8?DeviceId=d", playSessionId: "s", audioStreamIndex: 2 }), { status: 200 });
+      return new Response(JSON.stringify({ manifestUrl: "/m.m3u8?DeviceId=d", playSessionId: "s", audioStreamIndex: served }), { status: 200 });
     });
     const ask = (index: number) => negotiateLight("film", index, { targetBps: 1_500_000, tier: 1 }, 10, null, new AbortController().signal);
     await expect(ask(2)).resolves.toMatchObject({ manifestUrl: "/m.m3u8?DeviceId=d" });
     expect(urls).toHaveLength(1);
     await expect(ask(3)).rejects.toBeInstanceOf(LightUnfit);
     expect(urls.at(-1)).toBe("/api/jellyfin/playback/stop");
+    served = null;
+    await expect(ask(2)).rejects.toBeInstanceOf(LightUnfit);
   });
 });
