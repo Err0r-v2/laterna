@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { noteAudioRefused, noteCodecCopy, notePceCopyWorked, takePceCopyRefusal, __testing } from "@/lib/webcodecs/aacPceProbe";
+import { noteAudioRefused, noteCodecCopy, noteCopyWorked, takeCopyRefusal, __testing } from "@/lib/webcodecs/copyRefusal";
 import { audioDelivery } from "@/lib/webcodecs/remuxer";
 import type { MatroskaTrack } from "@/lib/webcodecs/matroska";
 
@@ -23,8 +23,8 @@ describe("une copie refusée malgré isTypeSupported", () => {
     expect(audioDelivery(track(codec))).toBe("copy");
     noteCodecCopy(track(codec));
     noteAudioRefused();
-    expect(takePceCopyRefusal(REFUSED)).toBe(true);
-    expect(takePceCopyRefusal(REFUSED)).toBe(false);
+    expect(takeCopyRefusal(REFUSED)).toBe(true);
+    expect(takeCopyRefusal(REFUSED)).toBe(false);
     expect(audioDelivery(track(codec))).toBe("transcode");
     expect(audioDelivery(track(codec, 2))).toBe("copy");
     // Une page neuve du même build le sait encore ; un autre build redemande au navigateur.
@@ -38,26 +38,26 @@ describe("une copie refusée malgré isTypeSupported", () => {
 
   it("le message du décodeur audio suffit à désigner le son", () => {
     noteCodecCopy(track("A_EAC3"));
-    expect(takePceCopyRefusal(failed("PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding"))).toBe(true);
+    expect(takeCopyRefusal(failed("PIPELINE_ERROR_DECODE: Failed to send audio packet for decoding"))).toBe(true);
   });
 
   it("une panne vidéo, réseau, ou qui ne nomme personne n'entraîne rien", () => {
     for (const message of [failed("video decode error!"), failed("Media failed to decode"), REFUSED, "Failed to fetch", undefined]) {
       noteCodecCopy(track("A_EAC3"));
-      expect(takePceCopyRefusal(message)).toBe(false);
+      expect(takeCopyRefusal(message)).toBe(false);
     }
     expect(audioDelivery(track("A_EAC3"))).toBe("copy");
   });
 
   it("après la première image, ou pour un AAC ordinaire et un Opus, rien n'est repris", () => {
     noteCodecCopy(track("A_AC3"));
-    notePceCopyWorked();
+    noteCopyWorked();
     noteAudioRefused();
-    expect(takePceCopyRefusal(REFUSED)).toBe(false);
+    expect(takeCopyRefusal(REFUSED)).toBe(false);
     for (const codec of ["A_AAC", "A_OPUS"]) {
       noteCodecCopy(track(codec));
       noteAudioRefused();
-      expect(takePceCopyRefusal(REFUSED)).toBe(false);
+      expect(takeCopyRefusal(REFUSED)).toBe(false);
     }
   });
 
@@ -66,7 +66,7 @@ describe("une copie refusée malgré isTypeSupported", () => {
     const set = vi.spyOn(Storage.prototype, "setItem");
     for (let i = 0; i < 5; i++) audioDelivery(track("A_EAC3"));
     noteCodecCopy(track("A_EAC3"));
-    notePceCopyWorked();
+    noteCopyWorked();
     expect(get).toHaveBeenCalledTimes(1);
     expect(set).not.toHaveBeenCalled();
   });

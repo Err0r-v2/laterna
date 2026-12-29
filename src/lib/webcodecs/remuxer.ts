@@ -12,7 +12,8 @@
 
 import { withCode } from "./errorCode";
 import { aacPlan, parseAacConfig, type AacPlan } from "./aacConfig";
-import { codecCopyRefused, effectivePceAnswer, noteCodecCopy, notePceDecision, primePceProbe, resetPceCopyState } from "./aacPceProbe";
+import { effectivePceAnswer, notePceDecision, primePceProbe, resetPceCopyState } from "./aacPceProbe";
+import { codecCopyRefused, forgetCopy, noteCodecCopy } from "./copyRefusal";
 import { deriveDurations, assignDecodeTimes } from "./decodeOrder";
 import { isPgsCodec, isVobSubCodec, subtitleText, TEXT_SUBTITLE_CODECS, type SubtitleCue } from "./subtitleMarkup";
 import { av1CodecString, joinBytes, strayUnits, avcCodecString, hevcCodecString, isRandomAccessPoint, isRaslPicture, nalLengthSize, dolbyVisionCodecString, withCappedLightLevels } from "./codecConfig";
@@ -1028,7 +1029,8 @@ export class Remuxer {
         ? transcodedAudioInfo(transcoder, audioTrack)
         : await describeAudio(source, file, start, audioTrack, preferred, firstPass)
       : null;
-    noteCodecCopy(transcoder ? null : audioTrack);
+    if (audioTrack && !transcoder) noteCodecCopy(audioTrack);
+    else forgetCopy();
     // Le seul lecteur strict (§93) : une zone illisible y lève `UnreadableZone`, que `MseSource`
     // passe à l'hôte sans reprise. La sonde du son (`describeAudio`) et les transcodeurs gardent
     // le comportement d'avant : c'est ce lecteur-ci qui atteint la zone le premier.

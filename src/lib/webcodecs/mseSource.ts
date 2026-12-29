@@ -17,7 +17,7 @@ import { diagArrivedAt, diagInterval, diagNow, diagStallFacts } from "./playback
 import { describeNetwork, isFileReplaced, isNetworkFailure, isReadAbandoned } from "./byteSource";
 import { networkUnstable } from "@/lib/networkTrouble";
 import { isUnreadableZone } from "./unreadableZone";
-import { noteAudioRefused } from "./aacPceProbe";
+import { noteAudioRefused } from "./copyRefusal";
 import { BufferQueue } from "./bufferQueue";
 import { rangeAround, startJustAfter } from "./timeRanges";
 import { PlaybackGuard } from "./playbackGuard";

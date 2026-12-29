@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MseSource, playabilityOf } from "@/lib/webcodecs/mseSource";
 import { buffersChangeType } from "@/lib/webcodecs/mseSupport";
-import { noteCodecCopy, takePceCopyRefusal, __testing as pceTesting } from "@/lib/webcodecs/aacPceProbe";
+import { noteCodecCopy, takeCopyRefusal, __testing as pceTesting } from "@/lib/webcodecs/copyRefusal";
 import type { Remuxer, RemuxPlan, RemuxSegment } from "@/lib/webcodecs/remuxer";
 import { traceReset, traceText } from "@/lib/webcodecs/trace";
 import { mediaSegment, type MuxTrackInfo } from "@/lib/webcodecs/mp4Muxer";
@@ -4347,7 +4347,7 @@ describe("le tampon refusé désigne la piste", () => {
     noteCodecCopy({ codecId: "A_EAC3", audio: { channels: 6, sampleRate: 48000 } });
     const error = await MseSource.attach(fakeVideo(), fakeRemuxer(3), PLAN, { onError: () => {} }).catch((e: Error) => e);
     expect((error as Error).message).toBeTruthy();
-    return takePceCopyRefusal((error as Error).message);
+    return takeCopyRefusal((error as Error).message);
   };
   afterEach(() => {
     vi.restoreAllMocks();
