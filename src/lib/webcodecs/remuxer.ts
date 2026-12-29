@@ -506,7 +506,7 @@ export function audioDelivery(track: MatroskaTrack, file?: MatroskaFile, options
  *   **désordonné sur Chromium** (L Rs C R Ls LFE). Donc jusqu'à trois canaux partout, le 5.1 sur
  *   Gecko seulement ; ailleurs il reste copié (CLAUDE.md, « ne pas parier sur l'ordre des
  *   canaux »). Safari n'est pas concerné : l'Opus multicanal y part au lecteur serveur.
- * Le reste (Vorbis, PCM) reste copié ; le MP3, jamais copié, passe toujours par le ré-encodage.
+ * Le MP3, le Vorbis et le PCM ne sont jamais copiés : ils passent déjà par le ré-encodage, et la question ne se pose pas.
  */
 export function dialogueCanShape(track: MatroskaTrack): boolean {
   const channels = track.audio?.channels ?? 2;

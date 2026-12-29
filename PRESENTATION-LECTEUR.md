@@ -328,8 +328,8 @@ images clés, livraison audio, ordre des canaux — est dans [`DOC-TECH.md`](DOC
 
 ## Limites
 
-- **Changement de qualité visible pour la plupart des comptes** : hors de la bascule sans interruption, réservée aux
-  administrateurs par défaut, le passage à la version allégée et le retour coûtent quelques secondes. Sur iPhone et iPad, Safari impose
+- **Changement de qualité parfois visible** : quand la bascule sans interruption n'est pas possible, ou qu'elle a été désactivée,
+  le passage à la version allégée et le retour coûtent quelques secondes. Sur iPhone et iPad, Safari impose alors
   de recharger la page pour passer à la version allégée, puis parfois un toucher sur Lecture.
 - **Sous 0,35 Mb/s** : il n'y a pas de version plus légère.
 - **TrueHD Atmos** : le 7.1 de base est restitué, pas les effets en hauteur.
