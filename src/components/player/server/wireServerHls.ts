@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type HlsClass from "hls.js";
 import type { useT } from "@/components/TranslationProvider";
+import { TranscodeRate } from "@/lib/transcodeRate";
 import { meterXhr, type LinkMeter } from "@/lib/slowLink";
 import { simulatorActive, throttledHlsLoader } from "@/lib/linkSimulator";
 import { hlsRecoveryPosition, hlsResetItself, livePosition } from "@/lib/hlsRecovery";
@@ -33,6 +34,7 @@ export function wireServerHls({
   linkMeterRef,
   hlsRef,
   setServedCodecs,
+  onTranscodeRate,
   startup,
   outageTimer,
   networkRetryTimer,
@@ -63,6 +65,7 @@ export function wireServerHls({
   linkMeter: LinkMeter;
   linkMeterRef: RefObject<LinkMeter | null>;
   hlsRef: RefObject<HlsClass | null>;
+  onTranscodeRate?: (bps: number) => void;
   setServedCodecs: Dispatch<SetStateAction<{ video: string | null; audio: string | null; range: string | null } | null>>;
   startup: ServerStartup;
   outageTimer: RefObject<ReturnType<typeof setTimeout> | null>;
@@ -138,7 +141,13 @@ export function wireServerHls({
   hls.on(Hls.Events.MANIFEST_LOADED, (_e, d) => startup.master(d?.stats));
   hls.on(Hls.Events.LEVEL_LOADED, (_e, d) => startup.variant(d?.stats));
   hls.on(Hls.Events.FRAG_LOADING, () => startup.fragAsked());
-  hls.on(Hls.Events.FRAG_LOADED, (_e, d) => startup.fragLoaded(d?.frag?.stats, d?.payload?.byteLength));
+  const rate = onTranscodeRate ? new TranscodeRate() : null;
+  hls.on(Hls.Events.FRAG_LOADED, (_e, d) => {
+    startup.fragLoaded(d?.frag?.stats, d?.payload?.byteLength);
+    if (!rate || !d?.frag || d.part || generation !== playbackGeneration.current || isHalted() || hlsRef.current !== hls) return;
+    const bps = rate.add(d.frag, d.payload?.byteLength);
+    if (bps !== null) onTranscodeRate?.(bps);
+  });
   // La borne d'une coupure (`NETWORK_OUTAGE_GIVE_UP_MS`) : armée au premier signe, une seule fois
   // par coupure ; à l'échéance, l'écran final — hls.js arrêté et détaché, comme au bout du budget
   // média, pour qu'il ne reprenne pas sous l'écran quand le réseau revient.
