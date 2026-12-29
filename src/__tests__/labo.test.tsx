@@ -95,6 +95,8 @@ describe("la page", () => {
     expect([labTabOf("autres"), labTabOf("bascule")]).toEqual(["autres", "faible"]);
     await page();
     expect(screen.getByText("lab.launch")).toBeTruthy();
+    // Le cadre à la hauteur de l'écran, qui ne défile pas : sans lui, une bande sur la barre de lecture (iPhone, 29/12/2026).
+    expect(document.querySelector(".app-viewport.overflow-hidden > main.overflow-y-auto")).toBeTruthy();
     fireEvent.click(screen.getByText("lab.tab_autres"));
     expect(screen.getByText("banc")).toBeTruthy();
     expect(window.location.search).toBe("?essai=autres");

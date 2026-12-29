@@ -302,6 +302,8 @@ the native player prepared ahead (`nativeWarmup.ts`) and the film handed back at
 
 One admin page, one button in Account (since 2026-12-28); `?essai=` names the open tab, so that a
 reload (Safari) comes back to it.
+- Any page that opens the player outside the cinema needs the cinema's shell (`app-viewport` + inner scroll). Without it, the installed
+  iPhone app keeps a window 59 px short after a keyboard, and a band covers the seek bar (offline page 2026-10-19, lab 2026-12-29).
 - **Weak connection** (`fluidTrial.ts`, DECISIONS §210): the real player on a link throttled in the page. The film opens on a good
   link, drops after 12 s of play, and a panel over the film shows the simulated link, the step on screen, and restores the link.
   On Safari the server player's native HLS is **not** throttled: only `hls.js` and the native player go through the simulator.
