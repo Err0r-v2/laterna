@@ -239,7 +239,9 @@ sequenceDiagram
   endroit et sur les mêmes pistes. Le lecteur mesure deux fois avant de le faire, et prépare le début de l'original d'avance.
 - **Sans interruption** (pour tous les comptes, sans réglage) : le lecteur de l'appareil change de source
   sans s'arrêter, descend et remonte palier par palier. Sur iPhone, iPad et Safari, il doit être refait quand le son change
-  de format : une coupure courte, sans recharger la page. Ce cas n'a pas encore été essayé sur un vrai appareil.
+  de format : une coupure courte, sans recharger la page.
+- **Pistes** : une langue choisie pendant une version allégée arrive sans relancer le lecteur, un fin trait le signale ; les
+  sous-titres du fichier sont lus par Laterna elle-même.
 - **Préparée d'avance** : quand la bascule arrive, le premier segment est déjà là.
 - Une préparation devenue inutile (l'image est arrivée) est annulée, et le serveur arrête son travail.
 - Réglage **Qualité** dans le menu ⋮ : *Automatique* (par défaut) ou *Originale*.

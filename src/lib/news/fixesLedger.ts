@@ -2020,8 +2020,8 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
     ],
   },
   {
-    page: "10.73",
-    version: "10.81.1",
+    page: "10.82",
+    version: "10.82",
     group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
     items: [
       {

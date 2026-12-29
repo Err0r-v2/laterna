@@ -155,7 +155,7 @@ services:
     # networks: [proxy]           # the Docker network of your proxy (and Jellyfin): see the end
     volumes:
       - laterna-data:/app/data    # database, settings, generated secrets, logs
-      # - /path/to/media:/mnt/media/video:ro   # optional, read-only: storage statistics, dialogue search
+      # - /path/to/media:/mnt/media/video:ro   # optional, read-only: storage statistics, dialogue search, faster subtitles
     environment:
       - TZ=Etc/UTC                # your time zone, e.g. Europe/Paris
       # - COOKIE_SECURE=true                    # behind HTTPS

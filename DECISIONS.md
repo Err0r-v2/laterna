@@ -12175,6 +12175,8 @@ Qui fait quoi, et rien d'autre ne décide :
     l'original jouait encore, la reconstruction ordinaire.
   - Choisie juste après un passage pas encore posé, la suspension de ce qui joue est refusée : elle est redemandée jusqu'à être prise.
     Sans cela, les deux versions se partageaient le lien, et la piste arrivait en 25 s (3 Mb/s, 29/12/2026).
+  - L'ancienne piste s'entend encore quelques secondes : le fil du haut et l'anneau du bouton lecture disent que le choix est pris
+    (`trackChanging`), sans roue ni commandes retirées. En portrait sur un téléphone, l'anneau seul (29/12/2026).
   - Jamais une autre piste que celle du menu : `negotiateLight` refuse ce que Jellyfin sert d'autre, et un fichier dont il ne compte pas
     les mêmes pistes audio (un son à côté du film) garde le lecteur serveur, qui montre ce qu'il a reçu.
 
@@ -12187,7 +12189,7 @@ ni extrait de test. Ce que le relais vers Jellyfin commande est écrit sous son 
 - *L'ouverture* : avant la première image, il n'y a pas encore de lecteur à deux sources. Préparation, bascule et renoncement.
 - *Les blocages et les sauts*, quand `FluidSwitch.urgent()` rend faux : deux échecs, une version que le navigateur ne prend pas
   (`LightUnfit`), un fichier sans index (`FluidPort` absent), ou un débit nécessaire inconnu.
-- *Un changement de piste audio* pendant une version allégée.
+- *Un changement de piste audio* que la bascule fluide n'a pas pu faire (trente secondes sans réponse, un refus).
 - *Les écrans* « connexion trop lente » et l'indice, à l'ouverture et après un saut.
 Le lecteur serveur garde les siennes : il n'a pas de seconde source. Rien n'en est donc devenu inatteignable.
 
@@ -12258,6 +12260,8 @@ Autres liens au choix (28/12/2026), pour les paliers sous 1,5 : 0,8, 0,5 ou 0,3 
 Tous commencent bons : ouvert sur un lien déjà faible, le film partirait au lecteur serveur avant sa première image. Lancé depuis
 `/labo`, le film s'ouvre par-dessus la page, qui tient le lien d'un lecteur à l'autre et montre le palier à l'écran.
 Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile, et le HLS natif de Safari, que rien ne bride dans la page. Au journal, `trial` vaut `minuterie` ou `faible`.
+Un essai ne vaut que pour le film lancé de `/labo` : il s'éteint avec lui, ou en quittant la page (`WeakLinkLab`). Le labo n'agit
+plus sur la bascule du reste du cinéma : son bouton « Allumer pour tout le cinéma » a été retiré le 29/12/2026.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
 reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'origine ne tient pas : sinon l'AAC n'est jamais demandé. Une correction de la politique ou du raccord va des deux côtés.
@@ -12337,7 +12341,8 @@ titres ont ce décalage ; et sur tout gros fichier, relire l'ensemble dépasse d
 - **Mémoire** : les pistes de douze fichiers ; après la première demandée, les autres sont lues d'avance (6 000 répliques au plus).
 - **La position en haut** voyage en réglage WebVTT (`TOP_CUE_SETTING`), que `parseSubtitles` rend à sa forme d'origine.
 
-**Voulu.** La génération de sous-titres, le récapitulatif et l'analyse des pistes présentes demandent encore à Jellyfin. Un
+**Voulu.** Le montage des médias reste facultatif (validé le 29/12/2026) : sans lui, Jellyfin extrait comme avant, avec ses
+lenteurs et ses échecs. La génération de sous-titres, le récapitulatif et l'analyse des pistes présentes demandent encore à Jellyfin. Un
 sous-titre posé à côté du film aussi : il le convertit bien.
 
 **Tests.** `container-subtitles.test.ts`, `repliques-index.test.ts`.

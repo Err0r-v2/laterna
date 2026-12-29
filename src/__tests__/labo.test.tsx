@@ -131,24 +131,17 @@ describe("la page", () => {
     expect(document.querySelector("[data-lab-link]")).toBeNull();
     // Et l'essai s'éteint : le film suivant, ouvert du cinéma, joue sur la vraie connexion.
     expect(fluidTrialMode()).toBeNull();
-    expect(screen.getByText("lab.everywhereStart")).toBeTruthy();
   });
 
-  it("allumé pour tout le cinéma, il reste allumé après le film", async () => {
+  it("ne s'allume que pour le film lancé d'ici : choisir un lien n'allume rien, quitter la page éteint tout", async () => {
     const { Lab } = await import("@/components/lab/Lab");
     const view = render(<Lab first="faible" />);
-    fireEvent.click(screen.getByText("lab.everywhereStart"));
-    fireEvent.click(screen.getByText("lab.launch"));
-    playback.session = { itemId: item };
-    view.rerender(<Lab first="faible" />);
-    playback.session = null;
-    view.rerender(<Lab first="faible" />);
-    expect([fluidTrialMode(), weakLinkChoice()]).toEqual(["faible", "0.5"]);
-    // Un autre lien choisi vaut aussitôt pour le film suivant.
     fireEvent.click(screen.getByText("lab.link_0_8"));
-    expect(weakLinkChoice()).toBe("0.8");
-    fireEvent.click(screen.getByText("lab.stopTrial"));
     expect(fluidTrialMode()).toBeNull();
+    fireEvent.click(screen.getByText("lab.launch"));
+    expect([fluidTrialMode(), weakLinkChoice()]).toEqual(["faible", "0.8"]);
+    view.unmount();
+    expect([fluidTrialMode(), timedTrialMode()]).toEqual([null, null]);
   });
 });
 
@@ -164,9 +157,8 @@ describe("l'essai à heure fixe", () => {
     playback.session = null;
     view.rerender(<Lab first="faible" />);
     expect(timedTrialMode()).toBeNull();
-    fireEvent.click(screen.getByText("lab.everywhereStart"));
-    expect([timedTrialMode(), screen.queryByText("lab.stopTrial") !== null]).toEqual(["minuterie", true]);
     fireEvent.click(screen.getByText("lab.link_0_8"));
+    fireEvent.click(screen.getByText("lab.launch"));
     expect([timedTrialMode(), fluidTrialMode(), weakLinkChoice()]).toEqual([null, "faible", "0.8"]);
   });
 });

@@ -214,8 +214,8 @@ In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now w
   0.35 Mbit/s (480p, 360p, 240p, stereo sound), except in the server-side player on Safari, which keeps its
   step. When the connection recovers, the original comes back during the film. The change is not announced; the "Playback info" panel says which version is playing. While
   a film plays in the native player, the change happens inside it, without stopping
-  the film; on Apple devices a short cut remains when the sound has to change format, a case not yet tried on a real
-  device. Elsewhere the change is a visible interruption, and Safari reloads the page to go to the lighter version.
+  the film; on Apple devices a short cut can remain when the sound has to change format. An audio track chosen during a
+  lighter version arrives without restarting the player, a thin line at the top showing it is on its way. Elsewhere the change is a visible interruption, and Safari reloads the page to go to the lighter version.
   A dropped connection is never treated as a slow one, and *Quality: Original*
   turns the whole thing off. It needs the server-side player and Jellyfin's permission to transcode.
 - **Black bars baked into the file** are measured once per file on the server, from the trickplay

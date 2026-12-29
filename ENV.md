@@ -271,7 +271,7 @@ Deployment** shows each one with the line to copy. Recreate the container after 
 | Variable | Default | Role |
 |---|---|---|
 | `TZ` | the container's (UTC) | Time zone for logs and scheduled tasks, e.g. `Europe/Paris`. Times shown in the app follow each viewer's device. |
-| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup) and dialogue search. |
+| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup), dialogue search, and text subtitles read straight from MKV files; without the mount, Jellyfin extracts those subtitles. |
 | `MOVIES_PATH` | `$MEDIA_ROOT/movies` | Films folder, inside the container — the container's view of Radarr's root folder for films. Only if your layout differs. Dialogue search reads each film at `MOVIES_PATH/<film folder>/<file>` as Radarr names them, never seeds or downloads. |
 | `TV_PATH` | `$MEDIA_ROOT/tv` | Series folder. |
 | `SEEDS_PATH` | `$MEDIA_ROOT/downloads/seeds` | Downloads kept for seeding. |

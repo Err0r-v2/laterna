@@ -305,6 +305,7 @@ old addresses `/labo-bascule` and `/labo-mse` redirect there.
 - **Weak connection** (`fluidTrial.ts`, DECISIONS §210): the real player on a link throttled in the page. The film opens on a good
   link, drops after 12 s of play, and a panel over the film shows the simulated link, the step on screen, and restores the link.
   On Safari the server player's native HLS is **not** throttled: only `hls.js` and the native player go through the simulator.
+  A trial covers the film launched from the lab and nothing else: it ends with the film, or on leaving the page.
 - **Without reloading** (`mseLab/`) and **with reloading** (`switchLab/`), below.
 
 ### The switch lab (`?essai=bascule`, DECISIONS §207)

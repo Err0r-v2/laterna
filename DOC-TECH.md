@@ -2221,7 +2221,7 @@ The first lighter version that plays is not below 1.5 Mbit/s, unless its first s
 the page. It happens when copied AC-3 or E-AC-3 gives way to AAC (always under 1.5 Mbit/s, and above it when the original sound is too
 heavy for the step), and once more when the original returns. The cut is short but visible, so the lead is played down to 2 s first. The
 AAC is kept for every step in between, and a step up that would need a rebuild is dropped. If the rebuild fails, the server player takes over.
-**Not yet tried on a real iPhone, iPad or Mac.**
+Tried once on a real iPhone (29/12/2026: every switch went through, the player was never restarted); not yet on an iPad or a Mac.
 
 **The lighter version** is a Jellyfin transcode at half the measured throughput, 1.5 Mbit/s at least for the first one,
 always under the file's need. Each further step is `min(previous / 2, measured / 2)` as long as that makes 1.5 Mbit/s; below, the
