@@ -300,18 +300,16 @@ the native player prepared ahead (`nativeWarmup.ts`) and the film handed back at
 
 ## The lab (`/labo`)
 
-One admin page, one button in Account (since 2026-12-28); `?essai=` names the open test because one of them reloads the page. The
-old addresses `/labo-bascule` and `/labo-mse` redirect there.
+One admin page, one button in Account (since 2026-12-28); `?essai=` names the open tab, so that a
+reload (Safari) comes back to it.
 - **Weak connection** (`fluidTrial.ts`, DECISIONS §210): the real player on a link throttled in the page. The film opens on a good
   link, drops after 12 s of play, and a panel over the film shows the simulated link, the step on screen, and restores the link.
   On Safari the server player's native HLS is **not** throttled: only `hls.js` and the native player go through the simulator.
   A trial covers the film launched from the lab and nothing else: it ends with the film, or on leaving the page.
-- **Without reloading** (`mseLab/`) and **with reloading** (`switchLab/`), below.
+- **Other tests**: the device test bench, the animations page, picture in picture, the simulated iPad.
+- The two comparisons of switching methods (`mseLab/`, `switchLab/`) were removed on 2026-12-29, their question settled (§209, §210).
 
-### The switch lab (`?essai=bascule`, DECISIONS §207)
-
-Admin page that replays the iPhone handover to the lighter version four ways (today, `EXT-X-START`, no 3 s grace, both) with the
-production pieces. The stream relay behaves differently only for a play session armed by `/api/lab/switch`. Fetching the HLS **init
+What they taught: fetching the HLS **init
 segment** alone makes Jellyfin start ffmpeg at the beginning of the film; any segment before the running ffmpeg's start restarts it.
 
 ## Do not change without a reason

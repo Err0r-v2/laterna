@@ -200,12 +200,8 @@ bench"). **The player lines a bench causes do not go to `player.log`**: any line
 is written to `data/logs/bench-player.log` (same format, same cleaning, two archives). A full
 bench used to rotate the previous day's viewers out of `player.log`, and the bench plan — which
 picks its films from that log — counted the bench's own stalls as a viewer's.
-The switch lab (`/labo?essai=bascule`, DECISIONS §207) writes there too, one line per trial: `facts.essai: "bascule"`, the timings, and
-`facts.requests` — every playlist, init segment and segment the browser asked for, with Jellyfin's answer time.
+Older lines there may carry `facts.essai` (`bascule`, `mse`): two lab tests removed on 2026-12-29.
 Likewise every player line written by a `next dev` server goes to `data/logs/dev-player.log`: the dev stack shares `data/`, and StrictMode's double mount wrote a `stop "unmount"` into production's `player.log` at each opening.
-
-The « same player, other source » lab (`/labo?essai=source`) writes one line per way of switching: `facts.essai: "mse"`, `mode` (`fresh`,
-`picture`, `sound`) and `steps` — `cutMs` is the longest time without a new picture around the switch, absent when none was seen.
 
 **The fluid switch (§210)** writes one `source` line per change (`to`: `light` or `original`, `reloaded`, `leadS`, `at`, `holeMs`, `gapMs`,
 `joinMs`, `readyMs`, `lighterMbps`, `fromMbps` (the lighter version before, absent from the original), `rebuilt` (source rebuilt for another sound

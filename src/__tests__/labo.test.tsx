@@ -11,9 +11,6 @@ import { simulatedLink } from "@/lib/linkSimulator";
 const item = "c".repeat(32);
 vi.mock("swr", () => ({ default: () => ({ data: { items: [{ jellyfinItemId: item, title: "Un film", runtimeMinutes: 100 }], rows: {}, spotlight: [] } }) }));
 vi.mock("@/components/TranslationProvider", () => ({ useLocale: () => ({ locale: "fr" }), useT: () => (key: string, vars?: { n?: string }) => (vars?.n ? `${vars.n} ${key}` : key) }));
-vi.mock("@/components/mseLab/MseLab", () => ({ MseLab: () => <p>mse</p> }));
-vi.mock("@/components/switchLab/SwitchLab", () => ({ SwitchLab: () => <p>bascule</p> }));
-vi.mock("@/components/switchLab/labStore", () => ({ stopLab: vi.fn() }));
 vi.mock("@/components/player/BenchSection", () => ({ BenchSection: () => <p>banc</p> }));
 const playback = { session: null as { itemId: string; fromReload?: boolean } | null, play: vi.fn() };
 vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => playback }));
@@ -95,12 +92,12 @@ describe("la page", () => {
   };
 
   it("ouvre l'essai de l'adresse, et une adresse inconnue sur la connexion faible", async () => {
-    expect([labTabOf("source"), labTabOf("n'importe quoi")]).toEqual(["source", "faible"]);
-    await page("bascule");
-    expect(screen.getByText("bascule")).toBeTruthy();
-    fireEvent.click(screen.getByText("lab.tab_source"));
-    expect(screen.getByText("mse")).toBeTruthy();
-    expect(window.location.search).toBe("?essai=source");
+    expect([labTabOf("autres"), labTabOf("bascule")]).toEqual(["autres", "faible"]);
+    await page();
+    expect(screen.getByText("lab.launch")).toBeTruthy();
+    fireEvent.click(screen.getByText("lab.tab_autres"));
+    expect(screen.getByText("banc")).toBeTruthy();
+    expect(window.location.search).toBe("?essai=autres");
   });
 
   it("choisit un lien, lance le film sans rien noter, montre le palier, rétablit et affaiblit", async () => {
@@ -160,15 +157,5 @@ describe("l'essai à heure fixe", () => {
     fireEvent.click(screen.getByText("lab.link_0_8"));
     fireEvent.click(screen.getByText("lab.launch"));
     expect([timedTrialMode(), fluidTrialMode(), weakLinkChoice()]).toEqual([null, "faible", "0.8"]);
-  });
-});
-
-describe("les adresses", () => {
-  it("les anciennes mènent à la nouvelle", async () => {
-    const redirect = vi.fn();
-    vi.doMock("next/navigation", () => ({ redirect }));
-    (await import("@/app/labo-bascule/page")).default();
-    (await import("@/app/labo-mse/page")).default();
-    expect(redirect.mock.calls).toEqual([["/labo?essai=bascule"], ["/labo?essai=source"]]);
   });
 });

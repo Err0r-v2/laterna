@@ -11866,7 +11866,7 @@ simulations du lab dans WebKit.
 ## 207. Le labo de bascule : partir au bon endroit, et ne pas attendre (27/12/2026)
 
 **Règle.** Deux idées pour raccourcir le passage en version allégée sur iPhone (§78) ne se jugent que dans le labo
-(`/labo?essai=bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
+(administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
 - **A** : `EXT-X-START:TIME-OFFSET=…,PRECISE=YES` dans la liste maître (`withStartTag`) au lieu de `#t=`. Le saut exact au
   `loadeddata` **reste** : une reprise atterrit à la seconde.
 - **B** : pas d'attente de 3 s dans la page rechargée. Cette attente a été écrite pour une page qui quittait un **HLS
@@ -11883,18 +11883,14 @@ visait la cible pendant que Jellyfin démarrait au début du film, ce ffmpeg ét
   préparation partie plus tôt (huit segments avant au lieu de quatre) l'évite. Sans préparation, A est alors **plus lent**
   qu'aujourd'hui, et un segment redemandé pendant sa réécriture a été coupé en route une fois.
 
-**Le labo.** `labStore.ts` (déroulé à travers les rechargements), `phases.ts` (les deux moitiés, avec les pièces de production),
-`plan.ts` (lecture des relevés), `relay.ts` : le relais de flux ne pose la balise et ne note les demandes que pour une séance
-inscrite par `/api/lab/switch`. La négociation y est toujours marquée `prewarm` : ni position, ni « vu ». Résultats dans `bench.log`
-(`facts.essai: "bascule"`).
+**Retiré le 29/12/2026.** La question tranchée (§209), l'essai ne servait plus : `switchLab/`, sa route `/api/lab/switch` et sa branche
+dans le relais de flux sont supprimés, comme `mseLab/` (« même lecteur, autre source »), dont la réponse est §210. L'historique git les garde.
 
 **Ce que le banc ne peut pas dire.** Le WebKit de Playwright ne lit pas le HLS natif : les segments que Safari redemande après
 le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
 
-**À l'écart de la lecture.** Le relais de flux, la porte et la bascule fluide ne connaissent les labos que par les lignes marquées
-« Labo (§207) » ; `TrialPolicy` et `FluidHost.trial` (§210) en sont aussi.
-
-**Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
+**À l'écart de la lecture.** La bascule fluide ne connaît le labo que par les lignes marquées « Labo (§207) », `TrialPolicy` et
+`FluidHost.trial` (§210).
 
 ## 208. Les sous-titres en images des Blu-ray et des DVD (27/12/2026, pour tous le 28/12/2026)
 

@@ -8,8 +8,8 @@ import { labTabOf } from "@/lib/labTabs";
 
 /**
  * Le labo (28/12/2026) : tous les essais de l'administrateur derrière un seul bouton du panneau Compte. Une page à part, et
- * non un lot des « Tests divers » : certains essais la rechargent, comme la vraie bascule, et doivent s'y retrouver — l'essai
- * ouvert est dans l'adresse. Le proxy la refuse aux autres comptes (`ADMIN_ONLY_PAGES`) ; elle le vérifie aussi.
+ * non un lot des « Tests divers » : le lecteur peut la recharger (Safari), et l'essai doit s'y retrouver — il est dans
+ * l'adresse. Le proxy la refuse aux autres comptes (`ADMIN_ONLY_PAGES`) ; elle le vérifie aussi.
  */
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";

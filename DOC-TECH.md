@@ -217,7 +217,7 @@ flowchart TB
             subgraph ADMIN["Administration — admin only"]
                 ACT["Activité — activity=…<br/>overview · compte: · seance: · journaux · signalement: · nouveautes"]
                 MAINT["Maintenance<br/>/api/maintenance"]
-                LAB["Lab — /labo<br/>weak connection · quality changes<br/>device test bench · animations=AnimationLab"]
+                LAB["Lab — /labo<br/>weak connection<br/>device test bench · animations=AnimationLab"]
                 TOG["Management →"]
             end
         end
@@ -2329,9 +2329,8 @@ element (a page call, or nobody: the browser), and a WebGL canvas that shares We
 `lossMemory.ts` keeps the 35 s rest after a real loss (WebKit closes every page at the third GPU process death in 30 s) and the marker that reveals a page killed mid-trial.
 Results go to `bench.log`, one line per trial (`facts.essai: "perte-source"`). A simulated loss proves the recovery, never the cause.
 
-**The Lab** (admin, Account → Administration → Lab, one page since 28/12/2026: `/labo`): a weak connection in the real player, a quality
-change without and with a page reload, and the other tests. `?essai=` names the open one (`labTabs.ts`); `/labo-bascule` and `/labo-mse` redirect
-there. The weak-connection test opens the film on a good link, drops it after 12 s to the chosen rate, and shows the step on screen
+**The Lab** (admin, Account → Administration → Lab, one page since 28/12/2026: `/labo`): a weak connection in the real player, and
+the other tests. `?essai=` names the open one (`labTabs.ts`). A trial covers only the film launched from the page. The weak-connection test opens the film on a good link, drops it after 12 s to the chosen rate, and shows the step on screen
 (`fluidTrial.ts`). Safari's native HLS, in the server player, is not throttled.
 
 **Link simulator** (Lab → « Autres tests » → « Tests divers », lot S « Connexion simulée »): pick a film, play it in the real player
