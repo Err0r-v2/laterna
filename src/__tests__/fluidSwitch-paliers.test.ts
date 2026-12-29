@@ -1,5 +1,6 @@
 // La bascule fluide d'une version allégée à l'autre (DECISIONS.md §210), le vrai `FluidSwitch` sur un lien calculé : descendre,
 // remonter, et refaire la source là où un tampon ne change pas de codec (WebKit, simulé par `needsRebuild`).
+import { FLUID_VALUE } from "@/lib/playerLog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FluidSwitch, LightUnfit, SoundTooHeavy, type FluidHost } from "@/lib/fluidSwitch";
 import { negotiateLight } from "@/lib/fluidNegotiation";
@@ -320,6 +321,8 @@ describe("d'une version allégée à l'autre", () => {
     expect(w.fluidSwitch.step?.targetBps).toBe(1_500_000);
     expect(w.fluidSwitch.counts.raised).toBeGreaterThan(0);
     expect(w.fluidSwitch.fields().fluid).toContain(`p${w.fluidSwitch.counts.raised} k0`);
+    // Et le journal le garde : ses deux derniers compteurs, ajoutés d'un seul côté, l'y faisaient écarter en entier (29/12/2026).
+    expect(FLUID_VALUE.test(w.fluidSwitch.fields().fluid)).toBe(true);
     expect(w.notes.fields().slowLink).toContain("source montée 1.5 Mb/s après");
     await w.until(() => w.fluidSwitch.state === "original", 80);
     expect(w.passages.filter((p) => p.how === "rechargée")).toEqual([]);

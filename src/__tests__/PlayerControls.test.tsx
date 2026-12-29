@@ -1974,6 +1974,17 @@ describe("PlayerControls — la disposition", () => {
     expect(readPlaybackQuality()).toBe("auto");
   });
 
+  it("une piste audio en route : le fil et l'anneau, sans roue ni commandes retirées", async () => {
+    stubMediaFetches();
+    const { container, rerender } = render(<Harness trackChanging />);
+    await act(async () => {});
+    expect(container.querySelector(".player-wait-thread.player-wait-late")).not.toBeNull();
+    expect(container.querySelector(".player-wait-wheel")).toBeNull();
+    expect(nav(container, "playpause")!.querySelector("[data-player-resuming]")).not.toBeNull();
+    rerender(<Harness />);
+    expect(container.querySelector(".player-wait-thread")).toBeNull();
+  });
+
   it("garde le retour de diffusion dans ⋮", async () => {
     stubMediaFetches();
     const onCastReturn = vi.fn();

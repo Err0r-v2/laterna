@@ -724,6 +724,12 @@ export function ExperimentalPlayerHost({
    */
   const pendingSwitchRef = useRef<AudioSwitch | null>(null);
   /**
+   * Une piste choisie pendant une version allégée, pas encore à l'écoute : le film continue avec l'ancienne pendant quelques
+   * secondes, et rien ne disait que le choix avait été pris (29/12/2026). Tenu par le changement lui-même, pas par le numéro de
+   * piste : la même choisie deux fois ne s'éteint qu'à la dernière.
+   */
+  const [trackOnItsWay, setTrackOnItsWay] = useState<AudioSwitch | null>(null);
+  /**
    * Démarrer un changement de piste qui reconstruit : d'où il part, vers où, depuis quand, et la piste
    * voulue retenue pour le pipeline suivant — écrit une fois pour ses deux appelants (23/10/2026,
    * §115) : la piste voulue autre que celle ouverte (ouverture) et le menu. Ce qui les distingue reste
@@ -3002,7 +3008,8 @@ export function ExperimentalPlayerHost({
   /** La nouvelle piste sur la version allégée qui joue, sans changer de lecteur ; le lecteur serveur seulement si elle n'y arrive pas. */
   const changeLightTrack = async (playback: RemuxPlayback, id: number, step: LighterStep) => {
     const asked = pendingSwitchRef.current;
-    const outcome = await fluidChangeTrack(id);
+    setTrackOnItsWay(asked);
+    const outcome = await fluidChangeTrack(id).finally(() => setTrackOnItsWay((current) => (current === asked ? null : current)));
     // Un autre changement, ou un lecteur reconstruit entre-temps (il s'est ouvert sur cette piste) : à eux de conclure.
     if (!asked || pendingSwitchRef.current !== asked || remuxRef.current !== playback || lifecycle.isOver()) return;
     if (outcome === "done") return finishAudioSwitch(playback, asked);
@@ -3488,6 +3495,7 @@ export function ExperimentalPlayerHost({
             // voir `resuming` dans PlayerControls.
             loading={!ready || startHeld}
             resuming={ready && startingAt !== null}
+            trackChanging={trackOnItsWay !== null}
             openingQuiet={openingQuiet}
             // Jellyfin's own analysis of the episode, fetched alongside the file's description.
             // Playback speed needs nothing here: on the native path these controls hold a real
