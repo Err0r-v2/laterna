@@ -12,7 +12,7 @@
 
 import { withCode } from "./errorCode";
 import { aacPlan, parseAacConfig, type AacPlan } from "./aacConfig";
-import { effectivePceAnswer, notePceDecision, primePceProbe, resetPceCopyState } from "./aacPceProbe";
+import { codecCopyRefused, effectivePceAnswer, noteCodecCopy, notePceDecision, primePceProbe, resetPceCopyState } from "./aacPceProbe";
 import { deriveDurations, assignDecodeTimes } from "./decodeOrder";
 import { isPgsCodec, isVobSubCodec, subtitleText, TEXT_SUBTITLE_CODECS, type SubtitleCue } from "./subtitleMarkup";
 import { av1CodecString, joinBytes, strayUnits, avcCodecString, hevcCodecString, isRandomAccessPoint, isRaslPicture, nalLengthSize, dolbyVisionCodecString, withCappedLightLevels } from "./codecConfig";
@@ -284,7 +284,8 @@ function naturalDelivery(track: MatroskaTrack): AudioDelivery {
   // (« Elle s'appelle Ruby » sur une Fire TV, 10/10/2026) : copié tel quel, réécrit sans perte, ou
   // décodé, selon `aacPlan` (DECISIONS.md §62).
   const copyable = track.codecId !== "A_AAC" || trackAacPlan(track).action !== "decode";
-  if (natural && copyable && containerAccepts(`audio/mp4; codecs="${natural}"`)) return "copy";
+  // Et un codec que ce navigateur a dit prendre puis refusé pour de vrai se décode ici.
+  if (natural && copyable && containerAccepts(`audio/mp4; codecs="${natural}"`) && !codecCopyRefused(track)) return "copy";
   return transcodableAudio(track) ? "transcode" : "none";
 }
 
@@ -1022,6 +1023,7 @@ export class Remuxer {
         ? transcodedAudioInfo(transcoder, audioTrack)
         : await describeAudio(source, file, start, audioTrack, preferred, firstPass)
       : null;
+    noteCodecCopy(transcoder ? null : audioTrack);
     // Le seul lecteur strict (§93) : une zone illisible y lève `UnreadableZone`, que `MseSource`
     // passe à l'hôte sans reprise. La sonde du son (`describeAudio`) et les transcodeurs gardent
     // le comportement d'avant : c'est ce lecteur-ci qui atteint la zone le premier.

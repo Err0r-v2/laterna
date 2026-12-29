@@ -12370,3 +12370,23 @@ décider quoi faire.
 **Voulu.** Laterna ne décide rien d'après le code : ses reprises suivent `kind` et `facts`, comme avant.
 
 **Tests.** `webcodecs-errorCode.test.ts` : phrases inchangées, code de chaque refus, et chaque appel à `onError` en porte un.
+
+## 214. Le navigateur a menti sur le son : le plan suivant, ou la piste décodée ici (29/12/2026)
+
+**Règle.** Une réponse « oui » du navigateur sur le son, démentie à l'usage, coûte un essai et non le film. Tout ce qui suit ne
+s'exécute qu'après un échec réel : quand rien n'échoue, le chemin et les octets sont ceux d'avant.
+
+- **L'encodeur** (`AudioTranscoder.open`) : le plan suivant est essayé pour de vrai, et l'échec retenu pour la page (`failedPlans`).
+  Au plus deux encodeurs muets, seize secondes. Si rien ne marche, l'erreur est celle du premier plan et les échecs sont oubliés.
+- **La copie** d'un AC-3, d'un E-AC-3 ou d'un FLAC refusée avant la première image : une reprise, décodée, par le mécanisme du PCE (§62,
+  `takePceCopyRefusal`). Seulement si la panne désigne le son : tampon audio refusé (`noteAudioRefused`), ou message du décodeur audio.
+  Retenu par codec, canaux et fréquence, pour ce build.
+
+**Pourquoi.** WebKit sous Linux annonce l'AAC 5.1 et répond « Encoding failed » : un DTS partait au lecteur serveur alors que la stéréo
+marchait.
+
+**Voulu.** Un Opus multicanal de remplacement est écarté s'il ne décrit pas sa disposition (famille 255 : WebKit n'en joue que l'avant
+gauche et l'avant droit, sans les voix), et toujours sur un système Apple, où son ordre n'est pas mesuré. Le « Media failed to
+decode » de Safari ne désigne personne : rien n'en est conclu, l'hôte garde ses reprises.
+
+**Tests.** `audioPlanFallback.test.ts`, `audioCopyRefusal.test.ts`, `webcodecs-mseSource.test.ts`, `aacPce-refusal-guards.test.tsx`.

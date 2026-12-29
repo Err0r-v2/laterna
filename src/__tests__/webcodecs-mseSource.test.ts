@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MseSource, playabilityOf } from "@/lib/webcodecs/mseSource";
 import { buffersChangeType } from "@/lib/webcodecs/mseSupport";
+import { noteCodecCopy, takePceCopyRefusal, __testing as pceTesting } from "@/lib/webcodecs/aacPceProbe";
 import type { Remuxer, RemuxPlan, RemuxSegment } from "@/lib/webcodecs/remuxer";
 import { traceReset, traceText } from "@/lib/webcodecs/trace";
 import { mediaSegment, type MuxTrackInfo } from "@/lib/webcodecs/mp4Muxer";
@@ -4330,5 +4331,34 @@ describe("changer de source avant le premier segment", () => {
     await until(() => seeks.length === 2, "la relecture");
     expect(seeks).toEqual([1200, 1200]);
     mse.destroy();
+  });
+});
+
+// La phrase d'un envoi refusé ne dit pas de quel tampon il s'agit : la source le dit à part (29/12/2026).
+describe("le tampon refusé désigne la piste", () => {
+  const refusedOpening = async (which: 0 | 1 | "création") => {
+    const add = FakeSource.prototype.addSourceBuffer;
+    vi.spyOn(FakeSource.prototype, "addSourceBuffer").mockImplementation(function (this: FakeSource, type: string) {
+      if (which === "création" && type.startsWith("audio")) throw new DOMException("The operation is not supported.", "NotSupportedError");
+      const buffer = add.call(this, type);
+      (this.buffers[which === 1 ? 1 : 0] ?? {} as FakeBuffer).failAllAppends = which !== "création";
+      return buffer;
+    });
+    noteCodecCopy({ codecId: "A_EAC3", audio: { channels: 6, sampleRate: 48000 } });
+    const error = await MseSource.attach(fakeVideo(), fakeRemuxer(3), PLAN, { onError: () => {} }).catch((e: Error) => e);
+    expect((error as Error).message).toBeTruthy();
+    return takePceCopyRefusal((error as Error).message);
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    pceTesting.reset();
+  });
+
+  it.each([1, "création"] as const)("l'audio refusé (envoi, ou création du tampon : %s) : la copie est en cause", async (which) => {
+    expect(await refusedOpening(which)).toBe(true);
+  });
+
+  it("la vidéo refusée : le son n'y est pour rien", async () => {
+    expect(await refusedOpening(0)).toBe(false);
   });
 });

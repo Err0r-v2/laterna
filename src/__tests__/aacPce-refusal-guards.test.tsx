@@ -353,6 +353,26 @@ describe("garde-fous — refus de copie d'un AAC à PCE", () => {
     expect(onFallback).not.toHaveBeenCalled();
   });
 
+  it("un E-AC-3 copié puis refusé suit la même reprise, une seule fois", async () => {
+    pce.__testing.reset();
+    serverFallback = true;
+    const eac3 = { codecId: "A_EAC3", audio: { channels: 6, sampleRate: 48000 } };
+    let opened = 0;
+    nextProbe = () => {
+      if (++opened <= 12 && !pce.codecCopyRefused(eac3)) {
+        pce.noteCodecCopy(eac3);
+        pce.noteAudioRefused();
+        throw new Error(REFUSED);
+      }
+      return { path: "remux", start: async () => remux, discard: vi.fn() };
+    };
+    mount();
+    await untilSettled(() => expect(probes.length).toBeGreaterThanOrEqual(2));
+    await extraTurns(60);
+    expect(probes.length).toBe(2);
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
   it("[B1] stockage local en écriture refusée : une seule reconstruction, pas une boucle", async () => {
     pce.__testing.reset();
     serverFallback = true;
