@@ -82,7 +82,9 @@ it happened (DECISIONS §42). Since 2026-09-25 every native- and server-player l
 a tab left open all day wrote an evening of stalls with the morning's code, and only the reverse
 proxy's `/sw.js?v=` requests said so. Since the same day `rebuild`, `fallback`, `error` and `stall` lines
 carry `shownAgoMs` / `lastHiddenMs` (or `hiddenNow`), and the trace records each trip to the
-background with the element's state — a decode failure just after an unlock read like any other. Such a tab now reloads itself when nothing is playing
+background with the element's state — a decode failure just after an unlock read like any other. Since 29/12/2026 `rebuild` and `fallback` lines from
+the engine also carry `code`, the stable name of the reason (`webcodecs/errorCode.ts`, DECISIONS §213): group new analyses by it, the
+sentence stays unchanged beside it. Such a tab now reloads itself when nothing is playing
 (`src/lib/staleBuild.ts`) — by navigating to the same address rather than `location.reload()` when there
 is no `#` (`refreshPage`, `BuildRefresh.tsx`, 26/10/2026): on a reload WebKit revalidates every image
 already cached, and the home banner stood empty for a round trip to TMDB on a slow link. Both files are one

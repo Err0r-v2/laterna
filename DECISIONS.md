@@ -12351,3 +12351,22 @@ lenteurs et ses échecs. La génération de sous-titres, le récapitulatif et l'
 sous-titre posé à côté du film aussi : il le convertit bien.
 
 **Tests.** `container-subtitles.test.ts`, `repliques-index.test.ts`.
+
+## 213. Chaque erreur du moteur porte un code, à côté de sa phrase (29/12/2026)
+
+**Règle.** Toute erreur que le moteur rend à son hôte (refus à l'ouverture, `onError` en lecture) porte un code stable, posé là où
+elle naît. La phrase française reste la même au caractère près : l'Activité et le journal groupent par elle.
+
+**Pourquoi.** Le moteur est publié (`@lk59/lumen-core`) : un hôte qui n'est pas Laterna devait comparer des phrases en français pour
+décider quoi faire.
+
+- **Une seule liste** : `ErrorCode` (`src/lib/webcodecs/errorCode.ts`), le même fichier dans Lumen. Un code peut s'ajouter, jamais
+  changer de nom ni de sens.
+- **`withCode`** le pose, non énumérable ; **`errorCode`** le lit, et rend `unknown` (ou le repli donné) pour une erreur du navigateur.
+- **En lecture** : quatrième argument de `onError`. `kind` et `facts` disent ce qu'ils disaient.
+- **Appelants** : `ExperimentalPlayerHost.tsx` l'écrit dans le journal (`code` sur `rebuild` et `fallback`) ; le plugin en tire une
+  phrase anglaise (`plugin/web/src/reasons.ts`).
+
+**Voulu.** Laterna ne décide rien d'après le code : ses reprises suivent `kind` et `facts`, comme avant.
+
+**Tests.** `webcodecs-errorCode.test.ts` : phrases inchangées, code de chaque refus, et chaque appel à `onError` en porte un.

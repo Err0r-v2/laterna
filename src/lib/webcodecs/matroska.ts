@@ -6,6 +6,7 @@
 // the exact bytes stored in the file, which is the whole point: they go straight into a hardware
 // decoder with no ffmpeg in between.
 
+import { withCode } from "./errorCode";
 import { SlicedSource, type ByteSource } from "./byteSource";
 import { ID, TRACK_TYPE } from "./matroskaIds";
 import { forEachChild, readElementAt, readFloat, readString, readUint, readVarInt, readVarSize } from "./ebml";
@@ -584,7 +585,7 @@ async function realignCues(source: ByteSource, file: MatroskaFile): Promise<void
 
 async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
   const first = await readElementAt(source, 0);
-  if (!first || first.id !== ID.EBML) throw new Error("Ce fichier n'est pas un conteneur Matroska.");
+  if (!first || first.id !== ID.EBML) throw withCode("container-unsupported", new Error("Ce fichier n'est pas un conteneur Matroska."));
 
   // Segment is the top-level container; everything else lives inside it.
   let cursor = first.offset + (first.size ?? 0);
@@ -594,7 +595,7 @@ async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
     cursor = segment.offset + segment.size;
     segment = await readElementAt(source, cursor);
   }
-  if (!segment || segment.id !== ID.Segment) throw new Error("Segment Matroska introuvable.");
+  if (!segment || segment.id !== ID.Segment) throw withCode("container-invalid", new Error("Segment Matroska introuvable."));
 
   const segmentDataStart = segment.offset;
   const segmentEnd = segment.size === null ? source.size : Math.min(segment.offset + segment.size, source.size);
@@ -726,7 +727,7 @@ async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
     }
   }
 
-  if (file.tracks.length === 0) throw new Error("Aucune piste lisible dans ce fichier.");
+  if (file.tracks.length === 0) throw withCode("container-invalid", new Error("Aucune piste lisible dans ce fichier."));
   settleDefaultFlags(file.tracks, undeclared);
   // Un point d'index qui désigne un octet au-delà du segment ne désigne rien : un saut à son
   // instant ouvrait la lecture hors du fichier, que le lecteur d'échantillons prend pour une fin

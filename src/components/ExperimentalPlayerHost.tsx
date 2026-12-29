@@ -38,6 +38,7 @@ import { useSceneMode } from "@/lib/sceneMode";
 import { PLAYBACK_CLIENTS } from "@/lib/playbackClients";
 import { useViewportResizing } from "@/lib/useViewportResizing";
 import { useT, useLocale } from "@/components/TranslationProvider";
+import { errorCode } from "@/lib/webcodecs/errorCode";
 import { probePlaybackPath, type RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 import { AudioKeepAwake } from "@/components/player/audioKeepAwake";
 import { trackedPosition } from "@/components/player/session/trackedPosition";
@@ -2609,7 +2610,7 @@ export function ExperimentalPlayerHost({
       // La bascule fluide (§210), partout où une version allégée est possible : jamais pour un banc ou un extrait, qui
       // mesurent ce fichier-ci.
       ...(info.lighterAllowed === true && !session.bench && !session.labSample ? { fluid: true } : {}),
-      onError: (message, kind, facts) => {
+      onError: (message, kind, facts, code) => {
         // Un pipeline déjà remplacé — une reconstruction est acceptée, l'effet ne l'a pas encore
         // démonté — ou déjà démonté : sa panne est celle que la reconstruction répare. Ni budget, ni
         // saut, ni ligne au journal ; une trace seulement.
@@ -2620,7 +2621,7 @@ export function ExperimentalPlayerHost({
         // Une zone illisible (§93), la tête arrivée au relais : rien de ce qui suit ne la concerne —
         // ni reconstruction (la même zone attendrait), ni piste, ni dialogues. La main passe.
         if (facts?.unreadableZone === true) {
-          handZone(message, typeof facts.resumeAt === "number" ? facts.resumeAt : positionRef.current, facts);
+          handZone(message, typeof facts.resumeAt === "number" ? facts.resumeAt : positionRef.current, { ...facts, code });
           return;
         }
         // A network failure is not this path's fault and not this path's to fix.
@@ -2672,6 +2673,8 @@ export function ExperimentalPlayerHost({
           reportPlayback(
             "rebuild",
             rebuildLine(describeFileRef.current(), message, at, {
+              // Le code du moteur, à côté de sa phrase (errorCode.ts) : elle ne change pas, l'Activité groupe par elle.
+              code,
               attempt,
               skipped: again,
               // Un retour d'arrière-plan récent, s'il y en a un — voir `backgroundFacts`.
@@ -2714,7 +2717,7 @@ export function ExperimentalPlayerHost({
         // Perdue pendant une pause : le relais arrive en pause, au lieu de relancer le film tout seul.
         const { viewerPausedAt, waitingPaused } = background.pauseFacts();
         const paused = viewerPausedAt !== null || waitingPaused;
-        fallToStable(message, place ? { ...place, videoH264Only: true, ...(paused ? { paused: true } : {}) } : undefined, lossFacts);
+        fallToStable(message, place ? { ...place, videoH264Only: true, ...(paused ? { paused: true } : {}) } : undefined, { ...lossFacts, code });
       },
       // La lecture en avance a atteint une zone illisible (§93) : préparer le relais — ou, sur WebKit en
       // HLS natif, le faire tout de suite, à la tête.
@@ -2785,7 +2788,7 @@ export function ExperimentalPlayerHost({
         // très bien, pour un choix de langue. On revient à la piste d'avant.
         if (dropDialogue(message)) return;
         if (revertFailedSwitch(message)) return;
-        fallToStable(message);
+        fallToStable(message, undefined, { code: errorCode(cause) });
       });
 
     return () => {
