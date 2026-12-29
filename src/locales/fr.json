@@ -2898,7 +2898,10 @@
     "missing": {
       "count": "{n} épisode manquant|{n} épisodes manquants",
       "airsOn": "le {date}",
-      "upcoming": "{n} épisode à venir|{n} épisodes à venir"
+      "upcoming": "{n} épisode à venir|{n} épisodes à venir",
+      "search": "Relancer la recherche",
+      "searching": "Recherche lancée",
+      "searchLaunched": "Recherche lancée. Si une version est trouvée, elle s'affichera ici."
     },
     "reload": "Recharger la page",
     "upNext": "À suivre",

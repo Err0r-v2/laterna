@@ -577,6 +577,21 @@ describe("a series that is only partly here", () => {
     expect(body.seasons[0].episodes.map((e: { downloading: number | null }) => e.downloading)).toEqual([0.75, null]);
   });
 
+  // Une recherche ne porte que sur ce qui est suivi : ailleurs, le bouton ne ferait rien sans le dire (§215).
+  it("ne propose de chercher que ce qui est diffusé, suivi et pas déjà en route", async () => {
+    const { GET } = await import("@/app/api/player/series/[sonarrId]/missing/route");
+    const seasonWith = async (episode: object, queue: object[] = []) => {
+      sonarr.getEpisodes.mockResolvedValueOnce([{ id: 3, seasonNumber: 5, episodeNumber: 1, title: "E", hasFile: false, airDate: "2020-01-01", ...episode }]);
+      sonarr.getQueueForSeries.mockResolvedValueOnce(queue);
+      const body = await (await GET(req(), { params: Promise.resolve({ sonarrId: "151" }) })).json();
+      return body.seasons[0].searchable;
+    };
+    expect(await seasonWith({ monitored: true })).toBe(true);
+    expect(await seasonWith({ monitored: false })).toBe(false);
+    expect(await seasonWith({ monitored: true, airDate: "2099-01-01" })).toBe(false);
+    expect(await seasonWith({ monitored: true }, [{ seriesId: 151, episodeId: 3, size: 400, sizeleft: 100 }])).toBe(false);
+  });
+
   it("dit quand même ce qui manque si la file de Sonarr ne répond pas", async () => {
     sonarr.getQueueForSeries.mockRejectedValueOnce(new Error("sonarr down"));
     const { GET } = await import("@/app/api/player/series/[sonarrId]/missing/route");

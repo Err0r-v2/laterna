@@ -2898,7 +2898,10 @@
     "missing": {
       "count": "{n} episodio que falta|{n} episodios que faltan",
       "airsOn": "el {date}",
-      "upcoming": "{n} episodio por estrenar|{n} episodios por estrenar"
+      "upcoming": "{n} episodio por estrenar|{n} episodios por estrenar",
+      "search": "Volver a buscar",
+      "searching": "Búsqueda iniciada",
+      "searchLaunched": "Búsqueda iniciada. Si se encuentra una versión, aparecerá aquí."
     },
     "reload": "Recargar la página",
     "upNext": "A continuación",

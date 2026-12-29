@@ -2898,7 +2898,10 @@
     "missing": {
       "count": "{n} episode missing|{n} episodes missing",
       "airsOn": "on {date}",
-      "upcoming": "{n} upcoming episode|{n} upcoming episodes"
+      "upcoming": "{n} upcoming episode|{n} upcoming episodes",
+      "search": "Search again",
+      "searching": "Search started",
+      "searchLaunched": "Search started. If a version is found, it will show up here."
     },
     "reload": "Reload the page",
     "upNext": "Up next",

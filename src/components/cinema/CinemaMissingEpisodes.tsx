@@ -3,23 +3,25 @@
 import { useLocale, useT } from "@/components/TranslationProvider";
 import type { MissingSeason } from "@/app/api/player/series/[sonarrId]/missing/route";
 import { CinemaDownloading } from "@/components/cinema/CinemaDetailExtras";
+import { SeasonSearchButton } from "@/components/cinema/SeasonSearchButton";
 import { isSonarrPending } from "@/lib/sonarrPending";
 
 /**
- * Ce qui manque à une saison, et ce qui va arriver — de l'information, pas de bouton.
+ * Ce qui manque à une saison, et ce qui va arriver — de l'information, et un seul geste, réservé à
+ * l'administrateur : relancer la recherche de la saison (`SeasonSearchButton`).
  *
  * L'écran des épisodes se construit à partir de Jellyfin, donc uniquement à partir de ce qu'on
  * possède : un épisode absent n'existait tout simplement pas à l'écran, et une saison entière
  * manquante non plus. On voyait quatre saisons d'une série qui en compte cinq, sans rien qui le
  * dise.
  *
- * Il n'y a plus rien à demander d'ici (23/09/2026). Deux boutons proposaient de redemander un
+ * Un spectateur n'a rien à demander d'ici (23/09/2026). Deux boutons proposaient de redemander un
  * épisode ou une saison précise — une recherche Sonarr sur ce seul morceau. Sonarr
  * surveille déjà ce qui manque à une saison demandée (les autres : `useSeasonRequest`, §215) : pour un épisode que personne ne
  * diffuse plus, la recherche ne trouvait rien, sans le dire, et le bouton passait pour cassé.
  * Reste ce qu'on veut savoir : ce qui manque, ce qui arrive et quand, ce qui est en route.
  */
-export function CinemaMissingEpisodes({ season }: { season: MissingSeason | undefined }) {
+export function CinemaMissingEpisodes({ season, sonarrId }: { season: MissingSeason | undefined; sonarrId?: number | null }) {
   const t = useT();
   const { locale } = useLocale();
   if (!season || season.episodes.length === 0) return null;
@@ -43,6 +45,8 @@ export function CinemaMissingEpisodes({ season }: { season: MissingSeason | unde
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {/* Une clé par saison : « Recherche lancée » ne suit pas sur la saison d'à côté. */}
+        {sonarrId && <SeasonSearchButton key={season.seasonNumber} sonarrId={sonarrId} seasonNumber={season.seasonNumber} searchable={season.searchable} />}
       </div>
 
       <ul className="flex flex-col gap-1">

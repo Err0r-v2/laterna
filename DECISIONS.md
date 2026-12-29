@@ -12482,6 +12482,12 @@ lui réécrit la série entière en arrière-plan. Un chemin qui échoue n'annul
 
 **« Mes demandes »** dit l'état des saisons demandées, pas celui de la série (`seriesRequestState`) : « 2/5 saisons », « 8/10 épisodes ».
 
+**Relancer la recherche d'une saison** (`SeasonSearchButton`, dans la carte « épisodes manquants » des deux interfaces) est réservé à
+l'administrateur : `useRole` décide de l'affichage, le proxy de l'écriture. Offert seulement quand la recherche peut trouver
+(`MissingSeason.searchable` : diffusé, suivi, pas déjà en route) ; le bouton garde la trace du geste et la liste est relue deux minutes.
+Aucun rattrapage automatique des épisodes manquants : essentiellement d'anciens épisodes, que Sonarr prend seul s'ils reparaissent.
+Tests : `season-search-button.test.tsx`, `player-routes.test.ts`.
+
 **§95 tient.** Un double Entrée ne demande rien : le focus d'arrivée est sur une case, jamais sur « Demander ».
 
 **Porteurs.** `seasonPlan.ts` (la décision, pure), `seriesRequest.ts` (lire et agir), `requestSeasons.ts` (la liste reçue),
