@@ -410,7 +410,7 @@ export class SlowLinkRunner {
         log.note(`préchauffage (${early ? "blocage" : cause}) à ${Math.round(at)} s : ${mbps(action.step.targetBps)} Mb/s palier ${action.step.tier} (${mbps(reading.recvBps)}/${mbps(reading.needBps)})`);
         host.trace?.(`connexion lente : préchauffage de la version allégée (${cause}) — ${action.step.targetBps} b/s à ${at.toFixed(1)} s`);
         void prewarm.ready.then((ok) => {
-          if (prewarm.state === "cancelled") return;
+          if (prewarm.state === "cancelled" || prewarm.handedOver) return;
           log.note(ok ? `préchauffage prêt en ${Math.round((prewarm.readyAt ?? 0) - prewarm.startedAt)} ms` : "préchauffage en échec");
           // En pleine lecture, la bascule suit le préchauffage dès qu'il est prêt.
           if (cause === "lecture" || (this.held?.prewarm === prewarm && this.held.cause === "lecture")) this.host().playbackDecision();
