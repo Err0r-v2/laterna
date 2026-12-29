@@ -57,6 +57,7 @@ const FINGERPRINTS: Record<number, string> = {
   16: "c282a58b4385be61",
   // 24/12/2026 : « Ma liste » dit que les demandes n'ont pas pu être lues (`requestsUnavailable`).
   17: "a3471430027b13ff",
+  18: "e7af6ae1da479095",
 };
 
 /** Les déclarations qui décrivent ce qui est gardé, par fichier. */

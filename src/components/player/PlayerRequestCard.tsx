@@ -11,6 +11,7 @@ import type { PlayerRequestState } from "@/lib/playerRequestState";
 const STATE_ICON: Record<PlayerRequestState, React.ElementType> = {
   unreleased: CalendarClock,
   processing: Clock,
+  partial: Clock,
   available: CircleCheck,
   removed: CircleSlash,
   failed: CircleAlert,
@@ -22,10 +23,22 @@ const STATE_ICON: Record<PlayerRequestState, React.ElementType> = {
 const STATE_TONE: Record<PlayerRequestState, string> = {
   unreleased: "request-neutral text-muted",
   processing: "request-processing text-accent-400",
+  partial: "request-processing text-accent-400",
   available: "request-available text-success",
   removed: "request-neutral text-muted",
   failed: "request-failed text-danger",
 };
+
+/** « 1-3, 5 » : les saisons d'une demande, en peu de place. */
+export function seasonRanges(seasons: number[]): string {
+  const out: [number, number][] = [];
+  for (const n of seasons) {
+    const last = out[out.length - 1];
+    if (last && last[1] === n - 1) last[1] = n;
+    else out.push([n, n]);
+  }
+  return out.map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`)).join(", ");
+}
 
 /**
  * Une demande, avec son état écrit en toutes lettres.
@@ -57,7 +70,7 @@ export function PlayerRequestCard({
   // Ouvrable dès que le titre est arrivé — vers sa fiche de bibliothèque, ou à défaut vers sa
   // fiche TMDB (voir `openRequest`). Une carte qui annonce « disponible » et ne réagit pas au
   // clic est le pire des deux mondes.
-  const openable = request.state === "available" && (request.libraryId !== null || request.tmdbId !== null);
+  const openable = (request.state === "available" || request.state === "partial") && (request.libraryId !== null || request.tmdbId !== null);
 
   return (
     <div className="group relative flex flex-col">
@@ -93,7 +106,7 @@ export function PlayerRequestCard({
           className={`absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-center gap-1 truncate rounded px-1.5 py-1 text-[11px] font-medium ${STATE_TONE[request.state]}`}
         >
           <Icon size={11} className="shrink-0" />
-          {t(`player.requests.state.${request.state}`)}
+          {request.progress ? t(`player.requests.progress.${request.progress.unit}`, { n: request.progress.ready, total: request.progress.total }) : t(`player.requests.state.${request.state}`)}
         </span>
       </button>
 
@@ -135,7 +148,11 @@ export function PlayerRequestCard({
       />
 
       <p className="mt-2 line-clamp-2 text-[13px] font-medium leading-snug text-white">{request.title}</p>
-      {request.year && <p className="mt-0.5 text-[11px] text-subtle">{request.year}</p>}
+      {(request.year || request.seasons) && (
+        <p className="mt-0.5 text-[11px] text-subtle">
+          {[request.year, request.seasons && t(request.seasons.length > 1 ? "player.requests.seasons" : "cinema.season", { n: seasonRanges(request.seasons) })].filter(Boolean).join(" · ")}
+        </p>
+      )}
     </div>
   );
 }

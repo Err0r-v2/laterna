@@ -1968,11 +1968,16 @@
       "pickSeasons": "Elige las temporadas a solicitar",
       "alreadyRequested": "Ya solicitada",
       "episodeCount": "{n} ep.",
-      "manySeasons": "{n} temporadas es mucho para descargar",
-      "manySeasonsHint": "Elige las que quieras ver ahora, podrás pedir el resto más tarde.",
-      "requestAnyway": "Solicitar de todos modos",
-      "changeSeasons": "Cambiar mi selección",
-      "sentToast": "Solicitud enviada"
+      "sentToast": "Solicitud enviada",
+      "partlyHere": "{n} ep. de {total}",
+      "arriving": "Descargando",
+      "searching": "En búsqueda",
+      "airsOn": "El {date}",
+      "upcoming": "Próximamente",
+      "missingCount": "Faltan {n} ep.",
+      "allSeasons": "Todas las temporadas",
+      "chosen": "Temporadas elegidas: {n} · {episodes} ep.",
+      "partlySent": "No enviada para la temporada {seasons}. Inténtalo de nuevo en un momento."
     }
   },
   "api": {
@@ -2061,7 +2066,8 @@
       "share-streams": "Este enlace ya se está reproduciendo en el número máximo de dispositivos. Inténtalo de nuevo cuando termine una reproducción.",
       "offline-limit": "Ya tienes 50 descargas en curso. Deja que terminen algunas e inténtalo de nuevo.",
       "offline-unfetched": "Recupera primero tus descargas listas: deja la aplicación abierta y conectada hasta que lleguen a tu dispositivo y vuelve a intentarlo.",
-      "transcode-limit": "Hay demasiadas reproducciones en curso en esta cuenta. Detén una e inténtalo de nuevo."
+      "transcode-limit": "Hay demasiadas reproducciones en curso en esta cuenta. Detén una e inténtalo de nuevo.",
+      "request_needs_admin": "El administrador debe reactivar esta temporada."
     }
   },
   "sse": {
@@ -2381,14 +2387,20 @@
         "processing": "En camino",
         "available": "Disponible",
         "failed": "No salió bien",
-        "removed": "Ya no está disponible"
+        "removed": "Ya no está disponible",
+        "partial": "Disponible en parte"
       },
       "cancel": "Cancelar la petición de {title}",
       "cancelHint": "Quita la petición de tu lista.",
       "confirmTitle": "¿Cancelar la solicitud de «{title}»?",
       "confirmQuestion": "¿Cancelar esta solicitud?",
       "confirmYes": "Cancelar la solicitud",
-      "confirmNo": "Mantener"
+      "confirmNo": "Mantener",
+      "progress": {
+        "seasons": "{n}/{total} temporadas",
+        "episodes": "{n}/{total} episodios"
+      },
+      "seasons": "Temporadas {n}"
     },
     "actions": {
       "removedFromList": "Quitado de «Mi lista»",
@@ -2402,6 +2414,7 @@
       "open": "Abrir la ficha",
       "request": "Pedir",
       "confirmRequestMovie": "¿Pedir esta película?",
+      "confirmRequestSeries": "¿Pedir esta serie?",
       "addToList": "Añadir a mi lista",
       "inList": "En mi lista",
       "watched": "Visto",

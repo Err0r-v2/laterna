@@ -118,7 +118,7 @@ closing it animates back to exactly the row you left.
 - **Series** — the same, plus a season and episode browser with per-episode progress, thumbnails,
   next-up, and what is still missing from a season.
 - **A title not in the library** — reached from a Discover row or from search, identified by its
-  TMDB id. Same layout, different verb: **Request**.
+  TMDB id. Same layout, different verb: **Request**. A series is requested season by season: each one shows whether it is here, partly here, on the way or still to ask for.
 - **A person** — filmography, how much of it is here, photos. Opens from any cast carousel.
 
 Sheets stack: a person opened from a film's cast sits above the film, and closing it puts the film

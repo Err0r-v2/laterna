@@ -14,6 +14,7 @@ const s = vi.hoisted(() => ({
 }));
 const mockJellyseerr = vi.hoisted(() => ({ getMovieMedia: vi.fn(), getTvMedia: vi.fn() }));
 vi.mock("@/lib/clients/jellyseerr", () => ({ jellyseerr: mockJellyseerr }));
+vi.mock("@/lib/serviceConfigured", () => ({ serviceConfigured: () => false }));
 vi.mock("@/lib/blockedTags", () => ({
   requestSession: async () => s.session,
   hiddenTmdbKeysFor: async () => s.hidden,
@@ -43,10 +44,10 @@ describe("GET /api/jellyseerr/media — vue du compte", () => {
     const ask = (status: number, seasonNumber: number) => ({ id: seasonNumber, status, seasons: [{ seasonNumber }] });
     const answer = { mediaInfo: { status: 3, seasons: [{ seasonNumber: 5, status: 5 }], requests: [ask(2, 1), ask(1, 2), ask(3, 3), ask(5, 4), ask(2, 5)] }, seasons };
     mockJellyseerr.getTvMedia.mockResolvedValue(answer);
-    const read = async (tmdbId: string) => (await (await GET(req({ tmdbId, type: "series" }))).json()).seasons.map((x: { status: number | null }) => x.status);
+    const read = async (tmdbId: string) => (await (await GET(req({ tmdbId, type: "series" }))).json()).seasons.map((x: { state: string }) => x.state);
     // Approuvée, en attente, refusée, finie (le média fait foi), déjà là.
-    expect(await read("8")).toEqual([3, 2, null, null, 5]);
-    expect(await read("7")).toEqual([null, null, null, null, null]);
+    expect(await read("8")).toEqual(["requested", "requested", "requestable", "requestable", "available"]);
+    expect(await read("7")).toEqual(Array(5).fill("requestable"));
   });
 
   it("une demande en échec couvre encore la saison, une demande 4K non : ce que Jellyseerr refuserait (29/12/2026)", async () => {
@@ -54,19 +55,19 @@ describe("GET /api/jellyseerr/media — vue du compte", () => {
     const requests = [{ id: 1, status: 4, is4k: false, seasons: [{ seasonNumber: 1 }] }, { id: 2, status: 2, is4k: true, seasons: [{ seasonNumber: 2 }] }];
     mockJellyseerr.getTvMedia.mockResolvedValue({ mediaInfo: { status: 3, seasons: [], requests }, seasons });
     const body = await (await GET(req({ tmdbId: "8", type: "series" }))).json();
-    expect(body.seasons.map((x: { status: number | null }) => x.status)).toEqual([3, null]);
+    expect(body.seasons.map((x: { state: string }) => x.state)).toEqual(["requested", "requestable"]);
   });
 
   it("une série cachée : ses saisons (celles de TMDB), sans aucun état", async () => {
     expect(await (await GET(req({ tmdbId: "7", type: "tv" }))).json()).toEqual({
       status: 1,
-      seasons: [{ seasonNumber: 1, name: "Saison 1", episodeCount: 8, status: null }],
+      seasons: [{ seasonNumber: 1, episodeCount: 8, files: 0, missing: 0, airDate: null, state: "requestable" }],
     });
   });
 
   it("un titre visible : l'état de Jellyseerr, comme avant", async () => {
     expect(await (await GET(req({ tmdbId: "43", type: "movie" }))).json()).toEqual({ status: 5 });
-    expect((await (await GET(req({ tmdbId: "8", type: "tv" }))).json()).seasons[0].status).toBe(5);
+    expect((await (await GET(req({ tmdbId: "8", type: "tv" }))).json()).seasons[0].state).toBe("available");
   });
 
   it("l'administrateur voit tout (les pages de gestion lisent cette route)", async () => {

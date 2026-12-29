@@ -1,7 +1,7 @@
 import { jellyseerr, type JellyseerrRequest } from "@/lib/clients/jellyseerr";
-import { cachedMovieInfo, cachedTvInfo } from "@/lib/server-cache";
+import { cachedMovieInfo, cachedSeries, cachedTvInfo } from "@/lib/server-cache";
 import { playableLibrary, playableId } from "@/lib/playerLibrary";
-import { resolveRequestState, isReleased, type PlayerRequestState } from "@/lib/playerRequestState";
+import { resolveRequestState, seriesRequestState, isReleased, type PlayerRequestState, type RequestProgress } from "@/lib/playerRequestState";
 import type { SessionPayload } from "@/lib/auth";
 import { resolveJellyseerrIdentity } from "@/lib/jellyseerrIdentity";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
@@ -15,6 +15,10 @@ export interface PlayerRequest {
   poster: string | null;
   year: number | null;
   state: PlayerRequestState;
+  /** Une série arrivée en partie : combien, sur combien (`state` « partial »). */
+  progress: RequestProgress | null;
+  /** Les saisons demandées, quand ce n'est pas toute la série — sinon deux demandes de la même série se confondent. */
+  seasons: number[] | null;
   requestedAt: string;
   /** Date du dernier changement d'état : pour une demande aboutie, c'est celle de l'arrivée. */
   changedAt: string;
@@ -79,6 +83,8 @@ export function requestsToShow(requests: JellyseerrRequest[], recent = RECENT_RE
   return requests.filter((r, i) => {
     if (i < recent) return true;
     const media = r.media?.status;
+    // « En partie disponible » est l'état de la série, pas de la demande : approuvée, elle attend encore (§215).
+    if (media === 4 && r.type === "tv" && r.status === 2) return true;
     return r.status !== 3 && media !== 4 && media !== 5 && media !== 6 && media !== 7;
   });
 }
@@ -99,11 +105,14 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
     else tvIds.add(tmdbId);
   }
 
-  const [movieInfos, tvInfos, lib] = await Promise.all([
+  const [movieInfos, tvInfos, lib, shows] = await Promise.all([
     Promise.allSettled([...movieIds].map((id) => cachedMovieInfo(id).then((d) => [id, d] as const))),
     Promise.allSettled([...tvIds].map((id) => cachedTvInfo(id).then((d) => [id, d] as const))),
     playableLibrary(),
+    // Sans Sonarr, l'état reste celui de Jellyseerr.
+    tvIds.size > 0 ? cachedSeries().catch(() => []) : Promise.resolve([]),
   ]);
+  const showByTmdb = new Map(shows.flatMap((show) => (show.tmdbId ? [[show.tmdbId, show] as const] : [])));
 
   const movieInfo = new Map(movieInfos.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
   const tvInfo = new Map(tvInfos.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
@@ -121,6 +130,16 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
     const title =
       (info && ("title" in info ? info.title : "name" in info ? info.name : undefined)) || r.media?.title || "";
 
+    const asked = type === "series" ? (r.seasons ?? []).map((season) => season.seasonNumber).filter((n) => n > 0).sort((a, b) => a - b) : [];
+    const state = resolveRequestState({
+      requestStatus: r.status,
+      mediaStatus: r.media?.status ?? info?.mediaInfo?.status ?? null,
+      released,
+    });
+    // Retirée de la bibliothèque : Sonarr n'a rien à en dire de plus.
+    const bySeason = tmdbId && state !== "removed" ? seriesRequestState(asked, r.status, showByTmdb.get(tmdbId)?.seasons) : null;
+    const known = info && "seasons" in info ? (info.seasons ?? []).filter((season) => season.seasonNumber > 0).length : 0;
+
     return {
       id: r.id,
       tmdbId,
@@ -128,11 +147,9 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
       title,
       poster: info?.posterPath ? `https://image.tmdb.org/t/p/w342${info.posterPath}` : null,
       year: date ? Number.parseInt(String(date).slice(0, 4), 10) || null : null,
-      state: resolveRequestState({
-        requestStatus: r.status,
-        mediaStatus: r.media?.status ?? info?.mediaInfo?.status ?? null,
-        released,
-      }),
+      state: bySeason?.state ?? state,
+      progress: bySeason?.progress ?? null,
+      seasons: asked.length > 0 && known > 0 && asked.length < known ? asked : null,
       requestedAt: r.createdAt,
       changedAt: r.updatedAt || r.createdAt,
       justArrived: false, // recalculé juste après, une fois l'état connu
@@ -160,6 +177,7 @@ async function decorate(requests: JellyseerrRequest[]): Promise<PlayerRequest[]>
   // qu'on se pose en ouvrant cet écran.
   const RANK: Record<PlayerRequestState, number> = {
     processing: 0,
+    partial: 0,
     unreleased: 1,
     failed: 2,
     removed: 3,

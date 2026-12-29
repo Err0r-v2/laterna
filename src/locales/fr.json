@@ -1968,11 +1968,16 @@
       "pickSeasons": "Choisissez les saisons à demander",
       "alreadyRequested": "Déjà demandée",
       "episodeCount": "{n} ép.",
-      "manySeasons": "{n} saisons, ça fait beaucoup à télécharger",
-      "manySeasonsHint": "Prenez celles que vous voulez voir maintenant, vous pourrez demander la suite plus tard.",
-      "requestAnyway": "Demander quand même",
-      "changeSeasons": "Changer mon choix",
-      "sentToast": "Demande envoyée"
+      "sentToast": "Demande envoyée",
+      "partlyHere": "{n} ép. sur {total}",
+      "arriving": "En téléchargement",
+      "searching": "Recherchée",
+      "airsOn": "Le {date}",
+      "upcoming": "À venir",
+      "missingCount": "{n} ép. manquants",
+      "allSeasons": "Toutes les saisons",
+      "chosen": "Saisons choisies : {n} · {episodes} ép.",
+      "partlySent": "Non envoyée pour la saison {seasons}. Réessayez dans un instant."
     }
   },
   "api": {
@@ -2061,7 +2066,8 @@
       "share-streams": "Ce lien est déjà lu sur le nombre maximal d'appareils. Réessayez quand une lecture sera terminée.",
       "offline-limit": "Vous avez déjà 50 téléchargements en cours. Laissez-en finir quelques-uns, puis réessayez.",
       "offline-unfetched": "Récupérez d'abord vos téléchargements prêts : laissez l'application ouverte et connectée le temps qu'ils arrivent sur votre appareil, puis réessayez.",
-      "transcode-limit": "Trop de lectures en cours sur ce compte. Arrêtez-en une puis réessayez."
+      "transcode-limit": "Trop de lectures en cours sur ce compte. Arrêtez-en une puis réessayez.",
+      "request_needs_admin": "Cette saison doit être relancée par l’administrateur."
     }
   },
   "sse": {
@@ -2381,14 +2387,20 @@
         "processing": "En cours",
         "available": "Disponible",
         "failed": "Non aboutie",
-        "removed": "Plus disponible"
+        "removed": "Plus disponible",
+        "partial": "En partie disponible"
       },
       "cancel": "Annuler la demande de {title}",
       "cancelHint": "Retire la demande de votre liste.",
       "confirmTitle": "Annuler la demande « {title} » ?",
       "confirmQuestion": "Annuler cette demande ?",
       "confirmYes": "Annuler la demande",
-      "confirmNo": "Garder"
+      "confirmNo": "Garder",
+      "progress": {
+        "seasons": "{n}/{total} saisons",
+        "episodes": "{n}/{total} épisodes"
+      },
+      "seasons": "Saisons {n}"
     },
     "actions": {
       "removedFromList": "Retiré de « Ma liste »",
@@ -2402,6 +2414,7 @@
       "open": "Ouvrir la fiche",
       "request": "Demander",
       "confirmRequestMovie": "Demander ce film ?",
+      "confirmRequestSeries": "Demander cette série ?",
       "addToList": "Ajouter à ma liste",
       "inList": "Dans ma liste",
       "watched": "Vu",

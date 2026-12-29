@@ -107,8 +107,8 @@ describe("RequestButton", () => {
         json: async () => ({
           status: 1,
           seasons: [
-            { seasonNumber: 1, name: "Saison 1", episodeCount: 10, status: 5 },
-            { seasonNumber: 2, name: "Saison 2", episodeCount: 8, status: null },
+            { seasonNumber: 1, episodeCount: 10, files: 10, missing: 0, airDate: null, state: "available" },
+            { seasonNumber: 2, episodeCount: 8, files: 0, missing: 8, airDate: null, state: "requestable" },
           ],
         }),
       })
@@ -119,7 +119,7 @@ describe("RequestButton", () => {
     await user.click(screen.getByText("common.request"));
 
     expect(await screen.findAllByText("cinema.season")).toHaveLength(2);
-    // Season 1 is already available (status 5) — shown as covered, not a checkbox.
+    // Season 1 is already available — shown as covered, not a checkbox.
     expect(screen.getByText("common.available").closest("div")).not.toBeNull();
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     expect(screen.getByRole("checkbox")).not.toBeChecked();

@@ -26,6 +26,7 @@ import { NEWS_1072_CONTENT, NEWS_1072_SEED, NEWS_1072_VERSION } from "@/lib/news
 import { NEWS_1073_CONTENT, NEWS_1073_SEED, NEWS_1073_VERSION } from "@/lib/news/page1073";
 import { NEWS_1082_CONTENT, NEWS_1082_SEED, NEWS_1082_VERSION } from "@/lib/news/page1082";
 import { NEWS_1083_CONTENT, NEWS_1083_SEED, NEWS_1083_VERSION } from "@/lib/news/page1083";
+import { NEWS_1084_CONTENT, NEWS_1084_SEED, NEWS_1084_VERSION } from "@/lib/news/page1084";
 import { config } from "@/lib/config";
 import { FIXES_LEDGER, RETIRED_LEDGER_ITEMS, ledgerMarker, ledgerTarget, withLedgerEntry, withoutLedgerItems, type FixLedgerEntry } from "@/lib/news/fixesLedger";
 import { NEWS_8672_CONTENT, NEWS_8672_FIRST_VERSION, NEWS_8672_REPUBLISH, NEWS_8672_SEED, NEWS_8672_VERSION } from "@/lib/news/page8672";
@@ -1059,6 +1060,7 @@ function migrate(db: Database.Database): void {
   seedQuietNewsPage(db, NEWS_1082_SEED, NEWS_1082_VERSION, NEWS_1082_CONTENT);
   // Les formats lus en plus par le lecteur natif (29/12/2026, §197) : discrète, pour tous.
   seedQuietNewsPage(db, NEWS_1083_SEED, NEWS_1083_VERSION, NEWS_1083_CONTENT);
+  seedQuietNewsPage(db, NEWS_1084_SEED, NEWS_1084_VERSION, NEWS_1084_CONTENT);
   // Les corrections livrées, ajoutées à l'historique des pages publiées (`fixesLedger.ts`).
   applyFixesLedger(db);
   retireLedgerItems(db);

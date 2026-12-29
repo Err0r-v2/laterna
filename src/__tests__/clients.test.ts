@@ -162,6 +162,20 @@ describe("jellyseerr client (24/12/2026)", () => {
     expect(await jellyseerr.createRequest("tv", 7, 5, undefined, [2])).toEqual({ id: 12, status: 2 });
   });
 
+  it("createRequest : sans cookie, la clé agit à la place du compte, avec ses droits et son quota", async () => {
+    global.fetch = vi.fn().mockResolvedValue(okJson({ id: 12 }));
+    await jellyseerr.createRequest("tv", 7, 5, undefined, [1]);
+    await jellyseerr.createRequest("movie", 8, undefined, "c");
+    await jellyseerr.createRequest("movie", 9);
+    const sent = vi.mocked(global.fetch).mock.calls.map((c) => ({ headers: c[1]!.headers as Record<string, string>, body: JSON.parse(String(c[1]!.body)) }));
+    expect(sent[0].headers["X-API-User"]).toBe("5");
+    // `userId` dans le corps signait la demande sans changer les droits appliqués : approuvée d'office (29/12/2026).
+    expect(sent[0].body).toEqual({ mediaType: "tv", mediaId: 7, seasons: [1] });
+    expect(sent[1].headers.Cookie).toContain("c");
+    expect(sent[1].headers).not.toHaveProperty("X-API-User");
+    expect(sent[2].headers).not.toHaveProperty("X-API-User");
+  });
+
   it("getRequests : 25 par défaut, davantage sur demande", async () => {
     await jellyseerr.getRequests("all");
     await jellyseerr.getRequests("pending", 100);

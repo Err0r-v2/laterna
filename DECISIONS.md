@@ -651,11 +651,16 @@ de vérité.
 ## 16. Au nom de qui cine-app parle à Jellyseerr
 
 **Règle.** Une action faite pour quelqu'un — demander, lister ses demandes, en annuler une — part :
-avec le cookie Jellyseerr de sa session, s'il est encore accepté ; sinon avec la clé d'API **en
-nommant son compte** (`userId`), retrouvé par son identifiant Jellyfin ; sinon après avoir importé
+avec le cookie Jellyseerr de sa session, s'il est encore accepté ; sinon avec la clé d'API **agissant à
+la place de son compte** (`X-API-User`), retrouvé par son identifiant Jellyfin ; sinon après avoir importé
 ce compte depuis Jellyfin ; sinon au nom du propriétaire de la clé. Ce dernier recours est voulu :
 l'attribution sert au suivi, et une demande mal signée vaut mieux qu'une demande refusée. À la
 connexion, un compte que Jellyseerr ne connaît pas est importé et la connexion réessayée une fois.
+
+**Signer ne suffit pas** (29/12/2026). Une demande faite avec la clé portait l'identifiant de la personne dans son
+corps (`userId`) : Jellyseerr la signait bien d'elle, mais jugeait l'approbation et le quota sur le propriétaire de
+la clé. Un compte qui doit attendre une approbation l'obtenait d'office dès que son cookie avait expiré (mesuré sur
+Jellyseerr 3.5.2). `X-API-User` fait juger la demande sur ses propres droits, comme avec son cookie.
 
 **Les gestes et lectures de l'administrateur** (compteur, activité, liste, approuver, refuser, nettoyage après
 une suppression) passent par la clé d'API, jamais par le cookie de sa session, qui peut être périmé ou sans
@@ -1878,6 +1883,9 @@ alors en plein téléchargement, l'a retirée de Sonarr en laissant ses torrents
 Depuis le 24/12/2026, la progression affichée au cinéma et les fiches de la gestion lisent la même file :
 une seule définition, `radarrQueue` / `sonarrQueue` (`src/lib/downloadProgress.ts`), que
 `titleInfoCache.ts` réexporte. Test : `downloadProgress.test.ts`.
+
+**Des saisons d'une série qui reste (29/12/2026, §215).** Si aucune saison de la demande n'a de fichier ni rien dans la file, Sonarr cesse
+de les suivre, sauf celles qu'une autre demande attend (`seasonsToStop`). Une seule arrivée, et rien ne change.
 
 **Redemander (24/12/2026).** `requestableAgain` (`playerRequestState.ts`) rend « Demander » à un titre au
 statut 1 ou 7 chez Jellyseerr quand rien n'est en téléchargement ; « Mes demandes » garde « Plus disponible ».
@@ -12431,28 +12439,60 @@ decode » de Safari ne désigne personne : rien n'en est conclu, l'hôte garde s
 
 ## 215. Une série se demande saison par saison (29/12/2026)
 
-**Règle.** Demander une série, c'est cocher ses saisons. Rien n'est coché d'avance, et les deux routes qui créent une demande
-(`POST /api/player/requests`, `POST /api/jellyseerr/requests`) refusent une série sans saisons (`request_seasons_required`) au lieu
-de les ajouter toutes. Sur la fiche d'une série déjà là ou déjà demandée, « Demander d'autres saisons » paraît tant qu'il en reste
-une ni demandée ni présente. La saison 0 n'est jamais proposée. Remplace la règle du 23/09/2026 (une série se demande en entier) ;
-redemander un *épisode* manquant reste l'affaire de Sonarr.
+**Règle.** Demander une série, c'est cocher ses saisons. Rien n'est coché d'avance ; « Toutes les saisons » prend tout d'un geste, avec
+le nombre d'épisodes en face. Une série d'une seule saison n'a pas de choix : la fenêtre est sa confirmation. Les deux routes qui créent
+une demande (`POST /api/player/requests`, `POST /api/jellyseerr/requests`) refusent une série sans saisons (`request_seasons_required`)
+au lieu de les ajouter toutes. La saison 0 n'est jamais proposée. Remplace la règle du 23/09/2026 (une série se demande en entier).
 
 **Pourquoi.** Là où les demandes s'approuvent d'elles-mêmes, un appui lançait neuf saisons, plusieurs centaines de Go, sans que rien
 ne l'annonce.
 
-**Ce qui compte comme déjà demandé.** Ce que Jellyseerr refuserait : l'état de la saison, et les demandes en cours, qu'il n'inscrit
-dans cet état qu'à son passage suivant. Une demande en échec compte encore (il la refuse, elle se relance chez lui) ; une demande
-refusée, finie ou en 4K, non.
+**Sonarr dit ce qui est vrai, Jellyseerr qui a demandé quoi** (`planSeasons`). Jellyseerr lu seul se trompe dans les deux sens : il
+laisse redemander une saison que Sonarr suit déjà (son passage par Jellyfin efface cet état), et tient pour demandées des saisons que
+Sonarr ne suit plus et que rien ne fera arriver.
+
+| État | Ce que ça veut dire |
+|---|---|
+| `available`, `partial`, `downloading`, `searching` | là, là en partie et suivie, dans la file, suivie sans rien trouvé |
+| `requested` | attend une approbation, ou approuvée depuis moins d'un quart d'heure (l'envoi à Sonarr est en arrière-plan) |
+| `upcoming` | suivie et pas diffusée, ou annoncée et encore inconnue de Sonarr, qui la suivra seul (`monitorNewItems: all`) |
+| `requestable` | plus rien ne la fera arriver : elle se demande, avec ce qui lui manque |
+
+Des épisodes écartés un à un dans une saison suivie ne la rouvrent pas : quelqu'un l'a voulu.
+
+**Trois chemins** (`requestSeries`) : une demande ordinaire ; le suivi remis directement dans Sonarr quand Jellyseerr refuserait la
+saison, ou l'accepterait sans rien envoyer (média « disponible ») ; une demande échouée renvoyée. Sonarr passe avant Jellyseerr, qui
+lui réécrit la série entière en arrière-plan. Un chemin qui échoue n'annule pas les autres, et la fenêtre dit la saison qui manque.
+
+- **Relancer dans Sonarr se passe de l'approbation de Jellyseerr** : seulement pour un compte qui n'en a pas besoin, sinon
+  `request_needs_admin`.
+- **Une relance directe respecte le quota** : Jellyseerr n'y compte rien, son quota est donc relu avant (`assertQuota`).
+- **Une demande échouée se renvoie entière** : celle d'un autre, seulement par qui approuve ; la sienne, dont on ne veut plus qu'une
+  partie, est refaite pour cette partie.
+- **Une écriture à la fois par série dans Sonarr, sur une lecture du moment** (`editSeries`) : il ne prend que la série entière, et
+  une annulation simultanée remettait l'ancien suivi d'une saison tout juste demandée.
+- **Une recherche refusée retire le suivi** : suivie sans avoir été cherchée, la saison s'afficherait « Recherchée » pour toujours.
+- **Réveiller une série éteinte ne réveille que la saison voulue** : les autres saisons incomplètes sont décochées. Sur une série déjà
+  suivie, Jellyseerr fait en revanche chercher tout ce qui y manque et qui est suivi : c'était déjà voulu.
+- **Sonarr muet**, ou numéro de Jellyseerr qui y désigne une autre série : seul Jellyseerr est cru, et rien n'est relancé ni
+  retiré, à l'annulation non plus (`isSameSeries`).
+- **Série effacée de Sonarr à la main** : Jellyseerr la tient encore pour demandée, et l'écran avec lui. Annuler la demande la rend
+  demandable ; on n'efface pas d'office la demande de quelqu'un. Une suppression faite dans l'application nettoie déjà Jellyseerr.
+- **Un titre masqué** (§54) n'a aucun état.
+
+**« Mes demandes »** dit l'état des saisons demandées, pas celui de la série (`seriesRequestState`) : « 2/5 saisons », « 8/10 épisodes ».
 
 **§95 tient.** Un double Entrée ne demande rien : le focus d'arrivée est sur une case, jamais sur « Demander ».
 
-**Conseil.** À partir de trois saisons (`MANY_SEASONS`), une carte propose, au moment de demander, de prendre celles à regarder
-maintenant et la suite plus tard. Rien n'est bloqué. Pas de réglage : qui veut tout coche tout.
-
-**Porteur.** `requestSeasons.ts` (la règle), `RequestFlowModal` (la carte en verre `ActionSheet` du §95, la même en gestion et dans
-la recherche), `useSeasonRequest` et `MoreSeasonsButton` (`src/components/player/SeasonRequest.tsx`).
+**Porteurs.** `seasonPlan.ts` (la décision, pure), `seriesRequest.ts` (lire et agir), `requestSeasons.ts` (la liste reçue),
+`RequestFlowModal` (la carte en verre du §95, la même en gestion et dans la recherche), `useSeasonRequest` et `MoreSeasonsButton`
+(`src/components/player/SeasonRequest.tsx`). L'annulation : §49.
 **Reste.** Le bouton « Demander » de la page Sonarr de la gestion, réservé à l'administrateur, demande toujours toute la série.
-**Tests.** `season-request.test.tsx`, `player-routes.test.ts`, `jellyseerr-media-visibilite.test.ts`, `jellyseerr-routes.test.ts`.
+**Vérifié** le 29/12/2026 sur un Sonarr 4.0.20 et un Jellyseerr 3.5.2 jetables : une saison puis d'autres, saison partielle, série
+éteinte, suivi retiré, média « disponible », demande échouée puis renvoyée, trois envois simultanés, sans approbation automatique,
+deux comptes, annulations.
+**Tests.** `season-plan.test.ts`, `series-request.test.ts`, `season-request.test.tsx`, `request-cancel.test.ts`,
+`player-routes.test.ts`, `jellyseerr-media-visibilite.test.ts`, `jellyseerr-routes.test.ts`.
 
 ## 216. L'image acceptée et jamais gardée : un autre lecteur, tout de suite, avec une image ré-encodée (29/12/2026)
 

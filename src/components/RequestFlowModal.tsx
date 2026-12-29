@@ -2,22 +2,44 @@
 
 import { useRef, useState } from "react";
 import useSWR from "swr";
-import { ArrowLeft, Check, Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { fetcher } from "@/lib/swr";
 import { ActionSheet, SHEET_UNMOUNT_MS } from "@/components/ActionSheet";
 import { LoadingState, ErrorState } from "@/components/StateViews";
 import { useToast } from "@/components/Toast";
-import { useT } from "@/components/TranslationProvider";
+import { useLocale, useT } from "@/components/TranslationProvider";
 import { apiAction } from "@/lib/apiAction";
 import { useErrorText } from "@/lib/useErrorText";
-import { MANY_SEASONS, seasonCovered } from "@/lib/requestSeasons";
+import type { SeasonInfo } from "@/app/api/jellyseerr/media/route";
 
-// Le `name` de Jellyseerr est dans la langue de Jellyseerr, pas dans celle du compte : on écrit le numéro.
-interface SeasonInfo {
-  seasonNumber: number;
-  episodeCount: number;
-  status: number | null;
+/**
+ * Ce qu'une ligne dit de sa saison : ce qui est là, ce qui arrive, ou ce qu'une demande irait chercher
+ * (DECISIONS.md §215, `seasonPlan.ts`).
+ */
+export function seasonNote(s: SeasonInfo, t: (key: string, vars?: Record<string, string | number>) => string, locale: string): string {
+  const airs = s.airDate ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(s.airDate)) : null;
+  switch (s.state) {
+    case "available":
+      return t("common.available");
+    case "partial":
+      return t("modals.request.partlyHere", { n: s.files, total: s.files + s.missing });
+    case "downloading":
+      return t("modals.request.arriving");
+    case "searching":
+      return t("modals.request.searching");
+    case "requested":
+      return t("modals.request.alreadyRequested");
+    case "upcoming":
+      return airs ? t("modals.request.airsOn", { date: airs }) : t("modals.request.upcoming");
+    case "requestable":
+      if (s.files > 0 && s.missing > 0) return t("modals.request.missingCount", { n: s.missing });
+      if (airs) return t("modals.request.airsOn", { date: airs });
+      return s.episodeCount > 0 ? t("modals.request.episodeCount", { n: s.episodeCount }) : t("modals.request.upcoming");
+  }
 }
+
+/** Ce qu'une demande irait chercher : ce qui manque d'une saison entamée, sinon la saison. */
+const toFetch = (s: SeasonInfo) => (s.files > 0 ? s.missing : s.episodeCount);
 
 // Single entry point for creating a Jellyseerr request, for both movies and series — was two
 // separate ad-hoc implementations before (RequestButton, PosterCard's own doRequest), unified
@@ -49,13 +71,13 @@ export function RequestFlowModal({
   onSuccess?: () => void;
 }) {
   const t = useT();
+  const { locale } = useLocale();
   const toast = useToast();
   const errorText = useErrorText();
   const [submitting, setSubmitting] = useState(false);
   // La carte sort avant que l'appelant ne la démonte.
   const [open, setOpen] = useState(true);
   const closing = useRef(false);
-  const [warning, setWarning] = useState(false);
 
   function close(after?: () => void) {
     if (closing.current) return;
@@ -77,28 +99,34 @@ export function RequestFlowModal({
   // pas. Écartée ici plutôt qu'à l'affichage, pour ne pas décocher les saisons de la relecture suivante (24/12/2026).
   const data = answer?.unavailable ? undefined : answer;
   const seasons = data?.seasons ?? [];
-  const missing = seasons.filter((s) => !seasonCovered(s.status));
+  const missing = seasons.filter((s) => s.state === "requestable");
 
   // Rien n'est coché d'avance (DECISIONS.md §215) : toutes les saisons manquantes l'étaient, et un appui
   // de confirmation suffisait à télécharger une série entière (29/12/2026).
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  // Une série d'une seule saison n'a pas de choix à faire : la fenêtre est sa confirmation, comme pour un film.
+  const single = seasons.length === 1 && missing.length === 1;
 
   // Seulement ce qui se voit coché : la relecture peut couvrir une saison entre-temps. Elle perdait sa
   // case mais repartait dans la demande, et le bouton restait actif sans rien de coché (24/12/2026).
-  const chosen = missing.map((s) => s.seasonNumber).filter((n) => selected.has(n));
+  const chosen = missing.map((s) => s.seasonNumber).filter((n) => single || selected.has(n));
+  const everything = missing.length > 0 && chosen.length === missing.length;
+  const chosenEpisodes = missing.filter((s) => chosen.includes(s.seasonNumber)).reduce((n, s) => n + toFetch(s), 0);
 
   async function submit(seasonNumbers?: number[]) {
     setSubmitting(true);
     try {
-      await apiAction("/api/jellyseerr/requests", {
+      const outcome = (await apiAction("/api/jellyseerr/requests", {
         method: "POST",
         body: JSON.stringify({
           mediaType: mediaType === "movie" ? "movie" : "tv",
           mediaId: tmdbId,
           ...(seasonNumbers ? { seasons: seasonNumbers } : {}),
         }),
-      });
-      toast.success(t("modals.request.sentToast"));
+      })) as { missed?: number[] } | null;
+      // Une partie seulement est partie : on le dit, et ces saisons-là restent à demander.
+      if (outcome?.missed?.length) toast.error(t("modals.request.partlySent", { seasons: outcome.missed.join(", ") }));
+      else toast.success(t("modals.request.sentToast"));
       // Cache carries availability/request status shown elsewhere (discover, watchlist) — a
       // request made here should be reflected there without waiting out the cache's own TTL.
       fetch("/api/cache/invalidate", { method: "POST" }).catch(() => {});
@@ -129,14 +157,23 @@ export function RequestFlowModal({
   const heading = year ? `${title} (${year})` : title;
   // La même carte en verre que « Demander ce film ? » (`RequestConfirm`), saisons en plus (29/12/2026).
   return (
-    <>
       <ActionSheet
-        open={open && !warning}
+        open={open}
         onClose={() => close()}
         role={movie ? "alertdialog" : "dialog"}
         centerOnWide
         title={heading}
-        subtitle={movie ? t("player.discover.confirmRequestMovie") : missing.length > 0 ? t("modals.request.pickSeasons") : undefined}
+        subtitle={
+          movie
+            ? t("player.discover.confirmRequestMovie")
+            : single
+              ? t("player.discover.confirmRequestSeries")
+              : chosen.length > 0
+                ? t("modals.request.chosen", { n: chosen.length, episodes: chosenEpisodes })
+                : missing.length > 0
+                  ? t("modals.request.pickSeasons")
+                  : undefined
+        }
         poster={poster}
         actions={[
           ...(movie || missing.length > 0
@@ -146,7 +183,7 @@ export function RequestFlowModal({
                 noAutoFocus: true,
                 keepOpen: true,
                 disabled: submitting || (!movie && chosen.length === 0),
-                onClick: () => (chosen.length >= MANY_SEASONS ? setWarning(true) : void submit(movie ? undefined : chosen)),
+                onClick: () => void submit(movie ? undefined : chosen),
               }]
             : []),
           { label: t("common.cancel"), icon: <X size={18} />, onClick: () => {} },
@@ -159,11 +196,27 @@ export function RequestFlowModal({
             {data && missing.length === 0 && (
               <p className="px-5 py-3 text-sm text-muted">{t(seasons.length === 0 ? "modals.request.noSeasons" : "modals.request.allCovered")}</p>
             )}
-            {missing.length > 0 && (
+            {seasons.length > 0 && (
               <div data-sheet-scroll className="scrollbar-thin max-h-[42dvh] overflow-y-auto overscroll-contain" style={{ touchAction: "pan-y" }}>
+                {/* Tout prendre reste un geste, mais voulu : rien n'est coché d'avance (§215). */}
+                {missing.length > 1 && (
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={everything}
+                    onClick={() => setSelected(everything ? new Set() : new Set(missing.map((s) => s.seasonNumber)))}
+                    className="flex w-full items-center gap-4 border-b border-white/10 px-5 py-3 text-sm text-white transition-colors hover:bg-white/5 active:bg-white/5"
+                  >
+                    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${everything ? "bg-white text-black" : "border border-white/35"}`}>
+                      {everything && <Check size={13} strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-left font-medium">{t("modals.request.allSeasons")}</span>
+                    <span className="shrink-0 text-xs text-muted">{t("modals.request.episodeCount", { n: missing.reduce((n, s) => n + toFetch(s), 0) })}</span>
+                  </button>
+                )}
                 {seasons.map((s) => {
-                  const covered = seasonCovered(s.status);
-                  const checked = !covered && selected.has(s.seasonNumber);
+                  const covered = s.state !== "requestable";
+                  const checked = chosen.includes(s.seasonNumber);
                   const row = (
                     <>
                       <span
@@ -171,13 +224,12 @@ export function RequestFlowModal({
                           checked ? "bg-white text-black" : covered ? "" : "border border-white/35"
                         }`}
                       >
-                        {(checked || covered) && <Check size={checked ? 13 : 16} strokeWidth={checked ? 3 : 2} />}
+                        {/* La coche grise : elle est là. Ce qui est en route ou à venir ne la porte pas. */}
+                        {(checked || s.state === "available") && <Check size={checked ? 13 : 16} strokeWidth={checked ? 3 : 2} />}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-left font-medium">{t("cinema.season", { n: s.seasonNumber })}</span>
                       <span className="shrink-0 text-xs text-muted">
-                        {covered
-                          ? t(s.status === 5 ? "common.available" : "modals.request.alreadyRequested")
-                          : t("modals.request.episodeCount", { n: s.episodeCount })}
+                        {seasonNote(s, t, locale)}
                       </span>
                     </>
                   );
@@ -191,7 +243,7 @@ export function RequestFlowModal({
                       aria-checked={checked}
                       // Le focus d'arrivée : une case, jamais « Demander ».
                       data-sheet-action
-                      onClick={() => toggleSeason(s.seasonNumber)}
+                      onClick={() => !single && toggleSeason(s.seasonNumber)}
                       className={`flex w-full items-center gap-4 px-5 py-3 text-sm text-white transition-colors hover:bg-white/5 active:bg-white/5 ${checked ? "bg-white/[0.07]" : ""}`}
                     >
                       {row}
@@ -203,31 +255,5 @@ export function RequestFlowModal({
           </div>
         )}
       </ActionSheet>
-      {/* L'avertissement : la carte de « Demander ce film ? », à la place de la liste, qui revient avec ses
-          saisons cochées. Posées l'une sur l'autre, les deux cartes se mélangeaient (29/12/2026). */}
-      <ActionSheet
-        open={open && warning}
-        onClose={() => setWarning(false)}
-        role="alertdialog"
-        centerOnWide
-        warning
-        title={heading}
-        subtitle={t("modals.request.manySeasons", { n: chosen.length })}
-        poster={poster}
-        actions={[
-          { label: t("modals.request.changeSeasons"), icon: <ArrowLeft size={18} />, disabled: submitting, onClick: () => {} },
-          {
-            label: submitting ? "…" : t("modals.request.requestAnyway"),
-            icon: <Plus size={18} />,
-            noAutoFocus: true,
-            keepOpen: true,
-            disabled: submitting,
-            onClick: () => void submit(chosen),
-          },
-        ]}
-      >
-        <p className="border-b border-white/10 px-5 py-4 text-sm leading-relaxed text-muted">{t("modals.request.manySeasonsHint")}</p>
-      </ActionSheet>
-    </>
   );
 }

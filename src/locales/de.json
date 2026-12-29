@@ -1968,11 +1968,16 @@
       "pickSeasons": "Wählen Sie die anzufragenden Staffeln",
       "alreadyRequested": "Bereits angefragt",
       "episodeCount": "{n} Folgen",
-      "manySeasons": "{n} Staffeln sind viel zum Herunterladen",
-      "manySeasonsHint": "Wählen Sie die, die Sie jetzt sehen möchten, den Rest können Sie später anfragen.",
-      "requestAnyway": "Trotzdem anfragen",
-      "changeSeasons": "Auswahl ändern",
-      "sentToast": "Anfrage gesendet"
+      "sentToast": "Anfrage gesendet",
+      "partlyHere": "{n} von {total} Folgen",
+      "arriving": "Wird geladen",
+      "searching": "Wird gesucht",
+      "airsOn": "Am {date}",
+      "upcoming": "Kommt noch",
+      "missingCount": "{n} Folgen fehlen",
+      "allSeasons": "Alle Staffeln",
+      "chosen": "Gewählte Staffeln: {n} · {episodes} Folgen",
+      "partlySent": "Für Staffel {seasons} nicht gesendet. Bitte gleich noch einmal versuchen."
     }
   },
   "api": {
@@ -2061,7 +2066,8 @@
       "share-streams": "Dieser Link wird bereits auf der maximalen Anzahl von Geräten abgespielt. Versuchen Sie es erneut, wenn eine Wiedergabe beendet ist.",
       "offline-limit": "Sie haben bereits 50 Downloads in Bearbeitung. Lassen Sie einige abschließen und versuchen Sie es dann erneut.",
       "offline-unfetched": "Holen Sie zuerst Ihre fertigen Downloads ab: Lassen Sie die App geöffnet und online, bis sie auf Ihrem Gerät sind, und versuchen Sie es dann erneut.",
-      "transcode-limit": "Auf diesem Konto laufen zu viele Wiedergaben. Beenden Sie eine und versuchen Sie es erneut."
+      "transcode-limit": "Auf diesem Konto laufen zu viele Wiedergaben. Beenden Sie eine und versuchen Sie es erneut.",
+      "request_needs_admin": "Diese Staffel muss vom Administrator neu gestartet werden."
     }
   },
   "sse": {
@@ -2381,14 +2387,20 @@
         "processing": "Unterwegs",
         "available": "Verfügbar",
         "failed": "Hat nicht geklappt",
-        "removed": "Nicht mehr verfügbar"
+        "removed": "Nicht mehr verfügbar",
+        "partial": "Teilweise verfügbar"
       },
       "cancel": "Anfrage für {title} zurückziehen",
       "cancelHint": "Entfernt die Anfrage aus Ihrer Liste.",
       "confirmTitle": "Anfrage für „{title}“ abbrechen?",
       "confirmQuestion": "Diese Anfrage abbrechen?",
       "confirmYes": "Anfrage abbrechen",
-      "confirmNo": "Behalten"
+      "confirmNo": "Behalten",
+      "progress": {
+        "seasons": "{n}/{total} Staffeln",
+        "episodes": "{n}/{total} Folgen"
+      },
+      "seasons": "Staffeln {n}"
     },
     "actions": {
       "removedFromList": "Aus „Meine Liste“ entfernt",
@@ -2402,6 +2414,7 @@
       "open": "Seite öffnen",
       "request": "Anfragen",
       "confirmRequestMovie": "Diesen Film anfragen?",
+      "confirmRequestSeries": "Diese Serie anfragen?",
       "addToList": "Zu meiner Liste",
       "inList": "In meiner Liste",
       "watched": "Gesehen",

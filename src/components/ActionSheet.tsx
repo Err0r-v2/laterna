@@ -33,8 +33,6 @@ interface Props {
   onClose: () => void;
   title?: string;
   subtitle?: string;
-  /** Le sous-titre en couleur d'avertissement (29/12/2026, « ça fait beaucoup à télécharger »). */
-  warning?: boolean;
   poster?: string | null;
   actions: SheetAction[];
   /** `alertdialog` pour une confirmation : une question qui attend une réponse, pas un menu. */
@@ -99,7 +97,7 @@ function startsADrag(target: EventTarget | null, centerOnWide: boolean): boolean
   return true;
 }
 
-export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSubtitle, poster: livePoster, actions, role = "dialog", centerOnWide = false, children, ariaLabel, calm = false, warning = false }: Props) {
+export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSubtitle, poster: livePoster, actions, role = "dialog", centerOnWide = false, children, ariaLabel, calm = false }: Props) {
   /**
    * L'en-tête reste celui de l'ouverture pendant la sortie.
    *
@@ -244,7 +242,7 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
             )}
             <div className="min-w-0 pointer-events-none">
               {title && <p className="font-semibold text-white leading-tight truncate">{title}</p>}
-              {subtitle && <p className={`mt-0.5 text-sm truncate ${warning ? "text-warning" : "text-muted"}`}>{subtitle}</p>}
+              {subtitle && <p className="mt-0.5 text-sm text-muted truncate">{subtitle}</p>}
             </div>
           </div>
         )}

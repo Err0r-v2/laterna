@@ -2084,6 +2084,25 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.84",
+    version: "10.84",
+    group: { fr: "Demandes", en: "Requests", es: "Peticiones", de: "Anfragen" },
+    items: [
+      {
+        fr: "Annuler une demande de saisons arrête aussi leur recherche, sauf si quelqu'un d'autre les attend ou qu'un épisode est déjà arrivé.",
+        en: "Cancelling a request for seasons also stops the search for them, unless someone else is waiting for them or an episode has already arrived.",
+        es: "Cancelar una petición de temporadas también detiene su búsqueda, salvo que otra persona las espere o ya haya llegado un episodio.",
+        de: "Wer eine Staffelanfrage zurückzieht, stoppt auch die Suche danach, außer jemand anderes wartet darauf oder eine Folge ist bereits da.",
+      },
+      {
+        fr: "Une demande suit toujours les droits et le quota de votre compte, même après une longue période sans vous reconnecter.",
+        en: "A request always follows your account's own rights and quota, even if you have not signed in again for a long time.",
+        es: "Una petición respeta siempre los permisos y la cuota de su cuenta, aunque lleve mucho tiempo sin volver a iniciar sesión.",
+        de: "Eine Anfrage richtet sich immer nach den Rechten und dem Kontingent Ihres Kontos, auch wenn Sie sich lange nicht neu angemeldet haben.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
