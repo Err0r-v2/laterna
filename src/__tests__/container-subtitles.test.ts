@@ -29,6 +29,7 @@ const roots = await vi.hoisted(async () => {
 });
 
 const { containerSubtitleVtt, localFileOf, textTrackFor } = await import("@/lib/containerSubtitles");
+const { toWebVtt } = await import("@/lib/subtitleVtt");
 const { parseSubtitles } = await import("@/lib/webcodecs/externalSubtitles");
 
 const FORCED: [number, number, string][] = [[3, 1000, "MER DE BÉRING"]];
@@ -104,6 +105,13 @@ describe("containerSubtitleVtt", () => {
     expect(await containerSubtitleVtt("i", "autre", 7)).toBeNull(); // une source d'un autre titre
     film([{ number: 2, codec: "S_TEXT/UTF8", language: "fre", lines: FULL, unindexed: true }], [sub(2)]);
     expect(await containerSubtitleVtt("i", "s", 2)).toBeNull(); // sans index : il faudrait relire tout le film
+  });
+});
+
+describe("toWebVtt", () => {
+  it("retire l'octet nul final et les lignes vides, et jette une réplique vide", () => {
+    const vtt = toWebVtt([{ startMs: 3_661_005, endMs: 3_662_000, text: "Un\n\nDeux\0" }, { startMs: 5, endMs: 9, text: "\0" }]);
+    expect(vtt).toBe("WEBVTT\n\n01:01:01.005 --> 01:01:02.000\nUn\nDeux\n");
   });
 });
 

@@ -9,8 +9,8 @@ export function toWebVtt(cues: readonly { startMs: number; endMs: number; text: 
   let out = "WEBVTT\n";
   for (const cue of cues) {
     const { text, top } = subtitlePlacement(cue.text);
-    // Une ligne vide au milieu d'une réplique la terminerait.
-    const body = text.replace(/\r/g, "").replace(/\n[ \t]*(?=\n)/g, "").trim();
+    // Une ligne vide au milieu d'une réplique la terminerait. Et des fichiers ASS finissent chaque bloc par un octet nul.
+    const body = text.replace(/[\r\0]/g, "").replace(/\n[ \t]*(?=\n)/g, "").trim();
     if (!body || cue.endMs <= cue.startMs) continue;
     out += `\n${stamp(cue.startMs)} --> ${stamp(cue.endMs)}${top ? ` ${TOP_CUE_SETTING}` : ""}\n${escapeText(body)}\n`;
   }
