@@ -42,6 +42,7 @@ import { containerAccepts } from "./mseSource";
 import { askVorbis } from "./vorbisAudio";
 import { createSampleReader, type MediaSampleReader } from "./mediaFile";
 import type { ByteSource } from "./byteSource";
+import { linesBefore, readLines } from "./subtitleLookback";
 
 /** Microseconds — Matroska's own precision, so sample times are copied rather than rescaled. */
 const TIMESCALE = 1_000_000;
@@ -1228,6 +1229,7 @@ export class Remuxer {
     this.pendingAudio = [];
     this.audioEndUs = null;
     this.pendingSubtitles = [];
+    this.lookBack(from, seconds);
     this.strayAhead = [];
     // The group being handed over piece by piece is abandoned with everything else.
     this.emitted = 0;
@@ -1243,6 +1245,34 @@ export class Remuxer {
     // Decode times restart at the seek point so the segments land where the player expects them,
     // rather than continuing a timeline that no longer matches the media.
     this.videoDecodeTime = Math.round(seconds * TIMESCALE);
+  }
+
+  /**
+   * Les répliques encore à l'écran à `seconds` que la lecture repartant de `from` ne verra pas : relues seules par
+   * l'index (subtitleLookback.ts), sans attendre, et rendues avec le segment qui suit leur arrivée. Rien à lire le plus
+   * souvent : ni piste de texte, ni réplique en cours. Une réplique déjà rendue est relue quand même : le lecteur écarte
+   * celles qu'il a, et il est seul à savoir lesquelles il a gardées (`collect`, 600 au plus) — retenues ici comme
+   * « déjà vues », elles manquaient au retour en arrière dans un long film.
+   */
+  private lookBack(from: number, seconds: number): void {
+    if (this.subtitleNumbers.size === 0) return;
+    const atUs = Math.round(seconds * 1e6);
+    const cues = linesBefore(this.file, new Set(this.subtitleNumbers.keys()), from, atUs);
+    if (cues.length === 0) return;
+    void readLines(this.source, this.file, cues, atUs, SUBTITLE_FALLBACK_SECONDS * 1e6)
+      .then((lines) => {
+        // Même arrivées après un autre saut, elles restent justes : une réplique est rangée à son instant, et le lecteur
+        // écarte celles qu'il a déjà. Une reprise juste après l'ouverture (`seekTo(readUpTo)`) les aurait jetées.
+        if (this.closed) return;
+        const waiting = new Set(this.pendingSubtitles.map((sample) => `${sample.trackNumber}:${sample.timestampUs}`));
+        for (const line of lines) {
+          const key = `${line.trackNumber}:${line.timestampUs}`;
+          if (!waiting.has(key)) this.pendingSubtitles.push(line);
+        }
+        trace(`sous-titres : ${lines.length} réplique(s) commencée(s) avant la reprise, relue(s) par l'index`);
+      })
+      // Une réplique perdue, pas la lecture : un réseau coupé ou un index faux ne coûtent que celle-là.
+      .catch(() => {});
   }
 
   /** Le lecteur repart de cet octet : ce qu'on savait du silence de la piste copiée n'y vaut plus. */
@@ -1664,6 +1694,7 @@ export class Remuxer {
     this.pendingAudio = [];
     this.audioEndUs = null;
     this.pendingSubtitles = [];
+    this.lookBack(from, this.seekTargetUs / 1e6);
     this.strayAhead = [];
     trace(
       `index : rien où démarrer avant ${(this.seekTargetUs / 1e6).toFixed(1)} s, ` +

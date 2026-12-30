@@ -106,6 +106,7 @@ export const ID = {
   CueTrack: 0xf7,
   CueClusterPosition: 0xf1,
   CueRelativePosition: 0xf0,
+  CueDuration: 0xb2,
 
   Cluster: 0x1f43b675,
   Timestamp: 0xe7,

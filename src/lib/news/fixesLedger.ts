@@ -2154,6 +2154,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.84",
+    version: "10.85.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Après un saut au milieu d'une phrase, ou en reprenant un film, le sous-titre en cours s'affiche tout de suite au lieu d'attendre la phrase suivante.",
+        en: "After skipping into the middle of a sentence, or resuming a film, the current subtitle shows right away instead of waiting for the next one.",
+        es: "Al saltar a mitad de una frase, o al reanudar una película, el subtítulo en curso aparece enseguida en lugar de esperar a la frase siguiente.",
+        de: "Nach einem Sprung mitten in einen Satz oder beim Fortsetzen eines Films erscheint der laufende Untertitel sofort, statt erst beim nächsten Satz.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
