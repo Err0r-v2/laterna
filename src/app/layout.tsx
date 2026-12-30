@@ -88,6 +88,9 @@ export const metadata: Metadata = {
   title: APP_NAME,
   // Ce que voit quelqu'un à qui on partage le lien, et ce que l'écran de connexion dit déjà.
   description: "Vos films et vos séries.",
+  // Une installation est un lieu privé : les moteurs n'ont rien à en garder. Google avait indexé la page de connexion,
+  // sous une adresse par lien visité (`/login?next=…`) — autant de « pages en double » (30/12/2026).
+  robots: { index: false, follow: false },
   manifest: "/manifest.json",
   icons: {
     icon: [
