@@ -9,11 +9,12 @@ import { cachedMovies, cachedSeries, findJellyfinMovieByTmdb, findJellyfinSeries
 import { posterUrl } from "@/lib/images";
 import { jellyfin, type JellyfinItem } from "@/lib/clients/jellyfin";
 import { jellyseerr, type JellyseerrRequest } from "@/lib/clients/jellyseerr";
+import type { SonarrSeason } from "@/lib/clients/sonarr";
 import { readLogFacts, deviceAround } from "./logs";
 import { accountScore, burstShare, flagsOf, genreDistance, titleScore } from "./score";
 import { listRemovals, freedTotal } from "./removals";
 import { diskIndex } from "./plan";
-import type { TriAccount, TriPayload, TriProfile, TriTitle, TriKind, TriRequest, TriSession, TriViewer } from "./types";
+import type { TriAccount, TriPayload, TriProfile, TriTitle, TriKind, TriRequest, TriSeason, TriSession, TriViewer } from "./types";
 
 const TTL_MS = 10 * 60_000;
 const STALE_MS = 180 * 86_400_000;
@@ -136,13 +137,20 @@ async function collect(): Promise<TriPayload> {
   const jfOfSeries = jellyfinIdsOf(series, jfSeries, (s) => findJellyfinSeriesByTvdb(jfSeries, s.tvdbId, s.title, s.year, s.path ?? null), "tvdb", (s) => s.tvdbId);
 
   // Ce que chaque compte a vu ou entamé : élément Jellyfin (film ou série) → épisodes et dernière date.
-  const watchedBy = new Map<string, Map<string, { played: number; last: string | null }>>();
+  interface Watched {
+    played: number;
+    last: string | null;
+    /** Les mêmes épisodes, saison par saison ; `null` pour ceux dont Jellyfin ne dit pas la saison. */
+    seasons: Map<number | null, { played: number; last: string | null }>;
+  }
+  const later = (a: string | null, b: string | null) => (!a || (b && b > a) ? b : a);
+  const watchedBy = new Map<string, Map<string, Watched>>();
   const episodeSeries = new Map<string, string>();
   await inTurn(jfUsers, 3, async (u) => {
     // Un compte illisible ne compte pour personne — ce qui ferait passer ses titres pour jamais ouverts :
     // l'échec remonte plutôt que de fausser la page.
     const items = await patient(() => jellyfin.getWatchedOrStarted(u.Id));
-    const mine = new Map<string, { played: number; last: string | null }>();
+    const mine = new Map<string, Watched>();
     const counted = new Set<string>();
     for (const it of items) {
       if (!it.Id || counted.has(it.Id)) continue;
@@ -150,9 +158,14 @@ async function collect(): Promise<TriPayload> {
       const target = it.Type === "Episode" ? it.SeriesId : it.Id;
       if (!target) continue;
       if (it.Type === "Episode") episodeSeries.set(it.Id, target);
-      const prev = mine.get(target) ?? { played: 0, last: null };
+      const prev = mine.get(target) ?? { played: 0, last: null, seasons: new Map() };
       const last = (it.UserData as { LastPlayedDate?: string } | undefined)?.LastPlayedDate ?? null;
-      mine.set(target, { played: prev.played + 1, last: !prev.last || (last && last > prev.last) ? last : prev.last });
+      if (it.Type === "Episode") {
+        const n = it.ParentIndexNumber ?? null;
+        const season = prev.seasons.get(n);
+        prev.seasons.set(n, { played: (season?.played ?? 0) + 1, last: later(season?.last ?? null, last) });
+      }
+      mine.set(target, { played: prev.played + 1, last: later(prev.last, last), seasons: prev.seasons });
     }
     if (!NOT_A_VIEWER.test(lower(u.Name))) watchedBy.set(lower(u.Name), mine);
   });
@@ -241,6 +254,38 @@ async function collect(): Promise<TriPayload> {
   };
   const sessionsFor = (jfIds: readonly string[]): TriSession[] =>
     jfIds.flatMap((id) => sessionsOf.get(id) ?? []).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100);
+  /** Qui a vu ou entamé une saison — pour Jellyfin, ou d'après une séance au journal de Laterna. */
+  const seasonViewers = (jfIds: readonly string[], n: number): TriViewer[] | null => {
+    const out = new Map<string, TriViewer>();
+    for (const [user, m] of watchedBy) {
+      for (const id of jfIds) {
+        const seasons = m.get(id)?.seasons;
+        if (seasons?.has(null)) return null;
+        const seen = seasons?.get(n);
+        if (!seen) continue;
+        const prev = out.get(user);
+        out.set(user, { user, played: Math.max(prev?.played ?? 0, seen.played), lastPlayed: later(prev?.lastPlayed ?? null, seen.last) });
+      }
+    }
+    for (const x of jfIds.flatMap((id) => sessionsOf.get(id) ?? [])) {
+      const episode = /^S(\d+)E/.exec(x.episode ?? "");
+      if (!episode || Number(episode[1]) !== n) continue;
+      const prev = out.get(x.user);
+      out.set(x.user, { user: x.user, played: prev?.played ?? 0, lastPlayed: later(prev?.lastPlayed ?? null, x.at) });
+    }
+    return [...out.values()].sort((a, b) => (b.lastPlayed ?? "").localeCompare(a.lastPlayed ?? ""));
+  };
+  const seasonsOf = (list: SonarrSeason[] | undefined, jfIds: readonly string[]): TriSeason[] =>
+    (list ?? [])
+      .filter((x) => (x.statistics?.episodeFileCount ?? 0) > 0)
+      .sort((a, b) => a.seasonNumber - b.seasonNumber)
+      .map((x) => ({
+        number: x.seasonNumber,
+        files: x.statistics!.episodeFileCount,
+        total: x.statistics!.totalEpisodeCount ?? x.statistics!.episodeCount,
+        sizeBytes: x.statistics!.sizeOnDisk ?? 0,
+        viewers: seasonViewers(jfIds, x.seasonNumber),
+      }));
   const poster = (images: { coverType: string; remoteUrl?: string }[] | undefined) => posterUrl(images, "thumb");
   const toRequests = (key: string): TriRequest[] =>
     (requestsOf.get(key) ?? []).map(({ r, user, device }) => ({ user, device, at: r.createdAt, jellyseerrRequestId: r.id }));
@@ -262,6 +307,7 @@ async function collect(): Promise<TriPayload> {
         sizeBytes: m.sizeOnDisk ?? 0,
         added: m.added ?? null,
         episodes: null,
+        seasons: [],
         poster: poster(m.images),
         requests: toRequests(key),
         viewers: viewersOf(jf),
@@ -289,6 +335,7 @@ async function collect(): Promise<TriPayload> {
         sizeBytes: stats.sizeOnDisk ?? 0,
         added: s.added ?? null,
         episodes: { files: stats.episodeFileCount, total: stats.episodeCount },
+        seasons: seasonsOf(s.seasons, jf),
         poster: poster(s.images as { coverType: string; remoteUrl?: string }[] | undefined),
         requests: toRequests(key),
         viewers: viewersOf(jf),

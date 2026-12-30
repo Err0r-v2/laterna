@@ -4735,6 +4735,29 @@
       "failed": "failed step",
       "torrents": "{n} torrent|{n} torrents",
       "requestedBy": "requested by {who}"
+    },
+    "season": {
+      "whole": "Whole series",
+      "wholeHint": "Also removes it from Sonarr and Jellyseerr",
+      "name": "Season {n}",
+      "names": "Season {list}|Seasons {list}",
+      "specials": "Specials",
+      "episodes": "{files} of {n} episode|{files} of {n} episodes",
+      "neverOpened": "never opened",
+      "seenBy": "watched by {who}",
+      "pick": "Tick what should go.",
+      "picked": "{n} season · {size}|{n} seasons · {size}",
+      "pickedWhole": "Whole series · {size}",
+      "planTitle": "What will go from “{title}”: {seasons}",
+      "kept": "The series and its other seasons stay.",
+      "step": {
+        "follow": "Sonarr: these seasons are no longer monitored",
+        "files": "Sonarr: {n} episode file|Sonarr: {n} episode files",
+        "requests": "Jellyseerr: {n} request that covered only these seasons|Jellyseerr: {n} requests that covered only these seasons"
+      },
+      "skipped": "{n} torrent kept: it also holds another season, so its space is not freed|{n} torrents kept: they also hold another season, so their space is not freed",
+      "downloading": "{seasons}: a download is in progress and would bring episodes back. Wait for it to finish, or cancel it.",
+      "confirm": "Yes, remove these seasons"
     }
   },
   "lab": {

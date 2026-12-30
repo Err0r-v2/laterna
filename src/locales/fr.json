@@ -4735,6 +4735,29 @@
       "failed": "étape en échec",
       "torrents": "{n} torrent|{n} torrents",
       "requestedBy": "demandé par {who}"
+    },
+    "season": {
+      "whole": "Toute la série",
+      "wholeHint": "La retire aussi de Sonarr et de Jellyseerr",
+      "name": "Saison {n}",
+      "names": "Saison {list}|Saisons {list}",
+      "specials": "Épisodes spéciaux",
+      "episodes": "{files} épisode sur {n}|{files} épisodes sur {n}",
+      "neverOpened": "jamais ouverts",
+      "seenBy": "vus par {who}",
+      "pick": "Cochez ce qui doit partir.",
+      "picked": "{n} saison · {size}|{n} saisons · {size}",
+      "pickedWhole": "Toute la série · {size}",
+      "planTitle": "Ce qui partira de « {title} » : {seasons}",
+      "kept": "La série et ses autres saisons restent.",
+      "step": {
+        "follow": "Sonarr : ces saisons ne sont plus suivies",
+        "files": "Sonarr : {n} fichier d'épisode|Sonarr : {n} fichiers d'épisodes",
+        "requests": "Jellyseerr : {n} demande, qui ne portait que sur ces saisons|Jellyseerr : {n} demandes, qui ne portaient que sur ces saisons"
+      },
+      "skipped": "{n} torrent gardé : il contient aussi une autre saison, sa place n'est pas rendue|{n} torrents gardés : ils contiennent aussi une autre saison, leur place n'est pas rendue",
+      "downloading": "{seasons} : un téléchargement est en cours et ramènerait des épisodes. Attendez sa fin, ou annulez-le.",
+      "confirm": "Oui, supprimer ces saisons"
     }
   },
   "lab": {

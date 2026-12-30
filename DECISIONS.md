@@ -11396,6 +11396,19 @@ les seuls fichiers de la bibliothèque, sans torrents ni historique. Un seul des
 pas : la suppression reste bloquée, car un torrent oublié garderait les fichiers. Le nombre de liens de chaque fichier
 entre dans l'empreinte : un lien apparu depuis l'aperçu change l'espace rendu, donc le plan.
 
+**Par saison** (30/12/2026, `TriSeasonPicker`, `seasonScope`). La fiche d'une série propose ses saisons présentes, avec leur
+taille et qui les a vues ; rien n'est coché d'avance. « Toute la série » est un choix à part : cocher chaque saison ne retire pas
+la série de Sonarr, et sa suite reste suivie. Une liste de saisons illisible refuse la requête — lue comme absente, elle viserait la série entière.
+
+- **Ce qui part** se lit au fichier d'épisode de Sonarr, jamais au dossier : une série peut tenir dans un seul. Un torrent qui
+  contient aussi une saison gardée reste (même inode, ou historique d'une autre saison), et sa place n'est pas annoncée rendue.
+- **Le suivi s'arrête avant d'effacer**, saison puis épisodes ; si Sonarr refuse, rien ne part, sinon il reprendrait les fichiers.
+  Un téléchargement en cours de ces saisons bloque la confirmation : il les ramènerait.
+- **Jellyseerr** ne perd que les demandes qui ne portent que sur ces saisons. Il peut les dire « disponibles » jusqu'à sa prochaine
+  vérification ; Laterna, qui croit Sonarr (§215), les laisse redemander.
+- **« Jamais ouverte »** suit les numéros de saison de Jellyfin et du journal. Un épisode vu sans saison connue le fait taire. Là où
+  Jellyfin et Sonarr découpent la série autrement, l'indication peut se tromper ; ce qui part suit toujours Sonarr.
+
 **Ce qui coûte.** Le parcours du disque (bibliothèque + partages, tous fichiers) prend 15 à 25 s : gardé dix
 minutes, préparé après la collecte, jamais en même temps que les appels aux services — huit `stat` à la fois au plus :
 le pool de libuv (quatre fils) sert aussi au DNS, et en parallèle les appels à qBittorrent et Radarr dépassaient
@@ -11403,7 +11416,8 @@ leurs 5 s (mesuré le 19/11/2026). La collecte (≈ 15 s) est gardée dix minute
 commencée avant une suppression n'est jamais gardée (24/12/2026).
 
 Tests : `tri-collecte.test.ts` ; `tri.test.ts` (scores, appareils, plan sur un faux disque : cross-seeds, fichier partagé, historique,
-empreinte, dossier de catégorie) ; `tri-plan-jellyseerr.test.ts` ; `tri-no-torrents.test.ts`.
+empreinte, dossier de catégorie) ; `tri-plan-jellyseerr.test.ts` ; `tri-no-torrents.test.ts` ;
+`tri-seasons.test.ts`, `tri-seasons-ui.test.tsx` (par saison).
 
 ## 199. L'image de fond des écrans de connexion : une image que l'administrateur envoie, jamais la bibliothèque (20/11/2026)
 

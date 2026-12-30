@@ -426,6 +426,8 @@ not by asking the person who was watching. Nothing leaves the server; it reads t
   a confirmation: qBittorrent with its files, Radarr/Sonarr with theirs, Jellyseerr, a Jellyfin
   refresh, and the space measured on the disk. The server refuses a plan that changed since the
   preview, and keeps a torrent that also serves another title.
+  A series can also lose only some seasons: each shows its size and who watched it, Sonarr stops
+  monitoring them, and the series and its other seasons stay.
 
   <img src="screenshots/gestion-tri.webp" alt="Cleanup: a title's details and the reasons for its score" width="100%">
 
