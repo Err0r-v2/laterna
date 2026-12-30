@@ -143,7 +143,7 @@ people at once, and separates the answers afterwards. A title already here plays
 not can be requested from the same result card. Recent searches are kept and can be cleared.
 
 Natural-language queries work — `film de guerre de Christopher Nolan`, `série avec Pedro Pascal`,
-`comédie avec Ryan Gosling`.
+`comédie avec Ryan Gosling` — and so does a title you half remember, with a word or two wrong.
 
 <img src="screenshots/search.webp" alt="A search by description" width="100%">
 

@@ -5,6 +5,7 @@ import { User } from "lucide-react";
 import { cinemaNavigate } from "@/lib/cinemaRoute";
 import { useT } from "@/components/TranslationProvider";
 import { characterLabel } from "@/lib/characterLabel";
+import { SheetTrack } from "@/components/cinema/SheetTrack";
 
 /** Un membre de la distribution, tel que les routes `…/info` le donnent (TMDB, douze au plus). */
 export interface CinemaCastMember {
@@ -48,7 +49,7 @@ export const CinemaCastRow = memo(function CinemaCastRow({
       <h2 className="mb-2 text-base font-medium text-muted">{t("cinema.castTitle")}</h2>
       {/* py-4 + overflow-y-hidden, comme la rangée des titres similaires : un visage qui grandit
           au focus a besoin de place dans la boîte, et la molette revient à la page. */}
-      <div className="scrollbar-thin flex gap-4 overflow-x-auto overflow-y-hidden py-4">
+      <SheetTrack className="gap-4 py-4">
         {cast.map((member) => (
           <button
             key={member.tmdbId}
@@ -75,7 +76,7 @@ export const CinemaCastRow = memo(function CinemaCastRow({
             </span>
           </button>
         ))}
-      </div>
+      </SheetTrack>
     </section>
   );
 });

@@ -10,7 +10,8 @@ import { SWRConfig } from "swr";
  * quand la réponse arrive.
  */
 vi.mock("@/components/TranslationProvider", () => ({
-  useT: () => (k: string) => k,
+  // Un genre se voit traduit : sinon son nom brut et sa traduction se confondraient.
+  useT: () => (k: string) => (k.startsWith("genres.") ? `traduit ${k.slice(7)}` : k),
   useLocale: () => ({ locale: "fr" }),
 }));
 vi.mock("@/lib/useIsMobile", () => ({ useIsMobile: () => true, useIsShortViewport: () => false, useIsTouch: () => true }));
@@ -62,7 +63,7 @@ describe("fiche découverte, téléphone — l'attente de la réponse", () => {
     await act(async () => {
       answer({
         tmdbId: 1263337, type: "movie", title: "Un film loin", year: 2025, releaseDate: "2025-05-01", overview: "Le synopsis.",
-        tagline: null, poster: null, backdrop: null, genres: [], runtime: 100, rating: 7, cast: [], libraryId: null,
+        tagline: null, poster: null, backdrop: null, genres: ["Drama"], runtime: 100, rating: 7, cast: [], libraryId: null,
         requestState: null, watchlistStatus: null, downloading: null, watched: false, posterPath: null, logo: null, logoPending: false,
       });
     });
@@ -70,6 +71,10 @@ describe("fiche découverte, téléphone — l'attente de la réponse", () => {
     expect(document.body.querySelector("[data-sheet-content]")).toBe(content);
     expect(await screen.findByText("Le synopsis.")).toBeTruthy();
     expect(document.body.querySelector(".animate-spin")).toBeNull();
+    // Les faits se présentent comme sur la fiche de bibliothèque : note nommée, genres traduits dessous.
+    const facts = screen.getByText("TMDb").closest("div")!;
+    expect(facts.textContent).toMatch(/·TMDb7\.0/);
+    expect(facts.nextElementSibling?.textContent).toBe("traduit Drama");
     expect(content!.querySelector(".animate-fade-in")).not.toBeNull();
   });
 });

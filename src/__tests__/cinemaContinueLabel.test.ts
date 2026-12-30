@@ -24,18 +24,27 @@ describe("formatContinueCaption", () => {
     const { formatContinueCaption } = await import("@/lib/cinemaContinueLabel");
     const tr = (key: string, vars?: Record<string, unknown>) =>
       key === "cinema.episodeShort" ? `S${vars?.season} · É${vars?.episode}` : key === "cinema.timeRemaining" ? `${vars?.time} restantes` : key;
-    expect(formatContinueCaption(tr, ticks(20), ticks(45), 1, 3)).toBe("S1 · É3 · 25 min restantes");
+    expect(formatContinueCaption(tr, "fr", ticks(20), ticks(45), 1, 3)).toBe("S1 · É3 · 25\u00a0min restantes");
   });
 
   it("la suite d'une série garde « À suivre », qui la distingue d'une reprise", async () => {
     const { formatContinueCaption } = await import("@/lib/cinemaContinueLabel");
-    expect(formatContinueCaption(t, 0, ticks(45), 1, 3)).toBe("upNext · S1 E3");
+    expect(formatContinueCaption(t, "fr", 0, ticks(45), 1, 3)).toBe("upNext · S1 E3");
   });
 
   it("un film : le temps restant seul, en heures au-delà d'une heure", async () => {
     const { formatContinueCaption } = await import("@/lib/cinemaContinueLabel");
     const tr = (key: string, vars?: Record<string, unknown>) => (key === "cinema.timeRemaining" ? `${vars?.time} restantes` : key);
-    expect(formatContinueCaption(tr, ticks(30), ticks(100))).toBe("1h10 restantes");
+    expect(formatContinueCaption(tr, "fr", ticks(30), ticks(100))).toBe("1\u00a0h\u00a010 restantes");
+  });
+
+  // Hors d'un bouton, la typographie partagée (`formatDurationShort`) : la rangée disait « 1h54 »,
+  // les épisodes « 1 h 54 » (30/12/2026). Les autres langues gardent la leur.
+  it("suit la langue de l'écran, et ne descend jamais à zéro minute", () => {
+    const tr = (key: string, vars?: Record<string, unknown>) => (key === "cinema.timeRemaining" ? `${vars?.time} left` : key);
+    expect(formatContinueCaption(tr, "de", ticks(30), ticks(100))).toBe("1h10 left");
+    expect(heroContinueFacts(tr, "fr", ticks(30), ticks(144)).caption).toBe("1\u00a0h\u00a054 left");
+    expect(formatContinueCaption(tr, "fr", ticks(100), ticks(100))).toBe("1\u00a0min left");
   });
 });
 
@@ -47,12 +56,12 @@ describe("commencé, durée inconnue", () => {
   it("reste une reprise, sur le bouton comme sur la carte", () => {
     expect(formatContinueLabel(tt, 6e9, null, 1, 3)).toBe("common.resume S1 · É3");
     expect(formatContinueLabel(tt, 6e9, null)).toBe("common.resume");
-    expect(formatContinueCaption(tt, 6e9, null, 1, 3)).toBe("S1 · É3");
-    expect(heroContinueFacts(tt, 6e9, null, 1, 3).label).toBe("common.resume");
+    expect(formatContinueCaption(tt, "fr", 6e9, null, 1, 3)).toBe("S1 · É3");
+    expect(heroContinueFacts(tt, "fr", 6e9, null, 1, 3).label).toBe("common.resume");
   });
   it("ce qui n'est pas commencé reste « À suivre »", () => {
     expect(formatContinueLabel(tt, null, null, 1, 3)).toBe("cinema.upNext S1 · É3");
-    expect(formatContinueCaption(tt, 0, 2e10, 1, 3)).toBe("cinema.upNext · S1 · É3");
+    expect(formatContinueCaption(tt, "fr", 0, 2e10, 1, 3)).toBe("cinema.upNext · S1 · É3");
   });
 });
 

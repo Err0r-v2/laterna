@@ -22,7 +22,8 @@ export function HeroContinueProgress({
   if (!caption && progress === null) return null;
   return (
     <div className={centered ? "flex flex-col items-center gap-1.5" : "flex items-center gap-2.5"}>
-      {centered && caption && <span className="max-w-full truncate text-xs font-medium tabular-nums text-muted">{caption}</span>}
+      {/* En blanc : posée à même l'affiche, parfois claire, là où celle du bureau est sur un fond sombre. */}
+      {centered && caption && <span className="max-w-full truncate text-xs font-medium tabular-nums text-white">{caption}</span>}
       {progress !== null && (
         <div className={`h-1 shrink-0 overflow-hidden rounded-full bg-white/25 ${centered ? "w-24" : "w-16"}`} aria-hidden>
           <ProgressFill percent={Math.round(progress * 100)} />

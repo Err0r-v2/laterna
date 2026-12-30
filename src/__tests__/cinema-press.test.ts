@@ -20,9 +20,10 @@ describe("appui pendant un défilement, sur téléphone", () => {
   });
 
   it("la ligne d'épisode s'allume et ne s'enfonce pas", () => {
-    const src = lire("src/components/cinema/mobile/CinemaMobileDetail.tsx");
-    expect(src).not.toContain('className="flex w-full gap-3 text-left active:scale-95"');
-    expect(src).toMatch(/className="flex w-full gap-3 [^"]*active:transform-none active:bg-white\/10/);
+    // Une seule ligne d'épisode pour la fiche de série et ses jumelles : PhoneEpisodeRow.
+    const src = lire("src/components/cinema/PhoneEpisodeRow.tsx");
+    expect(src).not.toContain("active:scale-95");
+    expect(src).toMatch(/className="[^"]*active:transform-none active:bg-white\/10 active:delay-75/);
   });
 
   it("les lignes du rail et des épisodes du bureau s'allument sans s'enfoncer", () => {

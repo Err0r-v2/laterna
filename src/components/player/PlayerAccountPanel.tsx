@@ -83,10 +83,16 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
  * titrées, des boutons pleine largeur et une carte de trois lignes posée dans la carte du groupe —
  * une boîte dans la boîte, et cinq façons de dire « ouvrir ». Toutes les lignes ont maintenant le
  * même dessin, le même filet entre elles, et la même place pour leur bouton.
+ *
+ * `below` : les boutons sous le texte sur un écran étroit, alignés sur lui. Pour une ligne qui en a
+ * deux : à droite, ils ne laissaient au texte qu'une colonne d'un mot sur un téléphone (30/12/2026).
  */
-function Row({ icon: Icon, title, hint, children }: { icon: React.ElementType; title: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode }) {
+function Row({ icon: Icon, title, hint, below = false, children }: { icon: React.ElementType; title: React.ReactNode; hint?: React.ReactNode; below?: boolean; children?: React.ReactNode }) {
   return (
-    <div data-row="" className="flex items-center justify-between gap-4 border-t border-white/8 py-3.5 first:border-t-0">
+    <div
+      data-row=""
+      className={`flex justify-between border-t border-white/8 py-3.5 first:border-t-0 ${below ? "flex-col gap-3 sm:flex-row sm:items-center sm:gap-4" : "items-center gap-4"}`}
+    >
       <div className="min-w-0">
         <p className="flex items-center gap-2.5 text-sm text-white">
           <Icon size={16} className="shrink-0 text-subtle" />
@@ -94,7 +100,7 @@ function Row({ icon: Icon, title, hint, children }: { icon: React.ElementType; t
         </p>
         {hint && <p className="mt-0.5 pl-[26px] text-xs text-subtle">{hint}</p>}
       </div>
-      {children && <div className="flex shrink-0 items-center">{children}</div>}
+      {children && <div className={`flex shrink-0 items-center ${below ? "pl-[26px] sm:pl-0" : ""}`}>{children}</div>}
     </div>
   );
 }
@@ -109,8 +115,8 @@ function ReportRows() {
   return (
     <>
       {/* Signaler et suivre ses signalements : une seule ligne, deux boutons (Victor, 13/10/2026). */}
-      <Row icon={MessageSquareWarning} title={t("player.account.report")} hint={t("player.account.reportHint")}>
-        <div className="flex flex-wrap justify-end gap-2">
+      <Row icon={MessageSquareWarning} title={t("player.account.report")} hint={t("player.account.reportHint")} below>
+        <div className="flex flex-wrap gap-2 sm:justify-end">
           <button type="button" onClick={() => cinemaNavigate({ account: false, report: "nouveau" })} className="btn btn-ghost btn-sm">
             {t("player.account.reportNew")}
           </button>

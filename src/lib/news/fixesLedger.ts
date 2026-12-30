@@ -2103,6 +2103,57 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.84",
+    version: "10.85",
+    group: { fr: "Recherche", en: "Search", es: "Búsqueda", de: "Suche" },
+    items: [
+      {
+        fr: "La recherche par description retrouve mieux un titre dont vous ne vous souvenez qu'à peu près : un mot faux, oublié ou mal écrit n'empêche plus de tomber sur le bon film.",
+        en: "Search by description is better at finding a title you only half remember: a wrong, missing or misspelled word no longer keeps you from the right film.",
+        es: "La búsqueda por descripción encuentra mejor un título que recuerda solo a medias: una palabra equivocada, olvidada o mal escrita ya no impide dar con la película.",
+        de: "Die Suche nach Beschreibung findet Titel besser, an die Sie sich nur ungefähr erinnern: Ein falsches, fehlendes oder falsch geschriebenes Wort steht dem richtigen Film nicht mehr im Weg.",
+      },
+    ],
+  },
+  {
+    page: "10.84",
+    version: "10.85",
+    group: { fr: "Accueil et fiches", en: "Home and title pages", es: "Inicio y fichas", de: "Startseite und Titelseiten" },
+    items: [
+      {
+        fr: "La première ouverture de Recherche, Ma liste ou Compte ne passe plus par un écran noir.",
+        en: "Opening Search, My list or Account for the first time no longer goes through a black screen.",
+        es: "Abrir por primera vez Búsqueda, Mi lista o Cuenta ya no pasa por una pantalla negra.",
+        de: "Das erste Öffnen von Suche, Meine Liste oder Konto führt nicht mehr über einen schwarzen Bildschirm.",
+      },
+      {
+        fr: "La fiche d'un titre absent de la bibliothèque montre sa note IMDb, et ses genres dans votre langue.",
+        en: "The page of a title that is not in the library shows its IMDb rating, and its genres in your language.",
+        es: "La ficha de un título que no está en la biblioteca muestra su nota de IMDb y sus géneros en su idioma.",
+        de: "Die Seite eines Titels, der nicht in der Bibliothek ist, zeigt seine IMDb-Bewertung und die Genres in Ihrer Sprache.",
+      },
+    ],
+  },
+  {
+    page: "10.84",
+    version: "10.85",
+    group: { fr: "Téléphone et tablette", en: "Phone and tablet", es: "Móvil y tableta", de: "Handy und Tablet" },
+    items: [
+      {
+        fr: "La bannière d'accueil n'écrit plus deux fois le titre du film, et le bouton « Reprendre » n'est plus coupé.",
+        en: "The home banner no longer shows the film's title twice, and the “Resume” button is no longer cut off.",
+        es: "El banner de inicio ya no muestra dos veces el título de la película, y el botón «Reanudar» ya no aparece cortado.",
+        de: "Das Startbanner zeigt den Filmtitel nicht mehr doppelt, und die Schaltfläche zum Fortsetzen ist nicht mehr abgeschnitten.",
+      },
+      {
+        fr: "Dans la liste des épisodes, le bouton de lecture est au centre de l'image et le résumé prend toute la largeur ; les rangées des fiches vont jusqu'au bord de l'écran.",
+        en: "In the episode list, the play button sits in the middle of the picture and the summary uses the full width; rows on title pages now run to the edge of the screen.",
+        es: "En la lista de episodios, el botón de reproducción está en el centro de la imagen y el resumen ocupa todo el ancho; las filas de las fichas llegan hasta el borde de la pantalla.",
+        de: "In der Folgenliste sitzt die Wiedergabetaste in der Bildmitte und die Zusammenfassung nutzt die volle Breite; die Reihen der Titelseiten reichen bis zum Bildschirmrand.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

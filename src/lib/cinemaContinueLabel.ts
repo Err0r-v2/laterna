@@ -47,11 +47,14 @@ export function formatContinueLabel(
   return t("common.play");
 }
 
-/** « 1h10 », « 25 min » : l'espace avant « min » que la forme courte des boutons n'a pas la place de mettre. */
-function remainingText(remainingTicks: number): string {
-  const minutes = Math.max(1, Math.round(remainingTicks / 10_000_000 / 60));
-  const h = Math.floor(minutes / 60);
-  return h > 0 ? `${h}h${String(minutes % 60).padStart(2, "0")}` : `${minutes} min`;
+/**
+ * Ce qu'il reste à voir, hors d'un bouton : la typographie partagée (« 1 h 54 », `formatDurationShort`),
+ * comme les épisodes et les téléchargements. Une minute au moins : « 0 min restantes » ne dit rien.
+ *
+ * Une forme à part écrivait « 1h54 » ici et « 1 h 54 » partout ailleurs (30/12/2026).
+ */
+function timeRemaining(t: TFn, locale: string, resumeTicks: number, runtimeTicks: number): string {
+  return t("cinema.timeRemaining", { time: formatDurationShort(Math.max(runtimeTicks - resumeTicks, 60 * 10_000_000), locale) });
 }
 
 /**
@@ -64,14 +67,14 @@ function remainingText(remainingTicks: number): string {
  */
 export function formatContinueCaption(
   t: TFn,
+  locale: string,
   resumeTicks: number | null | undefined,
   runtimeTicks: number | null | undefined,
   seasonNumber?: number | null,
   episodeNumber?: number | null
 ): string {
   const hasResume = !!resumeTicks && resumeTicks > 0;
-  const time =
-    hasResume && runtimeTicks ? t("cinema.timeRemaining", { time: remainingText(Math.max(runtimeTicks - resumeTicks!, 0)) }) : null;
+  const time = hasResume && runtimeTicks ? timeRemaining(t, locale, resumeTicks!, runtimeTicks) : null;
   const episodeCode =
     seasonNumber != null && episodeNumber != null
       ? t("cinema.episodeShort", { episode: episodeNumber, season: seasonNumber })
@@ -82,8 +85,8 @@ export function formatContinueCaption(
 }
 
 /**
- * La bannière Reprendre / À suivre (DECISIONS.md §52) : un bouton court, et ce qu'il reste à voir
- * écrit au-dessus, avec la barre de progression des cartes de la rangée.
+ * Une bannière dont le titre est commencé, ou dont un épisode attend (DECISIONS.md §52) : un bouton
+ * court, et ce qu'il reste à voir écrit au-dessus, avec la barre de progression des cartes de la rangée.
  *
  * Le bouton portait tout — « Reprendre S1 · É3 · 20min restantes » — et sur un téléphone il
  * repoussait « Plus d'infos » hors de la carte (07/10/2026). Il dit maintenant le geste seul :
@@ -92,6 +95,7 @@ export function formatContinueCaption(
  */
 export function heroContinueFacts(
   t: TFn,
+  locale: string,
   resumeTicks: number | null | undefined,
   runtimeTicks: number | null | undefined,
   seasonNumber?: number | null,
@@ -100,7 +104,7 @@ export function heroContinueFacts(
   const hasResume = !!resumeTicks && resumeTicks > 0;
   const episodeCode =
     seasonNumber != null && episodeNumber != null ? t("cinema.episodeShort", { episode: episodeNumber, season: seasonNumber }) : null;
-  const time = hasResume && runtimeTicks ? t("cinema.timeRemaining", { time: remainingText(Math.max(runtimeTicks - resumeTicks!, 0)) }) : null;
+  const time = hasResume && runtimeTicks ? timeRemaining(t, locale, resumeTicks!, runtimeTicks) : null;
   const caption = [episodeCode, time].filter(Boolean).join(" · ") || null;
   const progress = hasResume && runtimeTicks ? Math.min(1, Math.max(0, resumeTicks! / runtimeTicks)) : null;
   return { label: hasResume ? t("common.resume") : episodeCode ? t("cinema.upNext") : t("common.play"), caption, progress };
