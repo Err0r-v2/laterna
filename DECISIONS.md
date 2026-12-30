@@ -11391,6 +11391,11 @@ Le média Jellyseerr vient des demandes ; pour un titre sans demande (ajouté di
 `planRemoval` le cherche par l'identifiant TMDB (29/12/2026). Avant, l'étape était sautée sans rien dire et le titre
 restait « disponible » dans Jellyseerr. Un échec de cette recherche est journalisé et n'empêche pas la suppression.
 
+**Sans qBittorrent** (30/12/2026, issue 7, PR 8 d'Err0r-v2). Adresse et mot de passe tous deux absents : le plan se fait sur
+les seuls fichiers de la bibliothèque, sans torrents ni historique. Un seul des deux réglages, ou un client qui ne répond
+pas : la suppression reste bloquée, car un torrent oublié garderait les fichiers. Le nombre de liens de chaque fichier
+entre dans l'empreinte : un lien apparu depuis l'aperçu change l'espace rendu, donc le plan.
+
 **Ce qui coûte.** Le parcours du disque (bibliothèque + partages, tous fichiers) prend 15 à 25 s : gardé dix
 minutes, préparé après la collecte, jamais en même temps que les appels aux services — huit `stat` à la fois au plus :
 le pool de libuv (quatre fils) sert aussi au DNS, et en parallèle les appels à qBittorrent et Radarr dépassaient
@@ -11398,7 +11403,7 @@ leurs 5 s (mesuré le 19/11/2026). La collecte (≈ 15 s) est gardée dix minute
 commencée avant une suppression n'est jamais gardée (24/12/2026).
 
 Tests : `tri-collecte.test.ts` ; `tri.test.ts` (scores, appareils, plan sur un faux disque : cross-seeds, fichier partagé, historique,
-empreinte, dossier de catégorie) ; `tri-plan-jellyseerr.test.ts`.
+empreinte, dossier de catégorie) ; `tri-plan-jellyseerr.test.ts` ; `tri-no-torrents.test.ts`.
 
 ## 199. L'image de fond des écrans de connexion : une image que l'administrateur envoie, jamais la bibliothèque (20/11/2026)
 

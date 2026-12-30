@@ -2167,6 +2167,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.84",
+    version: "10.85.2",
+    group: { fr: "Téléchargements", en: "Downloads", es: "Descargas", de: "Downloads" },
+    items: [
+      {
+        fr: "Administrateur : la page Tri peut supprimer un film ou une série même si qBittorrent n'est pas installé.",
+        en: "Administrators: the cleanup page can remove a film or series even when qBittorrent isn't installed.",
+        es: "Administradores: la página de limpieza puede eliminar una película o una serie aunque qBittorrent no esté instalado.",
+        de: "Administratoren: Die Aufräumseite kann einen Film oder eine Serie auch ohne installiertes qBittorrent entfernen.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
