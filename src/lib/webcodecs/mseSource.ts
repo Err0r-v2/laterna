@@ -9,7 +9,7 @@
 
 import { errorCode, withCode, type ErrorCode } from "./errorCode";
 import { playerWarning } from "./playerWarning";
-import type { RemuxPlan } from "./remuxer";
+import type { RemuxPlan, RemuxSegment } from "./remuxer";
 import type { SegmentReader } from "./segmentReader";
 import { joinSource, type JoinReport, type SourceEnds, type SourceJoin } from "./mseJoin";
 import { trace, traceRecent } from "./trace";
@@ -373,6 +373,11 @@ export class MseSource {
    */
   openingHold(): Promise<void> | null {
     return this.startHold?.holding ? this.startHold.released : null;
+  }
+
+  /** Les répliques d'un segment, au lecteur (texte simple). */
+  private passSubtitles(segment: RemuxSegment): void {
+    if (segment.subtitles.length > 0) this.callbacks.onSubtitles?.(segment.subtitles);
   }
 
   /** Where the player's clock sits relative to the file's. Already applied to every seek here. */
@@ -996,7 +1001,14 @@ export class MseSource {
         const builtFrom = diagNow();
         const segment = await this.remuxer.nextSegment();
         diagInterval("segment", builtFrom);
-        if (this.generation !== generation || this.destroyed || this.networkGaveUp || this.changing) break;
+        if (this.generation !== generation || this.destroyed || this.networkGaveUp || this.changing) {
+          // Les répliques d'un segment jeté par un saut arrivé pendant sa construction restent justes (chacune à son
+          // instant, le lecteur écarte celles qu'il a) : rendues quand même. Une reprise là où la lecture s'était arrêtée
+          // ne relit par l'index que les répliques de cet endroit-là (subtitleLookback.ts) : jetée, celle de l'ouverture
+          // manquait une fois sur deux dans WebKit (30/12/2026).
+          if (segment && !this.destroyed) this.passSubtitles(segment);
+          break;
+        }
         // La borne d'un ajout devant (`performSeek`), pas la fin du fichier : la suite est déjà là.
         // D'ordinaire vue avec le dernier segment, plus bas ; ici, une borne trouvée sans rien avant.
         if (!segment && this.remuxer.stoppedShort) {
@@ -1040,7 +1052,7 @@ export class MseSource {
           this.declareDuration();
         }
 
-        if (segment.subtitles.length > 0) this.callbacks.onSubtitles?.(segment.subtitles);
+        this.passSubtitles(segment);
 
         // Première relecture après une coupure gardée : ce segment recommence à l'image clé qui
         // précède l'endroit où la lecture s'était arrêtée, sur du média déjà là. Ce qu'il va

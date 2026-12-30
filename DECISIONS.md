@@ -12594,3 +12594,26 @@ passe la main sans reconstruire : la même image finirait pareil, et le serveur 
 pas concerné : seuls comptent des segments arrivés et acceptés.
 
 **Tests.** `webcodecs-mseSource.test.ts` (« une image acceptée et jamais gardée »), `ExperimentalPlayerHost-correctifs-23-10.test.tsx`.
+
+## 217. Une réplique commencée avant l'endroit d'où la lecture reprend est relue seule (30/12/2026)
+
+**Règle.** Après un saut non chargé, ou une ouverture en cours de film, la réplique déjà à l'écran à l'instant visé
+s'affiche tout de suite. La lecture repart de la grappe de l'image clé d'avant : une réplique commencée plus tôt n'y est
+pas, et rien ne s'affichait jusqu'à la suivante (mesuré dans Chromium, Firefox et WebKit).
+
+**Comment.** L'index d'un Matroska nomme chaque bloc de sous-titres, avec sa place et sa durée (`CueRelativePosition`,
+`CueDuration` ; mkvmerge et ffmpeg les écrivent). `Remuxer.lookBack`, à chaque `seekTo`, relit seuls ceux qui couvrent
+l'instant et précèdent la grappe de reprise, toutes pistes de texte ensemble : deux requêtes exactes de 16 Kio
+d'ordinaire, aucune quand aucune réplique n'est en cours. Le saut ne les attend pas ; elles partent avec le segment
+suivant. Un index sans ces champs : comme avant.
+
+**Déjà vue n'est pas gardée.** Une réplique est relue même si elle a déjà été rendue : le lecteur écarte les doubles
+(`collect`), et n'en garde que 600, toutes langues comprises. La tenir pour acquise la faisait manquer au retour en arrière.
+
+**Un segment jeté rend quand même ses répliques** (`MseSource.passSubtitles`) : WebKit ressaute à l'ouverture, et celle
+qu'on venait de relire partait avec le segment une fois sur deux. Empreintes : des lignes `onSubtitles` en plus, rien d'autre.
+
+**Porteurs.** `subtitleLookback.ts`, `indexedBlock.ts` (la lecture d'un bloc seul, partagée avec les sous-titres en
+images, §208), `remuxer.ts`, `mseSource.ts`. La même correction est dans Lumen (`lumen-core`, 0.1.30).
+
+**Tests.** `webcodecs-subtitleLookback.test.ts`, sur un vrai fichier de 12 s ; `pgs-fichier.test.ts` ; les empreintes de `MseSource`.
