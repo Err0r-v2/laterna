@@ -57,7 +57,7 @@ missing.
 | **Connections** | Every service's address and key (Jellyfin, TMDB, Radarr, Sonarr, Jellyseerr, qBittorrent, Bazarr, Jackett, OMDb, MDBList), the actors-on-screen service (`XRAY_URL`, `XRAY_API_KEY`), the chalet rooms (`SALONS_*`), `POSTER_PREWARM`, `VAPID_SUBJECT` |
 | **Playback** | `PLAYER_ENABLED`, `PLAYER_SERVER_FALLBACK` |
 | **Casting and offline** | `CHROMECAST_FOR_EVERYONE`, `CAST_RECEIVER_APP_ID`, `OFFLINE_DOWNLOADS`, `OFFLINE_DOWNLOADS_FOR_EVERYONE`, `OFFLINE_SERVER_QUOTA_GB` |
-| **Trailers** | `TRAILERS_ENABLED`, `TRAILERS_BANNER`, `TRAILERS_FALLBACK`, `TRAILERS_QUALITY`, `TRAILERS_KEEP`, `TRAILERS_AUTO_UPDATE` |
+| **Trailers** | `TRAILERS_ENABLED`, `TRAILERS_BANNER`, `TRAILERS_FALLBACK`, `TRAILERS_QUALITY`, `TRAILERS_ON_ARRIVAL`, `TRAILERS_KEEP`, `TRAILERS_AUTO_UPDATE` |
 | **Books** | `BOOKS_ENABLED`, `BOOKS_REQUESTS_ENABLED`, `BOOKS_GOOGLE_ENRICH`, `GOOGLE_BOOKS_API_KEY` |
 | **Smart features → Artificial intelligence** | The shared AI provider (`SUBTITLE_GEN_PROVIDER`, `_API_KEY`, `_MODEL`, `_BUDGET_USD`, `_PRICE_INPUT`, `_PRICE_OUTPUT`), then each feature using it: `SUBTITLE_GEN_ENABLED`, `DESCRIBE_SEARCH_ENABLED`, `RECAP_ENABLED`, `ASK_ENABLED`, `ASK_PERSON_ENABLED`, `SOFAR_ENABLED` |
 | **Smart features → Actors on screen** | `XRAY_ENABLED`, the library analysis and the quality of the names |
@@ -177,6 +177,7 @@ Set in the app: **Management → Configuration → Casting and offline**. Applie
 | `TRAILERS_BANNER` | `true` | Also play them, muted, in the banner of the desktop home page. |
 | `TRAILERS_FALLBACK` | `true` | Open YouTube's player when a trailer cannot be fetched. `false`: say it is unavailable. |
 | `TRAILERS_QUALITY` | `1080` | Highest definition fetched: `1080` or `720`. |
+| `TRAILERS_ON_ARRIVAL` | `true` | Fetch the trailer of a film or series soon after it arrives in the library, in the languages the accounts use. Titles already there are not fetched. |
 | `TRAILERS_KEEP` | `true` | Keep every trailer watched in `data/trailers/`, for good (10 to 50 MB each in 1080p). `false`: the least recently watched are deleted past 512 MB. Either way nothing is fetched when less than 2 GB is free. |
 | `TRAILERS_AUTO_UPDATE` | `true` | Install new yt-dlp releases in `data/tools/`, checked once a day and after a failure. `false`: only check; update from Configuration → Trailers. |
 

@@ -3604,6 +3604,7 @@
       "TRAILERS_BANNER": "Play them in the home banner",
       "TRAILERS_FALLBACK": "Open YouTube when playback fails",
       "TRAILERS_QUALITY": "Maximum resolution",
+      "TRAILERS_ON_ARRIVAL": "Download the trailer as soon as a film or series arrives",
       "TRAILERS_KEEP": "Keep watched trailers forever",
       "TRAILERS_AUTO_UPDATE": "Update yt-dlp automatically"
     },

@@ -3604,6 +3604,7 @@
       "TRAILERS_BANNER": "Les jouer dans la bannière de l'accueil",
       "TRAILERS_FALLBACK": "Ouvrir YouTube quand la lecture échoue",
       "TRAILERS_QUALITY": "Définition maximale",
+      "TRAILERS_ON_ARRIVAL": "Télécharger la bande-annonce dès qu'un film ou une série arrive",
       "TRAILERS_KEEP": "Garder pour toujours celles qui ont été vues",
       "TRAILERS_AUTO_UPDATE": "Mettre yt-dlp à jour tout seul"
     },

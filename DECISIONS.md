@@ -12539,6 +12539,10 @@ l'écran : les commandes n'y tiendraient pas.
 laisse son visuel 2,5 s, et sa rotation attend la fin. Muette au départ.
 - *Elle n'apparaît qu'en mouvement, d'une coupe franche*, sur un fond tiré du plan lui-même. Un fondu laissait voir l'affiche à travers
   le film. En partant, elle se fige le temps que le visuel suivant soit là, sinon l'ancien reparaissait un instant.
+- *Elle prend l'écran quand on ne touche plus à rien* (`useWideBanner`, 30/12/2026) : les rangées couvraient la moitié de l'image.
+  Après 1,5 s, elles descendent avec le texte jusqu'au bas de l'image, sans quitter l'écran ; le synopsis et le voile de gauche
+  s'effacent. Molette, touche, ou souris vers les affiches : tout revient, plus vite. Sur « À la une », la souris peut aller aux
+  boutons sans que rien ne bouge sous elle. Un décalage, pas une mise en page : le défilement des rangées n'en sait rien.
 - *Une fois par titre.* Finie ou agrandie, elle ne repart qu'après un autre titre ; dans « À la une », jamais deux fois par séance.
 - *Rien* sous un écran d'accueil ou une annonce (ils couvrent la page sans changer d'adresse), page cachée, avec « moins de
   mouvement » ou l'économie de données.
@@ -12554,6 +12558,10 @@ le tri (§198) quand il supprime le titre (`forgetTitleTrailers`). Le volume gar
 base : en deçà, une nouvelle bande-annonce ne se télécharge pas et le repli prend le relais. Réglage coupé, les moins récemment vues
 s'effacent au-delà de 512 Mo.
 
+**Dès l'arrivée du titre** (`TRAILERS_ON_ARRIVAL`, `arrivals.ts`, 30/12/2026) : toutes les cinq minutes, les films et séries nouveaux
+dans la bibliothèque ont leur bande-annonce prise d'avance, dans les langues des comptes. Pas ceux déjà là, ni plus de 25 d'un coup
+(un disque remonté, pas un téléchargement) : ceux-là restent pris à la première ouverture. Trois autres essais dans les 28 heures.
+
 **yt-dlp se met à jour sans refaire l'image** (`tool.ts`) : YouTube change souvent. Une vérification par jour, une autre après un échec
 de lecture (au plus une par heure), suivie d'un second essai. Adopté seulement si son empreinte est celle que la publication annonce et
 s'il démarre ; sinon, l'ancien reste. Entre celui de l'image et le sien, le serveur prend le plus récent.
@@ -12567,13 +12575,13 @@ Une vidéo vraiment supprimée le dit tout de suite (`gone`), sans ouvrir un cad
 signées) ; il tourne sans les secrets du serveur dans son environnement.
 
 **Porteurs.** `src/lib/trailers/` : `download.ts` (file, échecs), `files.ts` (rangement, plages), `tool.ts`, `analyse.ts`, `resolve.ts`,
-`useHeroTrailer.ts` (quel titre joue). `HeroTrailer.tsx`, `TrailerModal.tsx`, `TrailersCard.tsx` (Configuration → Bandes-annonces).
+`arrivals.ts` (les titres nouveaux), `useHeroTrailer.ts` (quel titre joue), `useWideBanner.ts` (la place qu'il prend). `HeroTrailer.tsx`, `TrailerModal.tsx`, `TrailersCard.tsx` (Configuration → Bandes-annonces).
 
 **Différent exprès.** Pas de bande-annonce dans l'accueil du téléphone : sans survol, elle partirait au défilement, sur des données
 mobiles. La TV n'en joue pas encore.
 
-**Tests.** `trailers-analyse`, `trailers-files`, `trailers-download`, `trailers-tool`, `trailers-routes` (`.test.ts`),
-`HeroTrailer.test.tsx`, `TrailerModal.test.tsx`, `PlayerControls-bande-annonce.test.tsx`, `youtube-fenetre-seule.test.ts`.
+**Tests.** `trailers-analyse`, `trailers-files`, `trailers-download`, `trailers-tool`, `trailers-routes`, `trailers-arrivals`
+(`.test.ts`), `HeroTrailer.test.tsx`, `useWideBanner.test.tsx`, `TrailerModal.test.tsx`, `PlayerControls-bande-annonce.test.tsx`, `youtube-fenetre-seule.test.ts`.
 
 ## TV-212. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 

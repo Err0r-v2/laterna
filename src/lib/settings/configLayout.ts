@@ -124,7 +124,7 @@ export const CONFIG_LAYOUT = {
       whyKey: "config.trailers.playWhy",
       notes: { TRAILERS_BANNER: "config.trailers.bannerNote" },
     },
-    { group: "playback", keys: ["TRAILERS_KEEP", "TRAILERS_AUTO_UPDATE"], titleKey: "config.trailers.serverTitle", whyKey: "config.trailers.serverWhy" },
+    { group: "playback", keys: ["TRAILERS_ON_ARRIVAL", "TRAILERS_KEEP", "TRAILERS_AUTO_UPDATE"], titleKey: "config.trailers.serverTitle", whyKey: "config.trailers.serverWhy" },
   ],
   /** Livres (§127) : l'option, puis ce qui ne marche qu'avec elle. */
   books: [

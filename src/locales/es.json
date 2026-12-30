@@ -3604,6 +3604,7 @@
       "TRAILERS_BANNER": "Reproducirlos en el banner de inicio",
       "TRAILERS_FALLBACK": "Abrir YouTube cuando falle la reproducción",
       "TRAILERS_QUALITY": "Resolución máxima",
+      "TRAILERS_ON_ARRIVAL": "Descargar el tráiler en cuanto llega una película o una serie",
       "TRAILERS_KEEP": "Guardar para siempre los que se han visto",
       "TRAILERS_AUTO_UPDATE": "Actualizar yt-dlp automáticamente"
     },

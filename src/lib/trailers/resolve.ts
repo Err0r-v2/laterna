@@ -6,7 +6,7 @@ import { assertVisible } from "@/lib/itemVisibility";
 import { withCache } from "@/lib/server-cache";
 import { catalogueMembers } from "@/lib/catalogueMembers";
 import { getTitleExtras } from "@/lib/titleNames";
-import { getTmdbLocale, localeOf } from "@/lib/i18n";
+import { getTmdbLocale, localeOf, type Locale } from "@/lib/i18n";
 import { createTmdbClient, pickTrailer } from "@/lib/clients/tmdb";
 import { cachedTmdbMovieInfo, cachedTmdbTvInfo } from "@/lib/titleInfoCache";
 
@@ -27,8 +27,11 @@ export async function trailerKeyFor(req: NextRequest, itemId: string): Promise<s
   const catalogue = await withCache("trailer:catalogue", 30_000, async () => (await catalogueMembers()).byJellyfinId, { noFallback: true });
   const title = catalogue.get(itemId);
   if (!title?.tmdbId) return null;
-  const { tmdbId, type } = title;
-  const locale = localeOf(req);
+  return trailerKeyOf(title.tmdbId, title.type, localeOf(req));
+}
+
+/** La vidéo YouTube d'un titre dans une langue, ou `null` si TMDB n'en connaît pas. */
+export async function trailerKeyOf(tmdbId: number, type: "movie" | "series", locale: Locale): Promise<string | null> {
   const known = getTitleExtras(tmdbId, type)?.trailers[locale];
   if (known) return known;
   const lang = getTmdbLocale(locale);

@@ -162,6 +162,8 @@ export const SETTINGS: readonly SettingDef[] = [
   { key: "TRAILERS_QUALITY", group: "playback", kind: "select", need: "optional", fallback: "1080", inApp: true, options: ["1080", "720"] },
   // Chaque bande-annonce vue reste sur le serveur ; coupé, les moins récentes s'effacent (`trailers/files.ts`).
   { key: "TRAILERS_KEEP", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  // Dès qu'un film ou une série arrive (`trailers/arrivals.ts`) : la première ouverture n'attend plus rien.
+  { key: "TRAILERS_ON_ARRIVAL", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
   { key: "TRAILERS_AUTO_UPDATE", group: "playback", kind: "boolean", need: "optional", fallback: "true", inApp: true },
   // La disposition de l'accueil (07/10/2026, DECISIONS.md §52) — une variante d'une installation à
   // l'autre, sans fourche du code : une bannière qui montre ce qu'on regarde plutôt que ce qui vient

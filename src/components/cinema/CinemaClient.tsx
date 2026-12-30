@@ -8,6 +8,7 @@ import { onRealHover } from "@/lib/pointerHover";
 import { HeroBackdrop } from "@/components/cinema/HeroBackdrop";
 import { HeroTrailer, HeroTrailerControls } from "@/components/cinema/HeroTrailer";
 import { useHeroTrailer, useHeroTrailerTarget } from "@/lib/trailers/useHeroTrailer";
+import { useWideBanner } from "@/lib/trailers/useWideBanner";
 import { TrailerModal } from "@/components/TrailerModal";
 import { ActionSheet } from "@/components/ActionSheet";
 import { useLongPress } from "@/lib/useLongPress";
@@ -840,6 +841,8 @@ export function CinemaClient() {
   const lastFocusedCard = useRef<HTMLElement | null>(null);
   const rowsPaneRef = useRef<HTMLDivElement>(null);
   const heroPaneRef = useRef<HTMLDivElement>(null);
+  // Une bande-annonce joue et personne ne touche à rien : les rangées lui laissent l'écran (§217).
+  const bannerShift = useWideBanner(heroTrailer.playing, focusedItem !== null || seriesFocusedItem !== null, rowsPaneRef, heroTrailer.videoRef);
 
   const router = useRouter();
   const setSearchOpen = useCallback(
@@ -1277,7 +1280,14 @@ export function CinemaClient() {
     // Sans fondu d'entrée (06/11/2026) : le squelette de l'écran de lancement est déjà là, dans la
     // même forme, et un fondu depuis le noir l'effaçait d'abord — un éclair noir au lieu d'un écran
     // qui se remplit. La bannière a sa propre arrivée.
-    <div data-sheet-home="" className="fixed inset-0 overflow-hidden bg-ink" style={{ ...zLayer, paddingLeft: "var(--player-rail, 0px)" }}>
+    // `overflow: clip` par-dessus : les rangées descendues dépassent en bas, et un `scrollIntoView` des flèches
+    // ferait sinon défiler cet écran entier. Un navigateur qui ne le connaît pas garde `hidden`.
+    <div
+      data-sheet-home=""
+      data-trailer-wide={bannerShift > 0 || undefined}
+      className="fixed inset-0 overflow-hidden bg-ink"
+      style={{ ...zLayer, paddingLeft: "var(--player-rail, 0px)", overflow: "clip", "--trailer-shift": `${bannerShift}px` } as CSSProperties}
+    >
       {/* La sortie et la loupe ont quitté les coins de l'écran : elles sont dans le rail, à
           gauche, avec le reste de la navigation. Deux boutons flottants de moins par-dessus les
           affiches, et un seul endroit où l'on va chercher où aller. */}
@@ -1318,8 +1328,9 @@ export function CinemaClient() {
             bande-annonce du titre, servie par nous (§217) : celle de YouTube en fond est restée
             supprimée, la CSP ne laisse passer que le cadre de la fenêtre « Bande-annonce ». */}
         <DebouncedHeroBackdrop src={activeHeroItem?.backdropUrl ?? null} heroKey={activeHeroKey} />
-        <HeroTrailer target={heroTrailerTarget} muted={heroTrailer.muted} videoRef={heroTrailer.videoRef} onShown={heroTrailer.setPlaying} onEnded={heroTrailer.finish} />
-        <div className="absolute inset-0 bg-linear-to-r from-ink/85 via-ink/35 to-transparent" />
+        <HeroTrailer target={heroTrailerTarget} muted={heroTrailer.muted} wide={bannerShift > 0} videoRef={heroTrailer.videoRef} onShown={heroTrailer.setPlaying} onEnded={heroTrailer.finish} />
+        <div data-hero-veil="" className="absolute inset-0 bg-linear-to-r from-ink/85 via-ink/35 to-transparent" />
+        <div data-hero-veil="wide" className="absolute inset-0" />
         <div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-b from-transparent to-ink" />
       </div>
 
@@ -1386,7 +1397,6 @@ export function CinemaClient() {
           // L'aperçu que la fiche du bureau relaie sans rien déplacer (DECISIONS.md §61) : son texte
           // s'efface, son logo glisse jusqu'à sa place dans la fiche.
           data-sheet-hero=""
-          data-trailer-playing={heroTrailer.playing !== null || undefined}
           className="relative min-h-0 shrink grow-0 animate-fade-in"
           // Un conteneur de taille : le logo du titre se mesure à la hauteur de ce volet (`100cqh`),
           // pas à celle de la fenêtre — voir `SurfaceFit` dans CinemaLogo (12/10/2026). Sans risque

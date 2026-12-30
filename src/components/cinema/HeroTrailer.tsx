@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Maximize2, Volume2, VolumeX } from "lucide-react";
 import { useT } from "@/components/TranslationProvider";
 import { restoreRememberedVolume } from "@/lib/rememberedVolume";
@@ -27,17 +27,18 @@ const LEAVE_MS = 420;
  * d'un fichier 2.39, le résultat est le même à l'écran. Un plan 16:9 remonte un peu (`lift`) : son sujet
  * est au milieu, là où les rangées commencent. Le fondu du bas finit avec l'image, ou à la hauteur de
  * celui du visuel (`BACKDROP_MASK`), plus dense que lui : le visuel porte son sujet en haut, un plan non.
+ *
+ * `wide` (les rangées descendues, `useWideBanner`) : l'image entière, nette jusque près de son bord. Plus
+ * haute que l'écran, elle s'y centre.
  */
-function placement(aspect: number, bars: number) {
+function placement(aspect: number, bars: number, wide: boolean) {
   const file = `max(100cqw / ${aspect.toFixed(4)}, 1px)`;
   const picture = `(${file} * ${(1 - 2 * bars).toFixed(4)})`;
-  const lift = `max(0px, min(${picture} * 0.1, ${picture} * 0.5 - 40cqh))`;
-  const end = `min(72cqh, ${picture} - ${lift})`;
-  const stop = (part: number) => `calc(${end} * ${part})`;
-  const mask = `linear-gradient(to bottom, #000 ${stop(0.5)}, rgba(0,0,0,0.62) ${stop(0.68)}, rgba(0,0,0,0.2) ${stop(0.85)}, transparent ${stop(1)})`;
+  const lift = wide ? `max(0px, ${picture} * 0.5 - 50cqh)` : `max(0px, min(${picture} * 0.1, ${picture} * 0.5 - 40cqh))`;
+  const end = `min(${wide ? 100 : 72}cqh, ${picture} - ${lift})`;
   return {
-    mask: { maskImage: mask, WebkitMaskImage: mask },
-    video: { width: "100cqw", height: file, top: `calc(-1 * (${file} * ${bars.toFixed(4)} + ${lift}))` },
+    mask: { "--trailer-clear": `calc(${end} * ${wide ? 0.8 : 0.5})`, "--trailer-end": `calc(${end})` } as CSSProperties,
+    video: { width: "100cqw", height: file, transform: `translateY(calc(-1 * (${file} * ${bars.toFixed(4)} + ${lift})))` },
   };
 }
 
@@ -50,9 +51,11 @@ function placement(aspect: number, bars: number) {
  * Partie (un autre titre, une fiche), elle se fige le temps que le visuel suivant soit là : sans quoi
  * l'ancien reparaissait un instant entre les deux.
  */
-export function HeroTrailer({ target, muted, videoRef, onShown, onEnded }: {
+export function HeroTrailer({ target, muted, wide, videoRef, onShown, onEnded }: {
   target: HeroTrailerTarget | null;
   muted: boolean;
+  /** Les rangées sont descendues : le plan prend la place qu'elles laissent. */
+  wide: boolean;
   /** La vidéo à l'écran, pour l'agrandir là où elle en est. */
   videoRef: RefObject<HTMLVideoElement | null>;
   /** Le titre dont le plan est à l'écran ; `null` quand il n'y en a plus. */
@@ -69,7 +72,11 @@ export function HeroTrailer({ target, muted, videoRef, onShown, onEnded }: {
   }
   useEffect(() => {
     if (!leaving) return;
-    const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
+    const timer = setTimeout(() => {
+      setLeaving(null);
+      // Son plan n'existe plus : revenu d'une fiche, le titre passait pour en train de jouer avant l'heure.
+      setShownKey((shown) => (shown === leaving.key ? null : shown));
+    }, LEAVE_MS);
     return () => clearTimeout(timer);
   }, [leaving]);
 
@@ -89,6 +96,7 @@ export function HeroTrailer({ target, muted, videoRef, onShown, onEnded }: {
           title={title}
           leaving={title === leaving}
           muted={muted}
+          wide={wide}
           videoRef={videoRef}
           onStart={() => setShownKey(title.key)}
           onStop={() => {
@@ -100,10 +108,11 @@ export function HeroTrailer({ target, muted, videoRef, onShown, onEnded }: {
   );
 }
 
-function TrailerClip({ title, leaving, muted, videoRef, onStart, onStop }: {
+function TrailerClip({ title, leaving, muted, wide, videoRef, onStart, onStop }: {
   title: HeroTrailerTarget;
   leaving: boolean;
   muted: boolean;
+  wide: boolean;
   videoRef: RefObject<HTMLVideoElement | null>;
   onStart: () => void;
   onStop: () => void;
@@ -181,7 +190,7 @@ function TrailerClip({ title, leaving, muted, videoRef, onStart, onStop }: {
   }, [shown, leaving]);
 
   if (!trailer) return null;
-  const place = placement(aspect, trailer.bars);
+  const place = placement(aspect, trailer.bars, wide);
   return (
     <div
       data-hero-trailer={shown ? (leaving ? "leaving" : "shown") : "loading"}
@@ -190,7 +199,7 @@ function TrailerClip({ title, leaving, muted, videoRef, onStart, onStop }: {
     >
       <canvas ref={ambient} width={32} height={18} aria-hidden className="absolute inset-0 h-full w-full scale-110 blur-2xl" />
       <div className="absolute inset-0 bg-ink/55" />
-      <div className="absolute inset-0 overflow-hidden" style={place.mask}>
+      <div data-trailer-picture className="absolute inset-0 overflow-hidden" style={place.mask}>
         <video
           ref={video}
           src={`${trailer.src}#t=${trailer.start}`}
@@ -200,7 +209,8 @@ function TrailerClip({ title, leaving, muted, videoRef, onStart, onStop }: {
           disablePictureInPicture
           aria-hidden
           tabIndex={-1}
-          className="absolute left-0 max-w-none"
+          data-bars={trailer.bars}
+          className="absolute left-0 top-0 max-w-none"
           style={place.video}
           onLoadedMetadata={(e) => {
             const { videoWidth, videoHeight } = e.currentTarget;

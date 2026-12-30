@@ -181,6 +181,9 @@ export async function register() {
     try {
       const { startTrailerTool } = await import("./lib/trailers/tool");
       if (jobs) startTrailerTool();
+      // Et la bande-annonce d'un titre qui vient d'arriver, prise avant qu'on l'ouvre (`arrivals.ts`).
+      const { startTrailerArrivals } = await import("./lib/trailers/arrivals");
+      if (jobs) startTrailerArrivals();
     } catch (error) {
       console.error("bandes-annonces: démarrage", error);
     }
@@ -194,7 +197,7 @@ export async function register() {
       "tasks",
       "scheduled: services 1 min · torrents 15 s · new titles 15 s while a screen is open · available requests 5 min · watchlist and new episodes 1 h · " +
         "new accounts 5 min · share links 1 min · backup daily · Jellyfin devices daily · " +
-        "disk usage daily · yt-dlp version daily · statistics prepared at startup · " +
+        "disk usage daily · yt-dlp version daily · trailers of new titles 5 min · statistics prepared at startup · " +
         "library lists re-read before they expire · offline, generated subtitles, dialogue index and integrity as queued"
     );
 

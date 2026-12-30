@@ -32,7 +32,7 @@ const onShown = vi.fn();
 const onEnded = vi.fn();
 const videoRef = createRef<HTMLVideoElement>();
 const banner = (title: ReturnType<typeof target> | null, muted = true) => (
-  <HeroTrailer target={title} muted={muted} videoRef={videoRef} onShown={onShown} onEnded={onEnded} />
+  <HeroTrailer target={title} muted={muted} wide={false} videoRef={videoRef} onShown={onShown} onEnded={onEnded} />
 );
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const states = () => [...document.querySelectorAll<HTMLElement>("[data-hero-trailer]")].map((e) => e.dataset.heroTrailer);
@@ -71,6 +71,21 @@ describe("la bande-annonce de la bannière", () => {
     expect(states()).toEqual(["shown"]);
     expect(onShown).toHaveBeenLastCalledWith("f1");
     expect(videoRef.current).toBe(document.querySelector("video"));
+  });
+
+  it("revenue d'une fiche, elle ne se dit à l'écran qu'une fois repartie", async () => {
+    const { rerender } = render(banner(target(1)));
+    await wait(1000);
+    fireEvent.playing(document.querySelector("video")!);
+    rerender(banner(null));
+    await wait(1000);
+    onShown.mockClear();
+    rerender(banner(target(1)));
+    await wait(100);
+    expect(onShown).not.toHaveBeenCalled();
+    await wait(1000);
+    fireEvent.playing(document.querySelector("video")!);
+    expect(onShown).toHaveBeenLastCalledWith("f1");
   });
 
   it("ne demande rien pour une affiche seulement traversée", async () => {

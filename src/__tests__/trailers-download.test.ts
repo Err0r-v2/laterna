@@ -50,7 +50,7 @@ beforeEach(() => {
     `#!/bin/sh
 for last; do :; done
 echo "$last" >> "${lab.dir}/appels"
-sleep 0.1
+sleep 0.3
 if [ -s "${lab.dir}/verdict" ]; then cat "${lab.dir}/verdict" >&2; exit 1; fi
 echo video > video.mp4
 `,

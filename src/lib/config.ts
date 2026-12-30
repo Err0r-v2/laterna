@@ -172,6 +172,9 @@ export const config = {
     get keep() {
       return optional("TRAILERS_KEEP", "true") === "true";
     },
+    get onArrival() {
+      return optional("TRAILERS_ON_ARRIVAL", "true") === "true";
+    },
     get autoUpdate() {
       return optional("TRAILERS_AUTO_UPDATE", "true") === "true";
     },
