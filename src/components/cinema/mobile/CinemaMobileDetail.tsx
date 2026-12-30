@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import useSWR from "swr";
-import { Check, Info, Play, RotateCcw, Video, X } from "lucide-react";
+import { Info, Play, RotateCcw, Video, X } from "lucide-react";
 import { EpisodeDetailsButton, TitleDetailsSheet } from "@/components/cinema/TitleDetails";
 import { fetcher } from "@/lib/swr";
 import { useDelayedClose } from "@/lib/useDelayedClose";
@@ -23,14 +23,13 @@ import { useSheetMorph } from "@/lib/sheetMorph/useSheetMorph";
 import { playerHoldsKeyboard } from "@/lib/playerKeyboard";
 import { usePlayerEnabledState } from "@/lib/usePlayerEnabled";
 import { usePlayback } from "@/components/PlaybackProvider";
-import { PosterImage } from "@/components/PosterImage";
-import { useIsShortViewport } from "@/lib/useIsMobile";
 import { usePlayerSeriesRequests } from "@/lib/usePlayerSeriesRequests";
 import { MoreSeasonsButton, useSeasonRequest } from "@/components/player/SeasonRequest";
 import { isJellyfinOnlyId } from "@/lib/jellyfinOnlyId";
 import { CinemaNextAiring } from "@/components/cinema/CinemaNextAiring";
 import { CinemaMissingEpisodes } from "@/components/cinema/CinemaMissingEpisodes";
-import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
+import { PhoneEpisodeRow } from "@/components/cinema/PhoneEpisodeRow";
+import { PHONE_SHEET_COLUMN, SheetTrack } from "@/components/cinema/SheetTrack";
 import { ImdbBadge } from "@/components/ImdbBadge";
 import { QualityBadges } from "@/components/cinema/QualityBadges";
 import { CinemaSimilarRow, useCinemaSimilar } from "@/components/cinema/CinemaSimilarRow";
@@ -112,7 +111,6 @@ export function CinemaMobileDetail({
   const t = useT();
   const { locale } = useLocale();
   const runtimeLabel = useRuntimeLabel();
-  const short = useIsShortViewport();
   const playback = usePlayback();
   // `undefined` tant qu'on ne sait pas : le bouton Lire garde alors sa place au lieu de surgir.
   const playerEnabled = usePlayerEnabledState();
@@ -532,7 +530,7 @@ export function CinemaMobileDetail({
           restait qu'un liseré de six pixels. Positionner ce bloc à son tour le remet au-dessus,
           à sa place — le chevauchement lui-même est voulu, c'est ce qui pose le titre dans le
           fondu de l'image. */}
-      <div data-sheet-content="" className={`relative -mt-6 px-4 pb-16 tablet:px-8 ${short ? "mx-auto w-full max-w-xl" : ""}`}>
+      <div data-sheet-content="" className={`relative -mt-6 pb-16 ${PHONE_SHEET_COLUMN}`}>
         <PhoneSheetTitle title={item.title} logoUrl={item.logoUrl} />
 
         {/* Un « · » entre chaque élément (`DottedFacts`, 13/11/2026) : la pastille de qualité n'entre
@@ -679,12 +677,12 @@ export function CinemaMobileDetail({
             d'une série, personne ne l'aurait trouvé. Voir `CinemaCastRow`. */}
         {/* La même rangée, invisible, tient exactement sa hauteur tant que la réponse n'est pas là. */}
         {late.pending && (
-          <div aria-hidden="true" data-sheet-reserved="" className="invisible -mx-4 mb-4 px-4">
+          <div aria-hidden="true" data-sheet-reserved="" className="invisible mb-4">
             <CinemaCastRow cast={RESERVED_CAST} />
           </div>
         )}
         {info?.tmdb?.cast && info.tmdb.cast.length > 0 && (
-          <div className={`-mx-4 mb-4 px-4 ${late.fade}`}>
+          <div className={`mb-4 ${late.fade}`}>
             <CinemaCastRow cast={info.tmdb.cast} />
           </div>
         )}
@@ -694,7 +692,7 @@ export function CinemaMobileDetail({
             {/* Horizontal season pills rather than Netflix's dropdown: same job, one tap instead
                 of two, and no popover to position/dismiss on a small screen. */}
             {seasonNumbers.length > 1 && (
-              <div className="scrollbar-thin -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+              <SheetTrack className="mb-3 gap-2">
                 {seasonNumbers.map((seasonNumber) => {
                   const active = seasonNumber === activeSeason;
                   const gap = missingCount(missing.seasonOf(seasonNumber));
@@ -721,7 +719,7 @@ export function CinemaMobileDetail({
                     </button>
                   );
                 })}
-              </div>
+              </SheetTrack>
             )}
 
             {/* « Télécharger la saison » (§109), sous les pastilles — et seul quand il n'y a qu'une
@@ -737,69 +735,30 @@ export function CinemaMobileDetail({
                 // Le temps restant ou la durée, et « À suivre » : la règle des trois listes (`episodeRowFacts`).
                 const row = episodeRowFacts(episode, nextEpisode?.itemId, locale);
                 return (
-                // Un conteneur et deux boutons côte à côte : l'épisode, et son téléchargement à droite —
-                // jamais un bouton dans un autre.
-                <div key={episode.jellyfinItemId} data-episode-row="" className="flex items-start gap-1">
-                <button
-                  type="button"
+                <PhoneEpisodeRow
+                  key={episode.jellyfinItemId}
+                  name={`${episodeNumberLabel(episode)}. ${episodeTitles(episode).join(" · ")}`}
+                  thumbnailUrl={episode.thumbnailUrl}
                   // Lecture intégrée fermée : la ligne reste lisible et ne lance rien, sans pastille
                   // de lecture — même garde que Lire au-dessus. Elle lançait l'épisode quoi qu'il
                   // arrive, vers « Lecteur intégré désactivé » (29/09/2026).
-                  aria-disabled={playerEnabled !== true || undefined}
-                  onClick={() => {
-                    if (playerEnabled === true) playEpisode(episode);
-                  }}
-                  // Une ligne pleine largeur s'allume, elle ne s'enfonce pas : à 0,95 elle glissait
-                  // d'une quinzaine de pixels sous le doigt — voir `pressable` dans globals.css.
-                  // `active:transform-none` écarte aussi l'enfoncement de base des boutons.
-                  className="flex w-full gap-3 min-w-0 flex-1 rounded-lg text-left transition-colors active:transform-none active:bg-white/10 active:delay-75"
-                >
-                  <div className="relative w-32 shrink-0">
-                    <PosterImage src={episode.thumbnailUrl} alt={episode.title} aspectRatio="aspect-video" unoptimized subtle />
-                    {playerEnabled === true && (
-                      <span className="absolute inset-0 flex items-center justify-center">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white">
-                          <Play size={14} fill="currentColor" />
-                        </span>
-                      </span>
-                    )}
-                    {episode.watched && (
-                      <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand">
-                        <Check size={10} className="text-ink" />
-                      </span>
-                    )}
-                    <CinemaEpisodeProgress
-                      resumeTicks={episode.resumeTicks}
-                      runtimeTicks={episode.runtimeTicks}
-                      watched={episode.watched}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-white">
-                      {episodeNumberLabel(episode)}. {episodeTitles(episode).join(" · ")}
-                      {row.isNext && (
-                        // D'un bloc : coupée entre « À » et « suivre », l'étiquette se dessinait en deux
-                        // morceaux sur deux lignes (Victor, 19/10/2026).
-                        <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-accent-600/25 px-2 py-0.5 text-xs font-medium text-accent-400">
-                          {t("cinema.nextUpBadge")}
-                        </span>
-                      )}
-                    </p>
-                    {/* Remaining time on a started episode, runtime otherwise — same rule as the
-                        desktop season browser. */}
-                    {row.remaining !== null ? (
-                      <p className="mt-0.5 text-xs text-accent-400">{t("cinema.timeRemaining", { time: row.remaining })}</p>
-                    ) : (
-                      row.runtime !== null && <p className="mt-0.5 text-xs text-subtle">{row.runtime}</p>
-                    )}
-                    {episode.overview && <p className="mt-1 line-clamp-3 text-xs leading-5 text-muted">{episode.overview}</p>}
-                  </div>
-                </button>
-                {/* À hauteur de la vignette (72 px) : centré sur elle, pas sur le synopsis. Le « i » des
-                    détails de l'épisode juste avant le téléchargement (§152, 13/11/2026). */}
-                <EpisodeDetailsButton episode={episode} seriesTitle={item.title} seriesLogoUrl={item.logoUrl} size="phone" className="mt-4" />
-                {offlineSeries &&<OfflineEpisodeButton series={offlineSeries} seasons={seasons} episode={episode} posterUrl={item.posterUrl} size="phone" className="mt-4" />}
-                </div>
+                  playable={playerEnabled === true}
+                  onPlay={() => playEpisode(episode)}
+                  watched={episode.watched}
+                  resumeTicks={episode.resumeTicks}
+                  runtimeTicks={episode.runtimeTicks}
+                  isNext={row.isNext}
+                  remaining={row.remaining}
+                  detail={row.runtime}
+                  overview={episode.overview}
+                  actions={
+                    <>
+                      {/* Le « i » des détails de l'épisode juste avant le téléchargement (§152, 13/11/2026). */}
+                      <EpisodeDetailsButton episode={episode} seriesTitle={item.title} seriesLogoUrl={item.logoUrl} size="phone" />
+                      {offlineSeries && <OfflineEpisodeButton series={offlineSeries} seasons={seasons} episode={episode} posterUrl={item.posterUrl} size="phone" />}
+                    </>
+                  }
+                />
                 );
               })}
             </div>

@@ -13,6 +13,7 @@ import { ageAt, longDate, selectBio } from "@/lib/format";
 import { getDateLocale } from "@/lib/i18n";
 import { fetcher } from "@/lib/swr";
 import { cinemaClose, cinemaNavigate, openLibraryTitle, arrivedByBack } from "@/lib/cinemaRoute";
+import { SheetTrack } from "@/components/cinema/SheetTrack";
 import { useT, useLocale } from "@/components/TranslationProvider";
 import { creditLabel } from "@/lib/characterLabel";
 import { useErrorText } from "@/lib/useErrorText";
@@ -71,7 +72,8 @@ const PhotoRow = memo(function PhotoRow({ photos, onOpen, label, name }: { photo
   return (
     <div className="mt-8">
       <h2 className="mb-3 font-display text-lg font-semibold text-white">{label}</h2>
-      <div className="scrollbar-thin flex gap-3 overflow-x-auto pb-2">
+      {/* `pt-1` : l'anneau du focus, dessiné autour de la photo, était coupé en haut par la piste. */}
+      <SheetTrack className="-mt-1 gap-3 pb-2 pt-1">
         {photos.map((photo, i) => (
           <button
             key={photo.filePath}
@@ -93,7 +95,7 @@ const PhotoRow = memo(function PhotoRow({ photos, onOpen, label, name }: { photo
             />
           </button>
         ))}
-      </div>
+      </SheetTrack>
     </div>
   );
 });
@@ -655,7 +657,7 @@ export function PlayerPersonSheet({
         </div>
 
         {data && (
-          <div className="px-5 pb-8 sm:px-8">
+          <div className="px-(--sheet-gutter) pb-8 [--sheet-gutter:1.25rem] sm:[--sheet-gutter:2rem]">
             {/* Des blocs neutres, la couleur sur l'icône seule (23/09/2026) : en rose, jaune et
                 bleu pleins, ces trois liens étaient les seules taches de couleur d'une fiche par
                 ailleurs sobre, et tiraient l'œil avant le nom. */}

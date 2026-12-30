@@ -24,15 +24,19 @@ import {
   MENU_STYLE,
   COLUMN_GAP,
   TINY_COLUMN,
+  TINY_HIDE,
   CinemaOverview,
   CinemaDetailModal,
 } from "@/components/cinema/CinemaDetailLayout";
 import type { PlayerTitlePayload } from "@/app/api/player/title/[type]/[tmdbId]/route";
 import type { PlayerRequestState } from "@/lib/playerRequestState";
 import { CinemaCastRow, castFromTitle } from "@/components/cinema/CinemaCastRow";
+import { PHONE_SHEET_COLUMN } from "@/components/cinema/SheetTrack";
+import { TmdbBadge } from "@/components/ImdbBadge";
+import { genreLabel } from "@/lib/top10Label";
 import { CinemaDetailPages, CinemaDetailTitle, CinemaDetailCastLine, PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { similarRowKeyNav } from "@/components/cinema/CinemaSimilarRow";
-import { CinemaTagline, CinemaDownloading, useLateArrival, useRuntimeLabel, useReleaseLabel, DOWNLOAD_REFRESH_MS } from "@/components/cinema/CinemaDetailExtras";
+import { CinemaTagline, CinemaDownloading, DottedFacts, useLateArrival, useRuntimeLabel, useReleaseLabel, DOWNLOAD_REFRESH_MS } from "@/components/cinema/CinemaDetailExtras";
 import { discoverPreview } from "@/lib/discoverPreview";
 import { FadeInImg } from "@/components/FadeInImg";
 import { DesktopSheetBackdrop, SheetBackButton } from "@/components/cinema/DesktopSheetShell";
@@ -262,6 +266,19 @@ export function PlayerDiscoverSheet({
   const cast = useMemo(() => (data ? castFromTitle(data.cast) : []), [data]);
   const StateIcon = data?.requestState ? STATE_ICON[data.requestState] : Clock;
 
+  // Les faits et les genres, écrits une fois pour les deux mises en page. La note est celle de TMDB, la
+  // seule qu'on ait d'un titre absent ; les genres arrivent sous leur clé commune (`canonicalGenres`).
+  const released = data ? releaseLabel(data.releaseDate, data.year) : null;
+  const runtime = data ? runtimeLabel(data.runtime, data.type === "series") : null;
+  const facts = data
+    ? [
+        released && <span key="released">{released}</span>,
+        data.rating > 0 && <TmdbBadge key="rating" rating={data.rating} />,
+        runtime && <span key="runtime">{runtime}</span>,
+      ]
+    : null;
+  const genres = data ? data.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ") : "";
+
   // Même garde que les fiches du mode cinéma : ce composant peut être rendu côté serveur, où
   // `document` n'existe pas et où `createPortal` fait échouer la page entière.
   if (typeof document === "undefined") return null;
@@ -359,7 +376,7 @@ export function PlayerDiscoverSheet({
         // Un seul bloc de contenu, du montage à la réponse : c'est lui que le trajet fait paraître à
         // 90 %. Avant la réponse, ce que la carte savait (titre, année) et une roue discrète à la place
         // des actions ; à la réponse, le reste s'y dépose en fondu (`useLateArrival`).
-        <div data-sheet-content="" className="relative -mt-6 px-4 pb-16">
+        <div data-sheet-content="" className={`relative -mt-6 pb-16 ${PHONE_SHEET_COLUMN}`}>
           {!data ? (
             <>
               {preview && <PhoneSheetTitle title={preview.title} logoUrl={null} />}
@@ -374,11 +391,10 @@ export function PlayerDiscoverSheet({
           <div className={late.fade ? ANSWER_FADE : ""}>
           <LateLogoTitle title={data.title} logo={data.logo} pending={data.logoPending} late={logoLate} />
 
-          <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
-            {releaseLabel(data.releaseDate, data.year) && <span>{releaseLabel(data.releaseDate, data.year)}</span>}
-            {data.rating > 0 && <span>{data.rating.toFixed(1)}</span>}
-            {runtimeLabel(data.runtime, data.type === "series") && <span>{runtimeLabel(data.runtime, data.type === "series")}</span>}
-            {data.genres.length > 0 && <span className="truncate">{data.genres.slice(0, 3).join(" · ")}</span>}
+          {/* La présentation des fiches de bibliothèque : un « · » entre les faits, les genres dessous. */}
+          <div className="mb-4">
+            <DottedFacts className="flex flex-wrap items-center gap-2 text-sm text-muted">{facts}</DottedFacts>
+            {genres && <p className="mt-1.5 truncate text-sm text-muted">{genres}</p>}
           </div>
 
           {/* La première action, pleine largeur et en blanc : la même place et le même poids que
@@ -488,11 +504,9 @@ export function PlayerDiscoverSheet({
             <div data-sheet-content="" style={COLUMN_STYLE} className={`flex flex-col ${COLUMN_GAP} ${TINY_COLUMN} px-8 sm:px-16 ${detailColumnMotion({ leaving: false, revealed: revealed || morph.handlesEntry })}`}>
               <LateLogoTitle title={data.title} logo={data.logo} pending={data.logoPending} late={logoLate} desktop />
 
-              <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-                {releaseLabel(data.releaseDate, data.year) && <span>{releaseLabel(data.releaseDate, data.year)}</span>}
-                {data.rating > 0 && <span>{data.rating.toFixed(1)}</span>}
-                {runtimeLabel(data.runtime, data.type === "series") && <span>{runtimeLabel(data.runtime, data.type === "series")}</span>}
-                {data.genres.length > 0 && <span>{data.genres.slice(0, 3).join(" · ")}</span>}
+              <div className="flex flex-col gap-1.5">
+                <DottedFacts className="flex flex-wrap items-center gap-3 text-sm text-muted">{facts}</DottedFacts>
+                {genres && <p className={`text-sm text-muted ${TINY_HIDE}`}>{genres}</p>}
               </div>
 
               <CinemaTagline text={data.tagline} />

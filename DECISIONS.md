@@ -413,6 +413,11 @@ film de la bibliothèque : il a déjà un fichier, un téléchargement n'y serai
 `queueProgress` / `titleDownloadProgress` (`src/lib/downloadProgress.ts`) côté serveur. Les fiches
 se relisent toutes seules toutes les 15 s tant que quelque chose arrive, jamais sinon.
 
+**Les faits d'un titre absent (30/12/2026)** se présentent comme ceux d'une fiche de bibliothèque : `DottedFacts`,
+puis les genres dessous par `genreLabel`. La route les rend sous leur clé commune (`canonicalGenres`), sans quoi
+« Kids » restait en anglais. La note est celle de TMDB, la seule connue : `TmdbBadge` la nomme, car nue, elle se
+lisait comme une note IMDb.
+
 La durée d'un épisode vient de `tvEpisodeRuntime` (`src/lib/tvRuntime.ts`) : TMDB a abandonné
 `episode_run_time`, vide pour les séries récentes — on passe par Sonarr puis par le dernier épisode.
 
@@ -1194,10 +1199,17 @@ d'`app-viewport`) et `phoneSheetCorner` (`src/lib/sheetMotion.ts`).
 
 **Appelants.** `CinemaMobileDetail`, `PlayerDiscoverSheet` (sa version téléphone).
 
-**Tests.** `sheet-exit.test.tsx` et `cinema-mobile-detail-keys.test.tsx` retrouvent les deux fiches
-par `.phone-sheet-frame`.
+**La colonne et les rangées (30/12/2026).** Les deux fiches prennent la même colonne, `PHONE_SHEET_COLUMN`,
+qui déclare sa marge (`--sheet-gutter`). Une rangée qui défile (distribution, saga, titres similaires, saisons,
+photos d'une personne) passe par `SheetTrack` : elle reprend cette marge pour aller jusqu'au bord de la fiche, son
+premier élément restant aligné sur le titre et le dernier s'arrêtant à la même marge. Coupées net à 16 px du
+bord, les rangées semblaient finir là. Une rangée ne calcule jamais son débordement elle-même.
 
-**Voulu.** La fiche personne garde sa propre forme : elle se pose en bas, à 92 % de la hauteur.
+**Tests.** `sheet-exit.test.tsx` et `cinema-mobile-detail-keys.test.tsx` retrouvent les deux fiches
+par `.phone-sheet-frame` ; `sheet-track.test.ts` tient la liste des rangées.
+
+**Voulu.** La fiche personne garde sa propre forme : elle se pose en bas, à 92 % de la hauteur. Les fiches
+plein écran du bureau ne déclarent pas de marge : leurs rangées ne changent pas.
 
 **Décidé le 26/09/2026.**
 
@@ -7479,10 +7491,17 @@ lancement depuis l'écran des épisodes.
 **Fusionné le 23/10/2026.** La règle du temps était écrite trois fois, le lancement quatre ; identiques
 ce jour-là. DOM témoin identique avant et après.
 
-**Tests.** `episodeRow.test.ts`, `decisions-partagees.test.ts`.
+**Le dessin du téléphone est un seul composant, `PhoneEpisodeRow` (30/12/2026).** La vignette, le titre et la
+durée en haut, le résumé dessous sur toute la largeur ; sur tablette, où la place ne manque pas, il reste à
+côté de la vignette. Écrite deux fois, la ligne étirait sa vignette à la hauteur du texte : la pastille Lecture
+et la barre de reprise se posaient sous l'image dès que le résumé dépassait, et ce résumé tenait dans une
+colonne de 133 px. La ligne entière reste un seul bouton, résumé compris ; les gestes de droite sont à côté,
+jamais dedans. Appelants : `CinemaMobileDetail`, `ShareTitleSheet`, `OfflineTitleSheet` (téléphone).
 
-**Voulu.** Chaque liste garde son dessin (colonne de saisons au bureau, pastilles au téléphone) et sa
-garde de lecture intégrée ; l'invité ajoute « lien plein ». Le menu « Épisodes » du lecteur a sa propre
+**Tests.** `episodeRow.test.ts`, `decisions-partagees.test.ts`, `phone-episode-row.test.tsx`.
+
+**Voulu.** Le bureau et le téléphone gardent chacun leur dessin (colonne de saisons, pastilles), et chaque
+liste sa garde de lecture intégrée ; l'invité ajoute « lien plein ». Le menu « Épisodes » du lecteur a sa propre
 ligne (§107), hors de ce registre.
 
 ### 117.7 Le bouton Lire d'une fiche : un crochet

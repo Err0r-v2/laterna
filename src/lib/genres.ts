@@ -27,6 +27,7 @@ function flat(name: string): string {
 const COMPOUNDS: Record<string, string[]> = {
   actionadventure: ["Action", "Adventure"],
   scififantasy: ["Science Fiction", "Fantasy"],
+  sciencefictionfantastique: ["Science Fiction", "Fantasy"],
   warpolitics: ["War"],
 };
 
@@ -44,6 +45,17 @@ const EXTRA: Record<string, string> = {
   epouvante: "Horror",
   documentaire: "Documentary",
   docu: "Documentary",
+  // Les noms que TMDB donne en français, en espagnol et en allemand, quand ce ne sont pas les nôtres
+  // (listes relevées le 30/12/2026) : la fiche d'un titre absent les reçoit dans la langue de l'écran.
+  familial: "Family",
+  talk: "Talk Show",
+  crimen: "Crime",
+  belica: "War",
+  peliculadetv: "TV Movie",
+  dokumentarfilm: "Documentary",
+  liebesfilm: "Romance",
+  kriegsfilm: "War",
+  tvfilm: "TV Movie",
 };
 
 const CANONICAL = new Map<string, string>();

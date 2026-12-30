@@ -278,7 +278,7 @@ describe("l'or de la marque dit ce qui est à moi", () => {
     ["src/components/reports/ReportParts.tsx", /\bbg-brand(?![-\w])/], // un signalement non lu
     ["src/components/WatchlistButton.tsx", /\bbtn-mine\b/], // dans ma liste
     ["src/components/cinema/CinemaEpisodeBrowser.tsx", /\bbg-brand(?![-\w])/], // la coche d'un épisode vu
-    ["src/components/cinema/mobile/CinemaMobileDetail.tsx", /\bbg-brand(?![-\w])/],
+    ["src/components/cinema/PhoneEpisodeRow.tsx", /\bbg-brand(?![-\w])/], // la même, au téléphone
     ["src/components/cinema/TitleToggles.tsx", /\btext-brand\b/], // « À voir » et « Vu » allumés, or sur le noir
   ])("%s porte l'or", (path, pattern) => {
     expect(readFileSync(path, "utf8")).toMatch(pattern);
@@ -307,13 +307,12 @@ describe("l'or de la marque dit ce qui est à moi", () => {
   const ALLOWED = [
     "src/components/Sidebar.tsx", "src/components/player/PlayerRail.tsx", "src/components/cinema/mobile/CinemaMobileClient.tsx", // le logo
     "src/components/cinema/ProgressFill.tsx", "src/components/PlayButton.tsx", "src/components/cinema/detailMenu.ts",
-    "src/components/cinema/CinemaEpisodeBrowser.tsx", "src/components/cinema/mobile/CinemaMobileDetail.tsx",
+    "src/components/cinema/CinemaEpisodeBrowser.tsx", "src/components/cinema/PhoneEpisodeRow.tsx", // « Vu » d'un épisode, au bureau et au téléphone
     "src/components/player/PlayerDiscoverSheet.tsx", "src/components/player/PlayerListAdd.tsx",
     "src/components/cinema/TitleToggles.tsx", // « À voir » et « Vu » allumés, la forme commune des fiches (§117.4)
     "src/components/cinema/roundAction.ts", // leur bouton rond allumé, sur les fiches du bureau (10.27.1)
     "src/components/player/PlayerEpisodesMenu.tsx", // « Vu » d'un épisode dans le menu « Épisodes » du lecteur, comme sur la fiche
     "src/components/offline/OfflineTitleSheet.tsx", // « Vu » d'un épisode dans la fiche hors ligne, comme sur la fiche en ligne
-    "src/components/shareGuest/ShareTitleSheet.tsx", // « Vu » d'un épisode sur la fiche d'un lien de partage (§112), comme sur la fiche du téléphone
     "src/components/player/NavDot.tsx", "src/components/player/PlayerAccountPanel.tsx", "src/components/reports/ReportParts.tsx",
     "src/app/(dashboard)/radarr/[id]/page.tsx", "src/app/(dashboard)/sonarr/[id]/page.tsx", // « Vu » dans la gestion
     // Les graphiques de l'Activité et des Statistiques portaient le violet du 14 au 23/10/2026 ; une
