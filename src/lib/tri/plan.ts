@@ -15,6 +15,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { config } from "@/lib/config";
+import { qbittorrentConfigured } from "@/lib/services";
+import { ServiceNotConfiguredError } from "@/lib/serviceConfigured";
 import { fsSlots } from "@/lib/fsSlots";
 import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, TV_PATH } from "@/lib/media-paths";
 import { qbittorrent, type QbTorrent } from "@/lib/clients/qbittorrent";
@@ -212,7 +215,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     .map(({ t, why }) => ({ hash: t.hash, name: t.name, category: t.category, sizeBytes: t.size, why }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size]), torrents.map((t) => t.hash)]))
+    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size, f.links]), torrents.map((t) => t.hash)]))
     .digest("hex")
     .slice(0, 16);
   return {
@@ -245,10 +248,17 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   }
   // Le disque d'abord, les services ensuite — jamais en même temps (voir `fsSlot`).
   const index = await diskIndex(freshDisk);
-  const [torrents, history] = await Promise.all([
-    qbittorrent.getTorrents(),
-    (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as { downloadId?: string }[]),
-  ]);
+  // L'historique ne sert qu'à retrouver des torrents. Seule l'absence des deux réglages
+  // autorise un plan sans client : une configuration incomplète ou une panne doit bloquer.
+  const { url, password } = config.qbittorrent;
+  const withTorrents = qbittorrentConfigured({ url, password });
+  if (!withTorrents && (url.trim() || password)) throw new ServiceNotConfiguredError("qbittorrent");
+  const [torrents, history] = withTorrents
+    ? await Promise.all([
+        qbittorrent.getTorrents(),
+        (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as { downloadId?: string }[]),
+      ])
+    : [[], []];
   const historyHashes = new Set<string>(
     (history as { downloadId?: string }[]).map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h))
   );
