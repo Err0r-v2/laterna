@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 
-vi.mock("@/components/TranslationProvider", () => ({ useT: () => (k: string) => k }));
+vi.mock("@/components/TranslationProvider", () => ({ useT: () => (k: string) => k, useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/components/cinema/CinemaLogo", () => ({ CinemaLogo: () => null }));
 const keep = vi.fn((..._args: unknown[]) => {});
 const suspend = vi.fn((..._args: unknown[]) => {});
