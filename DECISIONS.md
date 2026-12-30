@@ -1194,10 +1194,17 @@ d'`app-viewport`) et `phoneSheetCorner` (`src/lib/sheetMotion.ts`).
 
 **Appelants.** `CinemaMobileDetail`, `PlayerDiscoverSheet` (sa version téléphone).
 
-**Tests.** `sheet-exit.test.tsx` et `cinema-mobile-detail-keys.test.tsx` retrouvent les deux fiches
-par `.phone-sheet-frame`.
+**La colonne et les rangées (30/12/2026).** Les deux fiches prennent la même colonne, `PHONE_SHEET_COLUMN`,
+qui déclare sa marge (`--sheet-gutter`). Une rangée qui défile (distribution, saga, titres similaires, saisons,
+photos d'une personne) passe par `SheetTrack` : elle reprend cette marge pour aller jusqu'au bord de la fiche, son
+premier élément restant aligné sur le titre et le dernier s'arrêtant à la même marge. Coupées net à 16 px du
+bord, les rangées semblaient finir là. Une rangée ne calcule jamais son débordement elle-même.
 
-**Voulu.** La fiche personne garde sa propre forme : elle se pose en bas, à 92 % de la hauteur.
+**Tests.** `sheet-exit.test.tsx` et `cinema-mobile-detail-keys.test.tsx` retrouvent les deux fiches
+par `.phone-sheet-frame` ; `sheet-track.test.ts` tient la liste des rangées.
+
+**Voulu.** La fiche personne garde sa propre forme : elle se pose en bas, à 92 % de la hauteur. Les fiches
+plein écran du bureau ne déclarent pas de marge : leurs rangées ne changent pas.
 
 **Décidé le 26/09/2026.**
 

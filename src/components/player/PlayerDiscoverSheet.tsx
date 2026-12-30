@@ -30,6 +30,7 @@ import {
 import type { PlayerTitlePayload } from "@/app/api/player/title/[type]/[tmdbId]/route";
 import type { PlayerRequestState } from "@/lib/playerRequestState";
 import { CinemaCastRow, castFromTitle } from "@/components/cinema/CinemaCastRow";
+import { PHONE_SHEET_COLUMN } from "@/components/cinema/SheetTrack";
 import { CinemaDetailPages, CinemaDetailTitle, CinemaDetailCastLine, PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { similarRowKeyNav } from "@/components/cinema/CinemaSimilarRow";
 import { CinemaTagline, CinemaDownloading, useLateArrival, useRuntimeLabel, useReleaseLabel, DOWNLOAD_REFRESH_MS } from "@/components/cinema/CinemaDetailExtras";
@@ -359,7 +360,7 @@ export function PlayerDiscoverSheet({
         // Un seul bloc de contenu, du montage à la réponse : c'est lui que le trajet fait paraître à
         // 90 %. Avant la réponse, ce que la carte savait (titre, année) et une roue discrète à la place
         // des actions ; à la réponse, le reste s'y dépose en fondu (`useLateArrival`).
-        <div data-sheet-content="" className="relative -mt-6 px-4 pb-16">
+        <div data-sheet-content="" className={`relative -mt-6 pb-16 ${PHONE_SHEET_COLUMN}`}>
           {!data ? (
             <>
               {preview && <PhoneSheetTitle title={preview.title} logoUrl={null} />}

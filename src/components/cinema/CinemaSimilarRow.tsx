@@ -8,6 +8,7 @@ import { similarInLibrary } from "@/lib/cinemaSimilar";
 import { uniqueById } from "@/lib/cinemaRails";
 import { PosterImage } from "@/components/PosterImage";
 import { CinemaNewBadge } from "@/components/cinema/CinemaNewBadge";
+import { SheetTrack } from "@/components/cinema/SheetTrack";
 import { useT } from "@/components/TranslationProvider";
 import type { CinemaMovie, CinemaMoviesPayload } from "@/app/api/cinema/movies/route";
 import type { CinemaSeries, CinemaSeriesPayload } from "@/app/api/cinema/series/route";
@@ -93,7 +94,7 @@ export const CinemaSimilarRow = memo(function CinemaSimilarRow({
           it gets clipped by the scroller's own edge (any element with overflow-x:auto computes
           overflow-y to auto too, so the box really does clip). Hidden rather than auto on the
           vertical axis also hands the mouse wheel back to the page instead of the row eating it. */}
-      <div className="scrollbar-thin flex gap-3 overflow-x-auto overflow-y-hidden py-4">
+      <SheetTrack className="gap-3 py-4">
         {items.map((item) => (
           <button
             key={idOf(item)}
@@ -106,7 +107,7 @@ export const CinemaSimilarRow = memo(function CinemaSimilarRow({
             <CinemaNewBadge addedAt={item.addedAt} arrival={"arrival" in item ? item.arrival : undefined} />
           </button>
         ))}
-      </div>
+      </SheetTrack>
     </section>
   );
 });

@@ -24,13 +24,13 @@ import { playerHoldsKeyboard } from "@/lib/playerKeyboard";
 import { usePlayerEnabledState } from "@/lib/usePlayerEnabled";
 import { usePlayback } from "@/components/PlaybackProvider";
 import { PosterImage } from "@/components/PosterImage";
-import { useIsShortViewport } from "@/lib/useIsMobile";
 import { usePlayerSeriesRequests } from "@/lib/usePlayerSeriesRequests";
 import { MoreSeasonsButton, useSeasonRequest } from "@/components/player/SeasonRequest";
 import { isJellyfinOnlyId } from "@/lib/jellyfinOnlyId";
 import { CinemaNextAiring } from "@/components/cinema/CinemaNextAiring";
 import { CinemaMissingEpisodes } from "@/components/cinema/CinemaMissingEpisodes";
 import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
+import { PHONE_SHEET_COLUMN, SheetTrack } from "@/components/cinema/SheetTrack";
 import { ImdbBadge } from "@/components/ImdbBadge";
 import { QualityBadges } from "@/components/cinema/QualityBadges";
 import { CinemaSimilarRow, useCinemaSimilar } from "@/components/cinema/CinemaSimilarRow";
@@ -112,7 +112,6 @@ export function CinemaMobileDetail({
   const t = useT();
   const { locale } = useLocale();
   const runtimeLabel = useRuntimeLabel();
-  const short = useIsShortViewport();
   const playback = usePlayback();
   // `undefined` tant qu'on ne sait pas : le bouton Lire garde alors sa place au lieu de surgir.
   const playerEnabled = usePlayerEnabledState();
@@ -532,7 +531,7 @@ export function CinemaMobileDetail({
           restait qu'un liseré de six pixels. Positionner ce bloc à son tour le remet au-dessus,
           à sa place — le chevauchement lui-même est voulu, c'est ce qui pose le titre dans le
           fondu de l'image. */}
-      <div data-sheet-content="" className={`relative -mt-6 px-4 pb-16 tablet:px-8 ${short ? "mx-auto w-full max-w-xl" : ""}`}>
+      <div data-sheet-content="" className={`relative -mt-6 pb-16 ${PHONE_SHEET_COLUMN}`}>
         <PhoneSheetTitle title={item.title} logoUrl={item.logoUrl} />
 
         {/* Un « · » entre chaque élément (`DottedFacts`, 13/11/2026) : la pastille de qualité n'entre
@@ -679,12 +678,12 @@ export function CinemaMobileDetail({
             d'une série, personne ne l'aurait trouvé. Voir `CinemaCastRow`. */}
         {/* La même rangée, invisible, tient exactement sa hauteur tant que la réponse n'est pas là. */}
         {late.pending && (
-          <div aria-hidden="true" data-sheet-reserved="" className="invisible -mx-4 mb-4 px-4">
+          <div aria-hidden="true" data-sheet-reserved="" className="invisible mb-4">
             <CinemaCastRow cast={RESERVED_CAST} />
           </div>
         )}
         {info?.tmdb?.cast && info.tmdb.cast.length > 0 && (
-          <div className={`-mx-4 mb-4 px-4 ${late.fade}`}>
+          <div className={`mb-4 ${late.fade}`}>
             <CinemaCastRow cast={info.tmdb.cast} />
           </div>
         )}
@@ -694,7 +693,7 @@ export function CinemaMobileDetail({
             {/* Horizontal season pills rather than Netflix's dropdown: same job, one tap instead
                 of two, and no popover to position/dismiss on a small screen. */}
             {seasonNumbers.length > 1 && (
-              <div className="scrollbar-thin -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+              <SheetTrack className="mb-3 gap-2">
                 {seasonNumbers.map((seasonNumber) => {
                   const active = seasonNumber === activeSeason;
                   const gap = missingCount(missing.seasonOf(seasonNumber));
@@ -721,7 +720,7 @@ export function CinemaMobileDetail({
                     </button>
                   );
                 })}
-              </div>
+              </SheetTrack>
             )}
 
             {/* « Télécharger la saison » (§109), sous les pastilles — et seul quand il n'y a qu'une
