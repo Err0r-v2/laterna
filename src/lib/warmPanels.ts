@@ -13,8 +13,8 @@
  * mécanisme par génération qui fait le travail, et un morceau inchangé d'un déploiement au suivant y
  * est repris sans être retéléchargé.
  *
- * **Les chargeurs sont ceux de `next/dynamic`, passés par l'appelant, jamais un `import()` écrit
- * ici.** Turbopack découpe un morceau par endroit d'import : un `import()` du même fichier écrit dans
+ * **Les chargeurs sont ceux des écrans (`panelScreen`, `next/dynamic`), passés par l'appelant, jamais un
+ * `import()` écrit ici.** Turbopack découpe un morceau par endroit d'import : un `import()` du même fichier écrit dans
  * ce module produisait un *autre* morceau que celui que l'écran demande à son ouverture — vérifié
  * hors ligne dans Chromium, la Recherche réclamait encore le sien. Et un `import()` hors de
  * `next/dynamic` entre dans le rendu serveur : l'accueil « Bienvenue » y tirait le décodeur FLAC, et

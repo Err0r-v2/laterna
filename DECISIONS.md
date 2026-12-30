@@ -1229,16 +1229,25 @@ d'affiches (Recherche, Ma liste, Parcourir), dont les colonnes se multiplient av
 d'agrandir les affiches (`player-grid-fluid`) ; le champ de recherche garde une largeur de champ.
 Les fiches de titre restent par-dessus, plein écran elles aussi.
 
+**La première ouverture est la même que les suivantes (30/12/2026).** Chaque premier passage sur Recherche, Ma liste
+ou Compte montrait 200 à 300 ms de noir, puis l'accueil, puis l'écran en fondu par-dessus. Le code était pourtant là :
+un composant de `next/dynamic` suspend toujours à son premier rendu, et React ne remplace un écran d'attente que
+300 ms après l'avoir montré. L'onglet d'avant (gardé 200 ms) était alors parti, et avec lui l'échange direct du
+23/09/2026. `panelScreen` retient le code chargé et le rend dans l'image même de l'appui, pour les sept écrans de la
+coquille ; les mouvements ne changent pas — fondu depuis l'accueil, échange direct entre onglets. Si le code manque
+encore, un fond noir entre en fondu à toutes les tailles et reste sous l'écran jusqu'à son départ. Recherche et Ma liste
+sont chargées dès l'accueil au repos (49 Ko), les autres dix secondes après le lancement.
+
 **Pourquoi.** Tout passait par `cinemaClose`, un retour dans l'historique : Accueil → Ma liste →
 Compte, puis fermer, rouvrait Ma liste — un « fermer » qui ouvre une autre fenêtre.
 
 **Porteurs.** `closeWindow` dans `PlayerPanelFrame`, qui s'appuie sur `openPanel("home")`
-(`playerNav.ts`).
+(`playerNav.ts`) ; `panelScreen` (`panelScreen.tsx`) pour l'ouverture.
 
 **Appelants.** Tous les panneaux montés dans `PlayerPanelFrame` : Recherche, Ma liste, Compte,
 Parcourir, Activité, Signalements.
 
-**Tests.** `player-panel-frame.test.tsx` (« Échap », « un onglet plein écran »).
+**Tests.** `player-panel-frame.test.tsx` (« Échap », « un onglet plein écran »), `panelScreen.test.tsx`.
 
 **Voulu.** Les fiches (film, série, personne, découverte) gardent `cinemaClose` : elles s'empilent
 les unes sur les autres, et en sortir revient bien à celle d'en dessous. Aller à l'accueil ajoute une
