@@ -7475,10 +7475,17 @@ lancement depuis l'écran des épisodes.
 **Fusionné le 23/10/2026.** La règle du temps était écrite trois fois, le lancement quatre ; identiques
 ce jour-là. DOM témoin identique avant et après.
 
-**Tests.** `episodeRow.test.ts`, `decisions-partagees.test.ts`.
+**Le dessin du téléphone est un seul composant, `PhoneEpisodeRow` (30/12/2026).** La vignette, le titre et la
+durée en haut, le résumé dessous sur toute la largeur ; sur tablette, où la place ne manque pas, il reste à
+côté de la vignette. Écrite deux fois, la ligne étirait sa vignette à la hauteur du texte : la pastille Lecture
+et la barre de reprise se posaient sous l'image dès que le résumé dépassait, et ce résumé tenait dans une
+colonne de 133 px. La ligne entière reste un seul bouton, résumé compris ; les gestes de droite sont à côté,
+jamais dedans. Appelants : `CinemaMobileDetail`, `ShareTitleSheet`, `OfflineTitleSheet` (téléphone).
 
-**Voulu.** Chaque liste garde son dessin (colonne de saisons au bureau, pastilles au téléphone) et sa
-garde de lecture intégrée ; l'invité ajoute « lien plein ». Le menu « Épisodes » du lecteur a sa propre
+**Tests.** `episodeRow.test.ts`, `decisions-partagees.test.ts`, `phone-episode-row.test.tsx`.
+
+**Voulu.** Le bureau et le téléphone gardent chacun leur dessin (colonne de saisons, pastilles), et chaque
+liste sa garde de lecture intégrée ; l'invité ajoute « lien plein ». Le menu « Épisodes » du lecteur a sa propre
 ligne (§107), hors de ce registre.
 
 ### 117.7 Le bouton Lire d'une fiche : un crochet
