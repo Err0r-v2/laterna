@@ -146,6 +146,11 @@ describe("parseDescribed — la réponse du modèle n'est pas crue sur parole", 
 });
 
 describe("pickTmdbMatch — le bon titre, ou rien", () => {
+  it("le titre exact passe devant un presque homonyme de la bonne année", () => {
+    const boys: DescribedTitle = { type: "movie", title: "The Boys", original: "The Boys", year: 2020 };
+    expect(pickTmdbMatch(boys, [movie(1, "Boys", "2020-01-01"), movie(2, "The Boys", "2019-07-25")])?.id).toBe(2);
+  });
+
   const wanted: DescribedTitle = { type: "movie", title: "Groundhog Day", original: "Groundhog Day", year: 1993 };
 
   it("le même titre à l'année près", () => {
@@ -225,6 +230,25 @@ describe("nearTitles — un titre à un ou deux mots près, sans le modèle (30/
     expect(await ids("le film avec dicaprio", [RIVER])).toEqual([]);
     expect(await ids("c'est l'histoire d'un homme qui habite au bord d'un long fleuve très tranquille", [RIVER])).toEqual([]);
     expect(tmdbMock.searchMulti).not.toHaveBeenCalled();
+  });
+
+  it("un morceau en échec ne coûte que lui", async () => {
+    const holds = tmdbHolds([RIVER]);
+    tmdbMock.searchMulti.mockImplementation((q: string) => (q.startsWith("la vie") ? Promise.reject(new Error("500")) : holds(q)));
+    expect((await nearTitles("La vie est un long fleuve bien paisible", tmdbMock, "fr-FR")).map((h) => h.id)).toEqual([4271]);
+  });
+
+  it("un morceau qui ne répond pas n'est pas attendu", async () => {
+    vi.useFakeTimers();
+    try {
+      const holds = tmdbHolds([RIVER]);
+      tmdbMock.searchMulti.mockImplementation((q: string) => (q.startsWith("la vie") ? new Promise(() => {}) : holds(q)));
+      const near = nearTitles("La vie est un long fleuve si paisible", tmdbMock, "fr-FR");
+      await vi.advanceTimersByTimeAsync(2500);
+      expect((await near).map((h) => h.id)).toEqual([4271]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -332,6 +356,16 @@ describe("/api/search/describe", () => {
     expect(body.results).toEqual([]);
     expect(logError).toHaveBeenCalledWith("describe-search", expect.any(Error));
     expect(searchLog).toHaveBeenCalledWith(expect.objectContaining({ status: "erreur", words: 9 }));
+  });
+
+  it("un échec du modèle garde les titres proches trouvés sans lui", async () => {
+    model.mockRejectedValue(new Error("529"));
+    tmdbMock.searchMulti.mockImplementation(tmdbHolds([RIVER]));
+    const { status, body } = await call("La vie est un tres long fleuve paisible");
+    expect(status).toBe(200);
+    expect(body.results).toHaveLength(1);
+    expect(searchLog).toHaveBeenCalledTimes(1);
+    expect(searchLog).toHaveBeenCalledWith(expect.objectContaining({ status: "erreur", results: 1 }));
   });
 });
 

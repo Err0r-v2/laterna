@@ -66,8 +66,9 @@ export async function GET(req: NextRequest) {
   }
 
   // Les titres dont la phrase est presque le nom : TMDB seul, pendant que le modèle répond.
-  const nearby = nearTitles(q, client, tmdbLocale).catch(() => []);
-  let titles;
+  const nearby = nearTitles(q, client, tmdbLocale);
+  let titles: Awaited<ReturnType<typeof describedTitles>> = [];
+  let failed = false;
   let modelMs: number | undefined;
   try {
     titles = await describedTitles(q, (ms) => {
@@ -76,12 +77,16 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     // Une panne n'est pas rendue à la borne du jour : l'appel a pu être facturé.
     logError("describe-search", error);
-    logDescribeSearch({ ...who, status: "erreur", ms: Date.now() - started });
-    return NextResponse.json({ available, results: [] }, { status: 502 });
+    // Le modèle absent n'efface pas ce que TMDB a trouvé sans lui.
+    if ((await nearby).length === 0) {
+      logDescribeSearch({ ...who, status: "erreur", ms: Date.now() - started });
+      return NextResponse.json({ available, results: [] }, { status: 502 });
+    }
+    failed = true;
   }
 
   // Servie par le cache, sans le modèle : rien n'a coûté, la place du jour est rendue.
-  if (modelMs === undefined) aiDailyRefund(account);
+  if (modelMs === undefined && !failed) aiDailyRefund(account);
 
   const [near, hits, movies, series, members] = await Promise.all([
     nearby,
@@ -108,7 +113,7 @@ export async function GET(req: NextRequest) {
   });
   logDescribeSearch({
     ...who,
-    status: "ok",
+    status: failed ? "erreur" : "ok",
     ms: Date.now() - started,
     ...(modelMs === undefined ? {} : { modelMs }),
     titles: titles.length,

@@ -1202,7 +1202,8 @@ d'`app-viewport`) et `phoneSheetCorner` (`src/lib/sheetMotion.ts`).
 **La colonne et les rangées (30/12/2026).** Les deux fiches prennent la même colonne, `PHONE_SHEET_COLUMN`,
 qui déclare sa marge (`--sheet-gutter`). Une rangée qui défile (distribution, saga, titres similaires, saisons,
 photos d'une personne) passe par `SheetTrack` : elle reprend cette marge pour aller jusqu'au bord de la fiche, son
-premier élément restant aligné sur le titre et le dernier s'arrêtant à la même marge. Coupées net à 16 px du
+premier élément restant aligné sur le titre et le dernier s'arrêtant à la même marge. La page partagée
+(`ShareTitleSheet`) déclare sa propre marge, 1 rem partout, pour ses pastilles de saison. Coupées net à 16 px du
 bord, les rangées semblaient finir là. Une rangée ne calcule jamais son débordement elle-même.
 
 **Tests.** `sheet-exit.test.tsx` et `cinema-mobile-detail-keys.test.tsx` retrouvent les deux fiches
@@ -8801,7 +8802,8 @@ modèle recopie la phrase comme si ce titre existait, année comprise, et TMDB n
 - *Les titres proches* (`nearTitles`, sans le modèle) : la phrase, de cinq à douze mots, est cherchée par morceaux
   de trois ou quatre mots qui se suivent, dont certains évitent le mot faux. Un titre n'est gardé que s'il partage
   avec la phrase **entière** au moins quatre mots dans l'ordre et sept dixièmes du plus long des deux ; trois au
-  plus, devant ceux du modèle. Lancé pendant que le modèle répond : l'attente ne change pas (0,81 s médian,
+  plus, devant ceux du modèle, et rendus même quand le modèle échoue. Chaque morceau est borné à 2,5 s et gardé à
+  part : un seul en échec ou lent ne coûte que lui. Lancé pendant que le modèle répond : l'attente ne change pas (0,81 s médian,
   0,97 s au 90e centile, avec ou sans).
 - *La consigne* n'annonçait qu'une description. Elle dit aussi qu'une phrase peut être un vrai titre déformé
   (mots remplacés, inversés, manquants, coupé, mal orthographié, écrit à l'oreille, traduit mot à mot) : rendre
@@ -8810,7 +8812,7 @@ modèle recopie la phrase comme si ce titre existait, année comprise, et TMDB n
   titres sur 110 : le modèle recopie encore. Ne pas compter sur la consigne seule.
 - *TMDB ne rattrape pas un mot faux* : 39 titres déformés sur 43 n'y rendent aucun résultat. Chercher la phrase
   telle quelle n'est donc pas un repli, et la recherche ordinaire le fait déjà.
-- *L'année* se compare à deux ans près et non plus un, au plus proche. Sur 126 titres justes donnés avec deux ans
+- *L'année* se compare à deux ans près et non plus un : le titre exact d'abord, puis le plus proche. Sur 126 titres justes donnés avec deux ans
   de trop, aucun ne passait ; 122 passent. L'article de tête et les espaces (« Oldboy » / « Old Boy ») ne
   comptent plus. À trois ans, rien : c'est un homonyme.
 - *Une fiche TMDB sans date* ne passe plus pour « de la bonne année » : elle prenait la place du vrai film. Elle

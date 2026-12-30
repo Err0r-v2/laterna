@@ -21,6 +21,7 @@ import { CinemaDetailPages, CinemaDetailTitle, PhoneSheetTitle } from "@/compone
 import { DesktopSheetBackdrop, DetailTrailerRow } from "@/components/cinema/DesktopSheetShell";
 import { CinemaEpisodeBrowser } from "@/components/cinema/CinemaEpisodeBrowser";
 import { PhoneEpisodeRow } from "@/components/cinema/PhoneEpisodeRow";
+import { SheetTrack } from "@/components/cinema/SheetTrack";
 import { CinemaTagline, ReservedLine, useLateArrival, useRuntimeLabel } from "@/components/cinema/CinemaDetailExtras";
 import { useSheetPlay } from "@/lib/useSheetPlay";
 import { episodeNumberLabel, episodeTitles } from "@/lib/episodeDisplay";
@@ -351,6 +352,8 @@ function DesktopLayout({ payload, facts }: { payload: ShareTitlePayload; facts: 
 // ─── Téléphone ───────────────────────────────────────────────────────────────
 
 /** Le bouton blanc pleine largeur de la fiche du téléphone. */
+/** La marge de la page partagée, dite une fois pour `SheetTrack` : la même à toutes les largeurs. */
+const SHARE_COLUMN = "px-(--sheet-gutter) [--sheet-gutter:1rem] [--sheet-safe-left:env(safe-area-inset-left,0px)] [--sheet-safe-right:env(safe-area-inset-right,0px)]";
 const PHONE_PRIMARY = "mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-base font-semibold text-ink";
 const PHONE_SECONDARY = "mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-3 text-sm font-medium text-white";
 
@@ -375,7 +378,7 @@ function PhoneLayout({ payload, facts }: { payload: ShareTitlePayload; facts: Fa
         <div data-sheet-veil="" className="absolute inset-0 bg-linear-to-t from-ink via-ink/20 to-transparent" />
       </div>
 
-      <div data-sheet-content="" className="relative -mt-6 px-4 pb-16" style={{ paddingBottom: "max(4rem, calc(env(safe-area-inset-bottom, 0px) + 2rem))" }}>
+      <div data-sheet-content="" className={`relative -mt-6 pb-16 ${SHARE_COLUMN}`} style={{ paddingBottom: "max(4rem, calc(env(safe-area-inset-bottom, 0px) + 2rem))" }}>
         <PhoneSheetTitle title={item.title} logoUrl={item.logoUrl} />
 
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -493,7 +496,7 @@ function PhoneEpisodes({
   return (
     <div data-share-episodes="">
       {seasonNumbers.length > 1 && (
-        <div className="scrollbar-thin -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+        <SheetTrack className="mb-3 gap-2">
           {seasonNumbers.map((n) => (
             <button
               key={n}
@@ -504,7 +507,7 @@ function PhoneEpisodes({
               {seasonName(n, t)}
             </button>
           ))}
-        </div>
+        </SheetTrack>
       )}
       <div className="space-y-4">
         {episodes.map((episode) => {

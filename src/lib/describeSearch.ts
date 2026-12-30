@@ -238,8 +238,8 @@ export function pickTmdbMatch(wanted: DescribedTitle, hits: TmdbHit[]): TmdbHit 
     const gap = wanted.year === 0 ? 0 : year === null ? Infinity : Math.abs(year - wanted.year);
     return gap > YEAR_SLACK ? [] : [{ hit, gap, loose: own.some((n) => exact.has(n)) ? 0 : 1 }];
   });
-  // Tri stable : à égalité, l'ordre de TMDB.
-  const best = candidates.sort((a, b) => a.gap - b.gap || a.loose - b.loose)[0];
+  // Le titre exact d'abord, même un an plus loin (« The Boys » 2019, pas « Boys » 2020) ; tri stable : à égalité, l'ordre de TMDB.
+  const best = candidates.sort((a, b) => a.loose - b.loose || a.gap - b.gap)[0];
   if (best) return best.hit;
   const first = hits[0];
   return first && wanted.year !== 0 && hitYear(first) === wanted.year ? first : null;
@@ -271,41 +271,63 @@ const NEAR_MAX_WORDS = 12;
 const NEAR_MIN_SHARED = 4;
 const NEAR_MIN_RATIO = 0.7;
 const NEAR_MAX_TITLES = 3;
+/** L'attente d'un morceau chez TMDB, d'ordinaire bien plus court que le modèle ; arrivé après, il sert la fois suivante. */
+const NEAR_WAIT_MS = 2500;
+
+/** Ce que `work` rend, ou rien s'il échoue ou tarde. */
+async function orNothing<T>(work: Promise<T[]>, ms: number): Promise<T[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T[]>((resolve) => (timer = setTimeout(() => resolve([]), ms)));
+  try {
+    return await Promise.race([work.catch(() => []), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Les titres dont la phrase est presque le nom, à un ou deux mots près — sans le modèle (30/12/2026).
  *
  * TMDB veut tous les mots justes, et le modèle recopie souvent un titre mal retenu comme s'il existait, année
- * comprise : la consigne lui dit de ne pas le faire, il le fait quand même. Des morceaux de la phrase évitent le mot faux ; ce que TMDB rend n'est gardé que
- * s'il ressemble à la phrase **entière**. Une description ne ressemble à aucun titre et ne rend rien.
+ * comprise : la consigne lui dit de ne pas le faire, il le fait quand même. Des morceaux de la phrase évitent le
+ * mot faux ; ce que TMDB rend n'est gardé que s'il ressemble à la phrase **entière**. Une description ne ressemble
+ * à aucun titre et ne rend rien.
  *
- * Lancé pendant que le modèle répond : l'attente ne change pas.
+ * Lancé pendant que le modèle répond : l'attente ne change pas. Chaque morceau est gardé à part et borné à
+ * `NEAR_WAIT_MS` : un seul en échec ou lent ne coûte que lui, jamais les autres ni les cartes du modèle.
  */
-export function nearTitles(query: string, client: Pick<TmdbSearcher, "searchMulti">, locale: string): Promise<TmdbMultiResult[]> {
+export async function nearTitles(query: string, client: Pick<TmdbSearcher, "searchMulti">, locale: string): Promise<TmdbMultiResult[]> {
   const words = foldTitle(query).split(" ").filter(Boolean);
-  if (words.length <= NEAR_MIN_SHARED || words.length > NEAR_MAX_WORDS) return Promise.resolve([]);
-  return withCache(`describe:near:v1:${locale}:${words.join(" ")}`, 24 * 3600_000, async () => {
-    const size = words.length >= 8 ? 4 : 3;
-    const pieces = words.slice(0, words.length - size + 1).map((_, i) => words.slice(i, i + size).join(" "));
-    const found = (await Promise.all(pieces.map((q) => client.searchMulti(q)))).flatMap((r) => r.results);
-    const near = new Map<string, { hit: TmdbMultiResult; ratio: number }>();
-    for (const hit of found) {
-      // Ni les personnes, ni les fiches sans date : oubliées de TMDB, souvent le double d'un vrai titre.
-      if (hit.media_type === "person" || !(hit.release_date || hit.first_air_date)) continue;
-      const ratio = Math.max(
-        ...[hit.title ?? hit.name, hit.original_title ?? hit.original_name].map((name) => {
-          const own = foldTitle(name ?? "").split(" ").filter(Boolean);
-          const shared = sharedWords(words, own);
-          return shared < NEAR_MIN_SHARED ? 0 : shared / Math.max(words.length, own.length);
-        })
-      );
-      if (ratio >= NEAR_MIN_RATIO) near.set(`${hit.media_type}:${hit.id}`, { hit, ratio });
-    }
-    return [...near.values()]
-      .sort((a, b) => b.ratio - a.ratio || (b.hit.popularity ?? 0) - (a.hit.popularity ?? 0))
-      .slice(0, NEAR_MAX_TITLES)
-      .map((n) => n.hit);
-  });
+  if (words.length <= NEAR_MIN_SHARED || words.length > NEAR_MAX_WORDS) return [];
+  const likeness = (hit: TmdbMultiResult) =>
+    Math.max(
+      ...[hit.title ?? hit.name, hit.original_title ?? hit.original_name].map((name) => {
+        const own = foldTitle(name ?? "").split(" ").filter(Boolean);
+        const shared = sharedWords(words, own);
+        return shared < NEAR_MIN_SHARED ? 0 : shared / Math.max(words.length, own.length);
+      })
+    );
+  const size = words.length >= 8 ? 4 : 3;
+  const pieces = words.slice(0, words.length - size + 1).map((_, i) => words.slice(i, i + size).join(" "));
+  const found = await Promise.all(
+    pieces.map((piece) =>
+      orNothing(
+        withCache(`describe:near:v1:${locale}:${words.join(" ")}:${piece}`, 24 * 3600_000, async () =>
+          (await client.searchMulti(piece)).results
+            // Ni les personnes, ni les fiches sans date : oubliées de TMDB, souvent le double d'un vrai titre.
+            .filter((hit) => hit.media_type !== "person" && (hit.release_date || hit.first_air_date))
+            .map((hit) => ({ hit, ratio: likeness(hit) }))
+            .filter((near) => near.ratio >= NEAR_MIN_RATIO)
+        ),
+        NEAR_WAIT_MS
+      )
+    )
+  );
+  const near = new Map(found.flat().map((n) => [`${n.hit.media_type}:${n.hit.id}`, n]));
+  return [...near.values()]
+    .sort((a, b) => b.ratio - a.ratio || (b.hit.popularity ?? 0) - (a.hit.popularity ?? 0))
+    .slice(0, NEAR_MAX_TITLES)
+    .map((n) => n.hit);
 }
 
 /**

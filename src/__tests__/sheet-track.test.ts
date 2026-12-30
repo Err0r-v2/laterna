@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 /** Les rangées qui défilent dans une fiche (30/12/2026, DECISIONS.md §31) : une seule pièce, une seule marge. */
 describe("les rangées des fiches vont jusqu'au bord par une seule pièce (`SheetTrack`)", () => {
   const lire = (f: string) => readFileSync(`src/components/${f}`, "utf8");
-  it.each(["cinema/CinemaCastRow.tsx", "cinema/CinemaCollectionRow.tsx", "cinema/CinemaSimilarRow.tsx", "player/PlayerPersonSheet.tsx", "cinema/mobile/CinemaMobileDetail.tsx"])("%s", (f) => {
+  it.each(["cinema/CinemaCastRow.tsx", "cinema/CinemaCollectionRow.tsx", "cinema/CinemaSimilarRow.tsx", "player/PlayerPersonSheet.tsx", "cinema/mobile/CinemaMobileDetail.tsx", "shareGuest/ShareTitleSheet.tsx"])("%s", (f) => {
     expect(lire(f)).toContain("<SheetTrack");
     expect(lire(f)).not.toContain("overflow-x-auto");
   });
