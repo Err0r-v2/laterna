@@ -12583,7 +12583,8 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
   note trente jours. À l'arrivée d'un titre (`TRAILERS_ON_ARRIVAL`), ils se préparent aussitôt après elle, dans la langue
   de sous-titres de chaque compte (`trailerSubtitleLanguage`, la même qu'à la lecture).
 - *La vidéo ne les attend pas* : route à part (`/subtitles`), toujours 200.
-- *Dessinés comme ceux des films.* Dans la bannière, seulement les rangées descendues, et à droite du titre. Sur la TV, le logo
+- *Dessinés comme ceux des films.* Dans la bannière, seulement les rangées descendues, calés à droite contre le
+  bouton du son : au centre ils touchaient le titre, centrés à côté de lui ils flottaient. Sur la TV, le logo
   glisse en petit en haut à gauche dès qu'elle se lance, sans attendre la première réplique (`raiseName`), et y reste jusqu'à la
   fin. Sans sous-titres, il ne bouge jamais ; la toute première fois, l'IA les préparant encore, il monte à leur arrivée.
 - *Chacun les coupe* : bouton du popup, Compte → sous « Affichage des sous-titres », profil sur la TV. Le réglage n'existe que si

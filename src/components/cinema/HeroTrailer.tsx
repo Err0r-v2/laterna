@@ -259,19 +259,20 @@ export function HeroTrailerControls({ muted, onMute }: { muted: boolean; onMute:
   );
 }
 
-/** À droite du titre ; le bouton du son et sa marge font 5,5 rem. */
-const BESIDE_TITLE = { left: "45%", right: "5.5rem" };
+/** À droite du titre, contre le bouton du son : lui et sa marge font 5,5 rem. */
+const BESIDE_TITLE = { left: "45%", right: "6.5rem" };
 
 /**
  * Les sous-titres du plan, une fois les rangées descendues : avant, il n'y a pas la place. Dessinés comme ceux
- * des films, juste au-dessus des rangées, entre le titre et le bouton du son : une ligne trop longue se coupe.
+ * des films, calés à droite contre le bouton du son, à sa hauteur : centrés entre lui et le titre, ils flottaient. Une
+ * ligne trop longue se coupe.
  */
 export function HeroTrailerSubtitles({ itemId, videoRef }: { itemId: string; videoRef: RefObject<HTMLVideoElement | null> }) {
   const line = useTrailerLine(videoRef, useTrailerSubtitles(itemId));
   const style = useSyncExternalStore(subtitleStyleStore.subscribe, subtitleStyleStore.snapshot, subtitleStyleStore.serverSnapshot);
   return (
-    <div data-trailer-subtitles="" className="pointer-events-none absolute inset-x-0 -bottom-[5dvh] h-dvh">
-      <SubtitleLayer primary={line} style={style} chromeEdges={null} inset={BESIDE_TITLE} />
+    <div data-trailer-subtitles="" className="pointer-events-none absolute inset-x-0 -bottom-[2dvh] h-dvh">
+      <SubtitleLayer primary={line} style={style} chromeEdges={null} aside={BESIDE_TITLE} />
     </div>
   );
 }
