@@ -1,3 +1,4 @@
+import { noteLibraryImport } from "@/lib/libraryVersion";
 import {
   cachedJellyfinFirstEpisodes,
   cachedJellyfinMoviesAdmin,
@@ -9,12 +10,29 @@ import {
   invalidateLibrary,
 } from "@/lib/server-cache";
 
-import { noteLibraryImport } from "@/lib/libraryVersion";
+// Le site suit la version du catalogue. Les clients encore abonnés à /api/library/events
+// reçoivent aussi un signal après la mise à jour des listes.
+interface LibraryState {
+  version: string;
+  listeners: Set<(version: string) => void>;
+}
+const KEY = Symbol.for("laterna.libraryEvents");
+const state = ((globalThis as unknown as Record<symbol, LibraryState>)[KEY] ??= {
+  version: Date.now().toString(36),
+  listeners: new Set(),
+});
 
-// Le webhook facultatif prévient les écrans par le même canal que la surveillance de Jellyfin (§211).
-// Seule la version change. Chaque compte relit ses propres listes avec ses restrictions habituelles.
+export const libraryVersion = () => state.version;
+
+export function onLibraryVersion(listener: (version: string) => void): () => void {
+  state.listeners.add(listener);
+  return () => void state.listeners.delete(listener);
+}
+
 /** Ce qui décrit la bibliothèque et les demandes — pas ce qui décrit un spectateur. */
 const PREFIXES = ["jf:movies:", "jf:series:", "jf:seasons:", "jf:first-episodes:", "jf:recent-episodes:", "jf:episode-count:", "sonarr:episodes:", "js:", "search:"];
+
+let counter = 0;
 
 /** Relire les listes, puis prévenir les écrans — dans cet ordre : ils les redemandent aussitôt. */
 export async function refreshLibraryNow(): Promise<void> {
@@ -29,4 +47,6 @@ export async function refreshLibraryNow(): Promise<void> {
     cachedJellyfinFirstEpisodes(),
   ]);
   noteLibraryImport();
+  state.version = `${Date.now().toString(36)}-${++counter}`;
+  for (const listener of state.listeners) listener(state.version);
 }
