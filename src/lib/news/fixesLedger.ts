@@ -2180,6 +2180,19 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.84",
+    version: "10.86.0",
+    group: { fr: "Téléchargements", en: "Downloads", es: "Descargas", de: "Downloads" },
+    items: [
+      {
+        fr: "Administrateur : la page Tri peut supprimer seulement certaines saisons d'une série, avec leur taille et qui les a vues.",
+        en: "Administrators: the cleanup page can remove only some seasons of a series, showing their size and who watched them.",
+        es: "Administradores: la página de limpieza puede eliminar solo algunas temporadas de una serie, con su tamaño y quién las ha visto.",
+        de: "Administratoren: Die Aufräumseite kann einzelne Staffeln einer Serie entfernen und zeigt ihre Größe und wer sie gesehen hat.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */
