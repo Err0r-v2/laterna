@@ -39,11 +39,14 @@ describe("la réponse de l'IA", () => {
   it("se refuse en entier : en désordre, hors du texte, ou à moitié oubliée", () => {
     for (const reply of ["3-3|a\n1-2|b", "1-9|a", "", "Je ne peux pas."]) expect(readReply(reply, fragments), reply).toBeNull();
   });
-  it("à cheval sur un silence, se refuse une fois : la fin se montrerait des secondes trop tôt", () => {
+  it("à cheval sur un silence, se coupe à la fin de phrase : la suite se montrerait des secondes trop tôt", () => {
     const apart = [{ start: 6.6, end: 8.4, text: "When that light hits the sky," }, { start: 9, end: 10.3, text: "it's not just a call." }, { start: 12.8, end: 13.7, text: "It's a warning." }];
-    expect(readReply("0-2|When that light hits the sky, it's not just a call. It's a warning.", apart, true)).toBeNull();
-    expect(readReply("0-2|When that light hits the sky, it's not just a call. It's a warning.", apart)).toHaveLength(1);
-    expect(readReply("0-1|When that light hits the sky, / it's not just a call.\n2-2|It's a warning.", apart, true)).toMatchObject([{ start: 6.6, end: 10.3 }, { start: 12.8 }]);
+    expect(readReply("0-2|When that light hits the sky, / it's not just a call. It's a warning.", apart)).toEqual([
+      { start: 6.6, end: 10.3, text: "When that light hits the sky,\nit's not just a call." }, { start: 12.8, end: 13.8, text: "It's a warning." },
+    ]);
+    // Traduite, la coupe reste au même endroit ; une seule phrase dite en deux fois reste entière.
+    expect(readReply("0-2|Cette lumière dans le ciel n'est pas qu'un appel. / C'est un avertissement.", apart)).toMatchObject([{ start: 6.6 }, { start: 12.8, text: "C'est un avertissement." }]);
+    expect(readReply("0-2|Cette lumière n'est pas un appel mais un avertissement.", apart)).toHaveLength(1);
   });
   it("trop longue pour l'écran, se montre en deux temps, coupée après une phrase", () => {
     const long = [{ start: 10, end: 16, text: "x y" }];

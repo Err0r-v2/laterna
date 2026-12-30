@@ -81,8 +81,7 @@ async function rewrite(captions: Captions, language: string): Promise<TrailerCue
     // La réflexion que certains modèles gardent même au plus bas compte dedans.
     maxOutputTokens: 12_000,
   };
-  // Une réplique à cheval sur un silence se montrerait des secondes trop tôt : une chance de mieux couper.
-  const first = readReply((await featureComplete(call, "trailers")).text, captions.fragments, true);
+  const first = readReply((await featureComplete(call, "trailers")).text, captions.fragments);
   const cues = first ?? readReply((await featureComplete(call, "trailers")).text, captions.fragments);
   if (!cues) throw new ProviderError("invalid", "sous-titres illisibles");
   return cues;
@@ -125,10 +124,9 @@ const MAX_CHARS = 90;
 
 /**
  * La réponse, remise à l'heure par les morceaux qu'elle cite ; `null` si elle ne tient pas debout. Une réplique
- * mal placée se verrait à l'écran : des numéros en désordre, ou la moitié du texte oubliée, refusent le tout ;
- * `strict` refuse aussi une réplique à cheval sur un silence.
+ * mal placée se verrait à l'écran : des numéros en désordre, ou la moitié du texte oubliée, refusent le tout.
  */
-export function readReply(reply: string, fragments: readonly Fragment[], strict = false): TrailerCue[] | null {
+export function readReply(reply: string, fragments: readonly Fragment[]): TrailerCue[] | null {
   const cues: TrailerCue[] = [];
   const covered = new Set<number>();
   let previous = -1;
@@ -139,19 +137,17 @@ export function readReply(reply: string, fragments: readonly Fragment[], strict 
     const last = Number(match[2] ?? match[1]);
     if (first <= previous || last < first || last >= fragments.length) return null;
     previous = last;
-    for (let i = first; i <= last; i++) {
-      if (strict && i > first && pauseBefore(fragments, i)) return null;
-      covered.add(i);
-    }
-    const pieces = split(match[3].split(/\s+\/\s+/).join(" ").trim());
-    const whole = pieces.join("").length;
-    let start = fragments[first].start;
-    const end = Math.min(Math.max(...fragments.slice(first, last + 1).map((f) => f.end)), start + MAX_SECONDS * Math.max(1, pieces.length));
-    const seconds = end - start;
-    for (const piece of pieces) {
-      const until = pieces.length === 1 ? end : Math.min(end, start + (seconds * piece.length) / whole);
-      cues.push({ start, end: until, text: twoLines(pieces.length === 1 ? match[3] : piece) });
-      start = until;
+    for (let i = first; i <= last; i++) covered.add(i);
+    for (const part of atSilences(match[3], fragments.slice(first, last + 1))) {
+      const pieces = split(part.text.split(/\s+\/\s+/).join(" ").trim());
+      const letters = pieces.join("").length;
+      const seconds = Math.min(part.end - part.start, MAX_SECONDS * pieces.length);
+      let { start } = part;
+      for (const piece of pieces) {
+        const end = start + (seconds * piece.length) / letters;
+        cues.push({ start, end, text: twoLines(pieces.length === 1 ? part.text : piece) });
+        start = end;
+      }
     }
   }
   const spoken = spokenIds(fragments);
@@ -161,6 +157,24 @@ export function readReply(reply: string, fragments: readonly Fragment[], strict 
     // Le temps d'être lue, jamais par-dessus la suivante.
     end: Math.min(Math.max(cue.end, cue.start + MIN_SECONDS), cue.start + MAX_SECONDS, cues[i + 1]?.start ?? Infinity),
   }));
+}
+
+/**
+ * Une réplique à cheval sur un silence montrerait sa fin des secondes trop tôt, et l'IA en fait malgré la consigne :
+ * coupée ici, à la fin de phrase la plus proche de la place du silence. Une phrase dite en deux fois reste entière.
+ */
+function atSilences(text: string, spoken: readonly Fragment[]): Fragment[] {
+  const whole = { start: spoken[0].start, end: Math.max(...spoken.map((f) => f.end)), text };
+  const cut = spoken.findIndex((_, i) => i > 0 && pauseBefore(spoken, i));
+  const ends = [...text.matchAll(/[.?!…]["”»]?\s+(?:\/\s+)?(?=\S)/g)].map((m) => m.index + m[0].length);
+  if (cut < 0 || ends.length === 0) return [whole];
+  const length = (list: readonly Fragment[]) => list.reduce((sum, f) => sum + f.text.length, 0);
+  const place = (text.length * length(spoken.slice(0, cut))) / length(spoken);
+  const at = ends.reduce((best, end) => (Math.abs(end - place) < Math.abs(best - place) ? end : best));
+  return [
+    { start: whole.start, end: Math.max(...spoken.slice(0, cut).map((f) => f.end)), text: text.slice(0, at).replace(/\s+\/?\s*$/, "") },
+    ...atSilences(text.slice(at), spoken.slice(cut)),
+  ];
 }
 
 /** Trop long pour deux lignes : montré en plusieurs fois, coupé de préférence après une phrase, sinon une virgule. */

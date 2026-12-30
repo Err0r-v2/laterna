@@ -66,7 +66,7 @@ const EMPTY_FOR_MS = 30 * 86_400_000;
 
 /** Les sous-titres prêts d'une vidéo dans une langue ; `[]` : il n'y en a pas ; `null` : jamais cherchés. */
 /** À augmenter quand la façon de les préparer change : les anciens se refont à la lecture suivante. */
-const CUES_VERSION = 2;
+const CUES_VERSION = 3;
 
 export async function readCues(key: string, language: string): Promise<TrailerCue[] | null> {
   try {

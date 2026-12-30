@@ -12578,7 +12578,7 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
   d'elle. Des numéros en désordre ou la moitié du texte oubliée refusent le tout ; deux essais, puis dix minutes de silence.
 - *Ce qui est sûr se fait sans elle* (30/12/2026, sur les premiers vrais) : elle gardait les noms (« BATMAN: ») et collait des répliques
   séparées par un silence, dont la fin s'affichait six secondes trop tôt. Bruits et noms s'ôtent donc avant, les silences lui sont marqués, et
-  une réplique qui en enjambe un se redemande une fois. Au-delà de 90 caractères, elle se montre en deux temps. `CUES_VERSION` refait les anciens.
+  une réplique qui en enjambe un quand même est coupée par le serveur, à la fin de phrase la plus proche (`atSilences`). Au-delà de 90 caractères, elle se montre en deux temps. `CUES_VERSION` refait les anciens.
 - *Payés une fois par vidéo et par langue*, gardés à côté d'elle (`<clé>.<langue>.json`), effacés avec elle. Une vidéo sans sous-titres le
   note trente jours. À l'arrivée d'un titre, ils se préparent dans les langues déjà servies ici.
 - *La vidéo ne les attend pas* : route à part (`/subtitles`), toujours 200.
