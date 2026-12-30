@@ -24,6 +24,7 @@ import { apiAction } from "@/lib/apiAction";
 import { useT, useLocale } from "@/components/TranslationProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorState, LoadingState } from "@/components/StateViews";
+import { TriSeasonPicker, useSeasonNames, type SeriesChoice } from "./TriSeasonPicker";
 import type { TriAccount, TriFlag, TriPayload, TriPlan, TriRemoval, TriTitle } from "@/lib/tri/types";
 
 /**
@@ -121,20 +122,25 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 type RemovalState =
   | { step: "idle" }
   | { step: "planning" }
-  | { step: "plan"; plan: TriPlan & { skipped?: { hash: string; name: string; reason: string }[] } }
+  | { step: "plan"; plan: TriPlan }
   | { step: "removing"; plan: TriPlan }
   | { step: "done"; result: TriRemoval }
   | { step: "error"; message: string };
 
-function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemoved: () => void }) {
+function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemoved: (partly: boolean) => void }) {
   const size = useSize();
   const [state, setState] = useState<RemovalState>({ step: "idle" });
   const [showFiles, setShowFiles] = useState(false);
+  const seasonNames = useSeasonNames();
+  const [choice, setChoice] = useState<SeriesChoice>(new Set<number>());
+  // Un film, ou une série dont Sonarr ne détaille pas les saisons : le titre entier, sans choix.
+  const byChoice = title.seasons.length > 0;
+  const target = { kind: title.kind, id: title.id, ...(byChoice && choice !== "whole" ? { seasons: [...choice] } : {}) };
 
   const preview = async () => {
     setState({ step: "planning" });
     try {
-      const plan = (await apiAction(`${TRI_KEY}/plan`, { method: "POST", body: JSON.stringify({ kind: title.kind, id: title.id }) })) as TriPlan;
+      const plan = (await apiAction(`${TRI_KEY}/plan`, { method: "POST", body: JSON.stringify(target) })) as TriPlan;
       setState({ step: "plan", plan });
     } catch (e) {
       setState({ step: "error", message: e instanceof Error ? e.message : String(e) });
@@ -145,15 +151,17 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
     try {
       const result = (await apiAction(`${TRI_KEY}/remove`, {
         method: "POST",
-        body: JSON.stringify({ kind: title.kind, id: title.id, fingerprint: plan.fingerprint }),
+        body: JSON.stringify({ ...target, fingerprint: plan.fingerprint }),
       })) as TriRemoval;
       setState({ step: "done", result });
-      onRemoved();
+      onRemoved(result.seasons !== undefined);
     } catch (e) {
       setState({ step: "error", message: e instanceof Error ? e.message : String(e) });
     }
   };
 
+  if (state.step === "idle" && byChoice)
+    return <TriSeasonPicker seasons={title.seasons} sizeBytes={title.sizeBytes} choice={choice} onChange={setChoice} onPrepare={preview} />;
   if (state.step === "idle")
     return (
       <button type="button" className="btn btn-sm btn-danger" onClick={preview}>
@@ -182,11 +190,11 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
     return (
       <div className="space-y-2 rounded-xl bg-success/8 p-3" data-testid="tri-removed">
         <p className="text-sm font-medium text-success">
-          {t("tri.remove.done", { title: r.title, freed: r.freedBytes === null ? "?" : size(r.freedBytes) })}
+          {t("tri.remove.done", { title: r.seasons ? `${r.title} · ${seasonNames(r.seasons)}` : r.title, freed: r.freedBytes === null ? "?" : size(r.freedBytes) })}
         </p>
         <ul className="space-y-0.5 text-xs">
-          {r.steps.map((s) => (
-            <li key={s.step} className={`flex items-center gap-1.5 ${s.ok ? "text-muted" : "text-danger"}`}>
+          {r.steps.map((s, i) => (
+            <li key={i} className={`flex items-center gap-1.5 ${s.ok ? "text-muted" : "text-danger"}`}>
               {s.ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />} {s.step}
               {s.detail ? <span className="text-subtle"> · {s.detail}</span> : null}
             </li>
@@ -198,10 +206,17 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
 
   const plan = state.plan;
   const busy = state.step === "removing";
-  const skipped = "skipped" in plan ? (plan.skipped ?? []) : [];
+  const keptFor = (["autre titre", "autre saison"] as const)
+    .map((reason) => ({ reason, torrents: plan.skipped.filter((s) => s.reason === reason) }))
+    .filter((g) => g.torrents.length > 0);
   return (
     <div className="space-y-3 rounded-xl border border-danger/30 bg-danger/5 p-3" data-testid="tri-plan">
-      <p className="text-sm font-medium text-white">{t("tri.remove.planTitle", { title: plan.title })}</p>
+      <div>
+        <p className="text-sm font-medium text-white">
+          {plan.seasons ? t("tri.season.planTitle", { title: plan.title, seasons: seasonNames(plan.seasons) }) : t("tri.remove.planTitle", { title: plan.title })}
+        </p>
+        {plan.seasons && <p className="text-xs text-muted">{t("tri.season.kept")}</p>}
+      </div>
       <div className="grid gap-2 text-sm sm:grid-cols-3">
         <div className="rounded-lg bg-white/4 px-3 py-2">
           <p className="text-xs text-subtle">{t("tri.remove.freed")}</p>
@@ -218,8 +233,10 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
       </div>
 
       <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">
+        {plan.seasons && <li>{t("tri.season.step.follow")}</li>}
         {plan.torrents.length > 0 && <li>{t("tri.remove.step.qbit", { n: plan.torrents.length })}</li>}
-        <li>{t(title.kind === "movie" ? "tri.remove.step.radarr" : "tri.remove.step.sonarr")}</li>
+        <li>{plan.seasons ? t("tri.season.step.files", { n: plan.episodeFileIds.length }) : t(title.kind === "movie" ? "tri.remove.step.radarr" : "tri.remove.step.sonarr")}</li>
+        {plan.jellyseerrRequestIds.length > 0 && <li>{t("tri.season.step.requests", { n: plan.jellyseerrRequestIds.length })}</li>}
         {plan.jellyseerrMediaId !== null && <li>{t("tri.remove.step.jellyseerr")}</li>}
         <li>{t("tri.remove.step.jellyfin")}</li>
       </ol>
@@ -236,17 +253,22 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
           ))}
         </ul>
       )}
-      {skipped.length > 0 && (
-        <div className="rounded-lg bg-warning/10 px-2 py-1.5 text-xs text-warning">
-          <p className="font-medium">{t("tri.remove.skipped", { n: skipped.length })}</p>
+      {keptFor.map(({ reason, torrents }) => (
+        <div key={reason} className="rounded-lg bg-warning/10 px-2 py-1.5 text-xs text-warning">
+          <p className="font-medium">{t(reason === "autre saison" ? "tri.season.skipped" : "tri.remove.skipped", { n: torrents.length })}</p>
           <ul className="mt-0.5 space-y-0.5">
-            {skipped.map((s) => (
+            {torrents.map((s) => (
               <li key={s.hash} className="break-all">
                 {s.name}
               </li>
             ))}
           </ul>
         </div>
+      ))}
+      {plan.downloading.length > 0 && (
+        <p className="flex items-center gap-2 rounded-lg bg-warning/10 px-2 py-1.5 text-xs text-warning">
+          <AlertTriangle size={14} className="shrink-0" /> {t("tri.season.downloading", { seasons: seasonNames(plan.downloading) })}
+        </p>
       )}
       <button type="button" className="flex items-center gap-1 text-xs text-subtle hover:text-white" onClick={() => setShowFiles((v) => !v)}>
         <ChevronDown size={12} className={showFiles ? "rotate-180" : ""} /> {t("tri.remove.showFiles", { n: plan.libraryFiles.length })}
@@ -263,8 +285,8 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => confirm(plan)} data-testid="tri-confirm">
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} {busy ? t("tri.remove.removing") : t("tri.remove.confirm")}
+        <button type="button" className="btn btn-sm btn-danger" disabled={busy || plan.downloading.length > 0} onClick={() => confirm(plan)} data-testid="tri-confirm">
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} {busy ? t("tri.remove.removing") : t(plan.seasons ? "tri.season.confirm" : "tri.remove.confirm")}
         </button>
         <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => setState({ step: "idle" })}>
           {t("tri.remove.cancel")}
@@ -277,7 +299,7 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
 
 /* ─── Un titre, et sa fiche ──────────────────────────────────────────────────────────────── */
 
-function TitleDetail({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemoved: () => void }) {
+function TitleDetail({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemoved: (partly: boolean) => void }) {
   const size = useSize();
   const d = useDates();
   const [allSessions, setAllSessions] = useState(false);
@@ -392,7 +414,7 @@ function TitleDetail({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemov
   );
 }
 
-function TitleRow({ title, open, onToggle, t, onRemoved }: { title: TriTitle; open: boolean; onToggle: () => void; t: TFn; onRemoved: () => void }) {
+function TitleRow({ title, open, onToggle, t, onRemoved }: { title: TriTitle; open: boolean; onToggle: () => void; t: TFn; onRemoved: (partly: boolean) => void }) {
   const size = useSize();
   const d = useDates();
   const req = firstRequest(title);
@@ -444,6 +466,8 @@ function TitlesTab({ data, t, account, setAccount, onRemoved }: { data: TriPaylo
   const [open, setOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
+  // Des saisons seules sont parties : la série reste dans la liste, ses chiffres sont à relire.
+  const [partly, setPartly] = useState<string | null>(null);
 
   const keyOf = (x: TriTitle) => `${x.kind}:${x.id}`;
   const filtered = useMemo(() => {
@@ -537,10 +561,13 @@ function TitlesTab({ data, t, account, setAccount, onRemoved }: { data: TriPaylo
               open={open === k}
               onToggle={() => {
                 // Une fiche supprimée reste ouverte sur son bilan ; la refermer relit les chiffres de la page.
-                if (open === k && removed.has(k)) onRemoved();
+                if (open !== null && (removed.has(open) || partly === open)) {
+                  setPartly(null);
+                  onRemoved();
+                }
                 setOpen(open === k ? null : k);
               }}
-              onRemoved={() => setRemoved((prev) => new Set(prev).add(k))}
+              onRemoved={(seasonsOnly) => (seasonsOnly ? setPartly(k) : setRemoved((prev) => new Set(prev).add(k)))}
             />
           );
         })}
@@ -632,6 +659,7 @@ function AccountRow({ a, data, t, onShow }: { a: TriAccount; data: TriPayload; t
 function RemovedTab({ data, t }: { data: TriPayload; t: TFn }) {
   const size = useSize();
   const d = useDates();
+  const seasonNames = useSeasonNames();
   if (data.removed.length === 0) return <p className="rounded-2xl bg-white/2 px-4 py-6 text-center text-sm text-subtle">{t("tri.log.empty")}</p>;
   return (
     <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-white/2">
@@ -643,6 +671,7 @@ function RemovedTab({ data, t }: { data: TriPayload; t: TFn }) {
               {r.title}
               {r.year ? <span className="font-normal text-subtle"> ({r.year})</span> : null}
             </span>
+            {r.seasons && <Chip>{seasonNames(r.seasons)}</Chip>}
             <Chip tone="bg-success/12 text-success">{r.freedBytes === null ? "?" : size(r.freedBytes)}</Chip>
             {r.steps.some((s) => !s.ok) && <Chip tone="bg-danger/12 text-danger">{t("tri.log.failed")}</Chip>}
           </div>
@@ -654,8 +683,8 @@ function RemovedTab({ data, t }: { data: TriPayload; t: TFn }) {
             <ul className="text-xs text-danger">
               {r.steps
                 .filter((s) => !s.ok)
-                .map((s) => (
-                  <li key={s.step}>
+                .map((s, i) => (
+                  <li key={i}>
                     {s.step} · {s.detail}
                   </li>
                 ))}

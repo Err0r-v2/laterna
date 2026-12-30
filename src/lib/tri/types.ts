@@ -42,6 +42,17 @@ export interface TriSession {
   watchedMin: number | null;
 }
 
+/** Une saison présente sur le disque, telle que Sonarr la numérote. */
+export interface TriSeason {
+  /** 0 : les épisodes spéciaux. */
+  number: number;
+  files: number;
+  total: number;
+  sizeBytes: number;
+  /** Qui l'a vue ou entamée ; `null` quand Jellyfin ne dit pas de quelle saison sont les épisodes vus. */
+  viewers: TriViewer[] | null;
+}
+
 export interface TriTitle {
   kind: TriKind;
   /** L'identifiant Radarr (film) ou Sonarr (série). */
@@ -55,6 +66,8 @@ export interface TriTitle {
   sizeBytes: number;
   added: string | null;
   episodes: { files: number; total: number } | null;
+  /** Les saisons présentes, dans l'ordre (vide pour un film). */
+  seasons: TriSeason[];
   poster: string | null;
   requests: TriRequest[];
   viewers: TriViewer[];
@@ -103,12 +116,22 @@ export interface TriPlan {
   kind: TriKind;
   id: number;
   title: string;
+  /** Les saisons qui partent, ou `null` : le titre entier. */
+  seasons: number[] | null;
   libraryFiles: { path: string; sizeBytes: number }[];
   torrents: { hash: string; name: string; category: string; sizeBytes: number; why: "fichier commun" | "historique" | "même contenu" }[];
+  /** Les torrents gardés, parce qu'un de leurs fichiers sert encore. */
+  skipped: { hash: string; name: string; reason: "autre titre" | "autre saison" }[];
   /** Octets que le disque devrait récupérer : les fichiers dont aucun autre lien ne survit. */
   freedBytesEstimate: number;
   jellyseerrMediaId: number | null;
   requests: number;
+  /** Saisons seulement : les demandes Jellyseerr qui ne portent que sur elles. */
+  jellyseerrRequestIds: number[];
+  /** Saisons seulement : les fichiers à effacer, par leur numéro chez Sonarr. */
+  episodeFileIds: number[];
+  /** Saisons seulement : celles qu'un téléchargement en cours ramènerait. La suppression attend. */
+  downloading: number[];
   /** Une empreinte du plan : la suppression refuse un plan qui a changé depuis l'aperçu. */
   fingerprint: string;
 }
@@ -118,6 +141,8 @@ export interface TriRemoval {
   kind: TriKind;
   title: string;
   year: number | null;
+  /** Les saisons supprimées ; absent quand le titre entier est parti. */
+  seasons?: number[];
   requestedBy: string[];
   sizeBytes: number;
   freedBytes: number | null;
