@@ -8778,10 +8778,13 @@ non plus : `BuildRefresh` ne l'écoute pas. Un tour de sondage sauté pendant la
 *Amendé le 09/11/2026 (§140) : aussi chez OpenAI et Google (même prompt, même schéma, leur modèle rapide),
 comptée dans le plafond mensuel commun ; atteint, elle n'est plus proposée.*
 
+*Amendé le 30/12/2026 : la phrase peut aussi être un vrai titre mal retenu, cherché dans TMDB sans le modèle
+(`nearTitles`), et l'année passe à deux ans près — voir « Titres mal retenus ».*
+
 **Règle.** Une frappe qui décrit un titre (`looksLikeDescription` : quatre mots dont un mot repère des
 quatre langues, ou sept mots) part, après 600 ms d'arrêt, à `/api/search/describe`. Claude Haiku y rend
 des titres (anglais, original, année, film ou série) dans un schéma JSON imposé ; chacun n'est gardé que
-si TMDB a ce titre à un an près (`pickTmdbMatch` — sinon le premier résultat s'il est exactement de
+si TMDB a ce titre à deux ans près (`pickTmdbMatch` — sinon le premier résultat s'il est exactement de
 l'année), et devient une carte de recherche ordinaire (`makeEntry`, même règle bibliothèque / à demander
 que `/api/search`). Rien de ce que le modèle écrit n'est montré. Les tags bloqués du compte sont retirés
 après le cache (§54). Option coupée par défaut (`DESCRIBE_SEARCH_ENABLED`), Anthropic seulement, avec la
@@ -8792,6 +8795,33 @@ souvenirs flous, détails faux, fautes, demandes larges), trois prompts. Tous tr
 nettes ; celui retenu ne rend que le bon titre quand la description en désigne un. 46/48 sur les cas
 durs, ~0,9 s médian, ~1,3 s au 90e centile, moins d'un dixième de centime par phrase.
 
+**Titres mal retenus (30/12/2026).** Plus de la moitié des recherches par description finissaient sans carte,
+souvent pour un titre à un ou deux mots faux (« La vie est un long fleuve paisible »). La cause principale : le
+modèle recopie la phrase comme si ce titre existait, année comprise, et TMDB ne trouve rien.
+- *Les titres proches* (`nearTitles`, sans le modèle) : la phrase, de cinq à douze mots, est cherchée par morceaux
+  de trois ou quatre mots qui se suivent, dont certains évitent le mot faux. Un titre n'est gardé que s'il partage
+  avec la phrase **entière** au moins quatre mots dans l'ordre et sept dixièmes du plus long des deux ; trois au
+  plus, devant ceux du modèle. Lancé pendant que le modèle répond : l'attente ne change pas (0,81 s médian,
+  0,97 s au 90e centile, avec ou sans).
+- *La consigne* n'annonçait qu'une description. Elle dit aussi qu'une phrase peut être un vrai titre déformé
+  (mots remplacés, inversés, manquants, coupé, mal orthographié, écrit à l'oreille, traduit mot à mot) : rendre
+  le vrai titre, jamais la phrase telle quelle, jamais un titre inventé ; rien si la phrase ne parle ni d'un
+  film ni d'une série. Avec l'année ci-dessous, mais sans les titres proches, le gain n'est que de deux à quatre
+  titres sur 110 : le modèle recopie encore. Ne pas compter sur la consigne seule.
+- *TMDB ne rattrape pas un mot faux* : 39 titres déformés sur 43 n'y rendent aucun résultat. Chercher la phrase
+  telle quelle n'est donc pas un repli, et la recherche ordinaire le fait déjà.
+- *L'année* se compare à deux ans près et non plus un, au plus proche. Sur 126 titres justes donnés avec deux ans
+  de trop, aucun ne passait ; 122 passent. L'article de tête et les espaces (« Oldboy » / « Old Boy ») ne
+  comptent plus. À trois ans, rien : c'est un homonyme.
+- *Une fiche TMDB sans date* ne passe plus pour « de la bonne année » : elle prenait la place du vrai film. Elle
+  n'est admise que si le modèle n'a pas donné d'année.
+- *Le cache* des phrases passe à `describe:v2` : les réponses vides de l'ancienne consigne ne sont plus lues.
+- *Les envois pendant la frappe* restent tels quels : ceux qu'on a vus se suivaient d'environ une seconde,
+  au-delà des 600 ms d'attente. Les regrouper demanderait de faire attendre toutes les recherches.
+- *Mesuré* avec Haiku, deux passages, sur des phrases écrites pour le banc : 110 titres déformés en quatre langues,
+  94 et 93 retrouvés avant, 101 et 99 après ; 26 descriptions, 25 avant, 26 après ; 18 phrases qui ne désignent rien,
+  deux cartes à tort avant, aucune après. Ce qui échoue encore : un titre traduit librement ou peu connu du modèle.
+
 **Écran.** Une section à part au-dessus de la grille, dans la même grille qu'elle (`DescribedResults`) :
 une ligne de squelettes à la taille des cartes pendant l'attente, « Encore un instant… » passé 3 s, puis
 les cartes. Une rangée qui défilait de côté a été retirée le jour même : affiches de tailles inégales sur
@@ -8801,7 +8831,7 @@ puces. Un échec ne se dit pas : la recherche ordinaire est là. Pas de « Rien 
 description est en route.
 
 **Porteurs.** `src/lib/describeSearch.ts` (appel, lecture défiante `parseDescribed`, `pickTmdbMatch`,
-`findOnTmdb`, cache disque une semaine par phrase normalisée, TMDB un jour par langue) ;
+`findOnTmdb`, `nearTitles`, cache disque une semaine par phrase normalisée, TMDB un jour par langue) ;
 `src/lib/describeQuery.ts` (`looksLikeDescription`, `describeKey` — partagés par l'écran et la route) ;
 `src/lib/useDescribeSearch.ts` ; `src/lib/searchLibraryIndex.ts` (déplacé de `/api/search` pour n'avoir
 qu'une règle). Borne : 30 phrases par minute et par compte.
@@ -8809,7 +8839,7 @@ Journal : une ligne par phrase dans `recherche.log` (`logDescribeSearch`, `event
 appareil, nombre de mots, délai, cache ou modèle, résultats ; jamais la phrase elle-même.
 
 **Tests.** `describe-search.test.ts` (déclenchement, lecture du modèle, correspondance TMDB, route :
-coupée, titre tapé, bibliothèque / à demander, titre inventé écarté, tag bloqué, échec) ;
+coupée, titre tapé, bibliothèque / à demander, titre inventé écarté, tag bloqué, échec ; titres proches) ;
 `player-search-describe.test.tsx` (squelettes puis cartes, pas de doublon, abandon à la frappe, rangée
 vide retirée, option coupée).
 
