@@ -2152,8 +2152,8 @@ catalogue porte deux champs, `tagline` et `trailerKey`. Un champ absent veut dir
 une chaîne vide ou `null` veut dire que le titre n'en a pas.
 
 **Porteurs.** Côté serveur : `extrasFromTranslations`, `getTitleExtras` et `catalogueExtras`
-(`src/lib/titleNames.ts`), plus `pickTrailer` et `videoLanguages` (`src/lib/clients/tmdb.ts`), communs
-au catalogue et aux deux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
+(`src/lib/titleNames.ts`), plus `pickTrailer` (`src/lib/clients/tmdb.ts`, la version originale : §217), commun
+au catalogue et aux routes de description. Côté fiches : `sheetLeadFacts` (`src/lib/sheetFacts.ts`).
 
 **La durée d'un épisode** (« 43min/ép. ») suit la même voie depuis le 08/10/2026, parce qu'elle
 était le dernier élément à arriver en décalé. Le catalogue des séries porte `episodeRuntime`, calculé
@@ -12590,6 +12590,11 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
 - *Chacun les coupe* : bouton du popup, Compte → sous « Affichage des sous-titres », profil sur la TV. Le réglage n'existe que si
   les bandes-annonces et leurs sous-titres sont allumés, clé comprise. Retenu sur l'appareil (`cine:trailer-subtitles`).
 
+**Toujours en version originale** (`pickTrailer`, 30/12/2026, demandé) : la même vidéo pour toute la maison, et chacun ses sous-titres. On prenait
+la première officielle de TMDB, souvent la doublée : *Dune : Deuxième partie* et *The Batman* partaient en français. Pas de vidéo dans la langue
+d'origine (TMDB n'en a aucune pour *Parasite* ni *Chihiro*) : l'anglaise, puis une sans langue, puis celle de l'interface. Ni la langue
+de l'interface ni « Langue audio préférée » n'y changent rien d'autre.
+
 **Ce que le serveur lit dans le fichier** (`analyse.ts`), une fois : où le film commence — l'écran vert américain et son noir se
 sautent —, et les bandes noires gravées, que la bannière place hors de l'écran. L'image n'est jamais agrandie pour autant.
 
@@ -12602,7 +12607,7 @@ base : en deçà, une nouvelle bande-annonce ne se télécharge pas et le repli 
 s'effacent au-delà de 512 Mo.
 
 **Dès l'arrivée du titre** (`TRAILERS_ON_ARRIVAL`, `arrivals.ts`, 30/12/2026) : toutes les cinq minutes, les films et séries nouveaux
-dans la bibliothèque ont leur bande-annonce prise d'avance, dans les langues des comptes. Pas ceux déjà là, ni plus de 25 d'un coup
+dans la bibliothèque ont leur bande-annonce prise d'avance. Pas ceux déjà là, ni plus de 25 d'un coup
 (un disque remonté, pas un téléchargement) : ceux-là restent pris à la première ouverture. Trois autres essais dans les 28 heures.
 
 **yt-dlp se met à jour sans refaire l'image** (`tool.ts`) : YouTube change souvent. Une vérification par jour, une autre après un échec

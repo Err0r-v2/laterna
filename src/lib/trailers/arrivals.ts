@@ -60,7 +60,7 @@ async function writeState(state: State): Promise<void> {
   await rename(`${ARRIVALS_FILE}.new`, ARRIVALS_FILE);
 }
 
-/** Les langues du foyer : la vidéo n'est pas la même en français et en anglais. */
+/** Les langues du foyer : la vidéo est la même pour toutes, sauf sans version originale ni anglaise (`pickTrailer`). */
 function householdLocales(): Locale[] {
   const used = new Set([config.app.language, ...userPrefsDb.langsInUse()]);
   return LOCALES.filter((locale) => used.has(locale));

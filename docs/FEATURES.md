@@ -125,7 +125,8 @@ closing it animates back to exactly the row you left.
 desktop home page they also play in the banner, for the poster you rest on, without sound until you turn it on
 (the device remembers); leave the mouse still and the rows slide down to give them the screen. On the TV, they
 play inside the selected poster after one second. The server fetches each one once and keeps it,
-as soon as a film or series arrives; if that fails, YouTube's player opens instead. With an AI provider set, trailers have subtitles in each
+as soon as a film or series arrives; if that fails, YouTube's player opens instead. Trailers are always in the original
+version when there is one. With an AI provider set, trailers have subtitles in each
 account's subtitle language: YouTube's own, cleaned up and translated once. Management → Configuration →
 Trailers turns the whole feature or each part on or off, updates yt-dlp and shows the space used.
 

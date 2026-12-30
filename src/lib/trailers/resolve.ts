@@ -30,7 +30,7 @@ export async function trailerKeyFor(req: NextRequest, itemId: string): Promise<s
   return trailerKeyOf(title.tmdbId, title.type, localeOf(req));
 }
 
-/** La vidéo YouTube d'un titre dans une langue, ou `null` si TMDB n'en connaît pas. */
+/** La vidéo YouTube d'un titre pour une langue d'interface (`pickTrailer`), ou `null` si TMDB n'en connaît pas. */
 export async function trailerKeyOf(tmdbId: number, type: "movie" | "series", locale: Locale): Promise<string | null> {
   const known = getTitleExtras(tmdbId, type)?.trailers[locale];
   if (known) return known;
@@ -38,5 +38,5 @@ export async function trailerKeyOf(tmdbId: number, type: "movie" | "series", loc
   const tmdb = createTmdbClient(lang);
   if (!tmdb.isEnabled()) return null;
   const info = await (type === "movie" ? cachedTmdbMovieInfo : cachedTmdbTvInfo)(tmdb, lang, tmdbId);
-  return pickTrailer(info.videos.results)?.key ?? null;
+  return pickTrailer(info.videos.results, info.details.original_language, locale)?.key ?? null;
 }
