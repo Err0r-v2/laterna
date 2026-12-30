@@ -9,9 +9,11 @@ import { SEEDS_PATH, TV_PATH } from "@/lib/media-paths";
 const m = vi.hoisted(() => ({
   disk: new Map<string, { ino: number; size: number }>(),
   torrents: [] as { hash: string; name: string; category: string; size: number; content_path: string; save_path: string }[],
-  history: [] as { downloadId?: string; episode?: { seasonNumber: number } }[],
+  history: [] as { downloadId?: string; episodeId?: number }[],
   queue: [] as { episodeId?: number; seasonNumber?: number }[],
   requests: [] as { id: number; seasons?: { seasonNumber: number }[] }[],
+  historyDown: false,
+  gone: [] as number[],
   calls: [] as string[],
   put: vi.fn(),
   monitor: vi.fn(),
@@ -28,9 +30,12 @@ vi.mock("@/lib/clients/radarr", () => ({ radarr: {} }));
 vi.mock("@/lib/clients/sonarr", () => ({
   sonarr: {
     getSeriesById: async () => ({ id: 5, title: "Serie", path: S, tmdbId: 8, monitored: true, seasons: [1, 2, 3].map((seasonNumber) => ({ seasonNumber, monitored: true })) }),
-    getSeriesHistory: async () => m.history,
+    getSeriesHistory: async () => {
+      if (m.historyDown) throw new Error("historique illisible");
+      return m.history;
+    },
     getEpisodeFiles: async () =>
-      [1, 2, 3].flatMap((s) => [1, 2].map((e) => ({ id: s * 10 + e, seriesId: 5, seasonNumber: s, relativePath: "", path: `${S}/S0${s}E0${e}.mkv`, size: 100 }))),
+      [1, 2, 3].filter((s) => !m.gone.includes(s)).flatMap((s) => [1, 2].map((e) => ({ id: s * 10 + e, seriesId: 5, seasonNumber: s, relativePath: "", path: `${S}/S0${s}E0${e}.mkv`, size: 100 }))),
     getEpisodes: async () => [1, 2, 3].flatMap((s) => [1, 2].map((e) => ({ id: s * 100 + e, seasonNumber: s, monitored: e === 1 }))),
     getQueueForSeries: async () => m.queue,
     updateSeries: m.put,
@@ -79,7 +84,7 @@ function torrent(letter: string, name: string, files: Record<string, string | nu
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(m, { torrents: [], history: [], queue: [], requests: [], calls: [] });
+  Object.assign(m, { torrents: [], history: [], queue: [], requests: [], calls: [], historyDown: false, gone: [] });
   m.put.mockImplementation(async (_id, body: { seasons: { seasonNumber: number; monitored: boolean }[] }) => void m.calls.push(`suivi ${body.seasons.filter((s) => s.monitored).map((s) => s.seasonNumber)}`));
   m.monitor.mockImplementation(async (ids: number[], on: boolean) => void m.calls.push(`episodes ${ids} ${on}`));
   m.deleteFiles.mockImplementation(async (ids: number[]) => void m.calls.push(`fichiers ${ids}`));
@@ -114,11 +119,50 @@ describe("le plan de quelques saisons", () => {
   it("sans fichier commun, l'historique décide : un pack qui a servi une autre saison reste", async () => {
     torrent("c", "Pack", { "1.mkv": null });
     torrent("d", "Saison 1", { "1.mkv": null });
-    const line = (letter: string, seasonNumber: number) => ({ downloadId: letter.repeat(40).toUpperCase(), episode: { seasonNumber } });
+    const line = (letter: string, seasonNumber: number) => ({ downloadId: letter.repeat(40).toUpperCase(), episodeId: seasonNumber * 100 + 1 });
     m.history = [line("c", 1), line("c", 2), line("d", 1)];
     const p = await plan([1]);
     expect(p.torrents.map((t) => [t.hash[0], t.why])).toEqual([["d", "historique"]]);
     expect(p.skipped).toMatchObject([{ name: "Pack", reason: "autre saison" }]);
+  });
+
+  it("un torrent par épisode : tous ceux de la saison partent, remplacés compris, et aucun d'une autre", async () => {
+    const line = (letter: string, episodeId: number) => ({ downloadId: letter.repeat(40).toUpperCase(), episodeId });
+    // Le contenu d'un torrent d'un seul épisode est le fichier lui-même, sans dossier.
+    const single = (letter: string, name: string, library: string | null) => {
+      const content = `${SEEDS_PATH}/tv/${name}`;
+      m.torrents.push({ hash: letter.repeat(40), name, category: "tv", size: 1, content_path: content, save_path: path.dirname(content) });
+      m.disk.set(content, library ? m.disk.get(`${S}/${library}`)! : { ino: 900 + m.disk.size, size: 100 });
+    };
+    single("a", "x.S01E01.mkv", "S01E01.mkv");
+    single("b", "x.S01E02.mkv", "S01E02.mkv");
+    single("c", "x.S01E02.vieux.mkv", null);
+    single("d", "x.S02E01.mkv", "S02E01.mkv");
+    m.history = [line("a", 101), line("b", 102), line("c", 102), line("d", 201)];
+    const p = await plan([1]);
+    expect(p.torrents.map((t) => t.hash[0]).sort()).toEqual(["a", "b", "c"]);
+    expect(p.skipped).toEqual([]);
+    expect(p.freedBytesEstimate).toBe(300);
+  });
+
+  it("les saisons d'un même pack supprimées l'une après l'autre : la dernière l'emporte", async () => {
+    torrent("a", "S01-S02", { "1.mkv": "S01E01.mkv", "2.mkv": "S02E01.mkv" });
+    m.history = [101, 201].map((episodeId) => ({ downloadId: "A".repeat(40), episodeId }));
+    expect((await plan([1])).skipped).toMatchObject([{ reason: "autre saison" }]);
+    // La saison 1 est partie de la bibliothèque ; ses octets vivent encore dans le pack.
+    m.gone = [1];
+    for (const e of [1, 2]) m.disk.delete(`${S}/S01E0${e}.mkv`);
+    const p = await plan([2]);
+    expect(p.torrents.map((t) => t.hash[0])).toEqual(["a"]);
+    expect(p.freedBytesEstimate).toBe(300);
+  });
+
+  it("un épisode que Sonarr ne connaît plus retient le torrent ; sans historique lisible, rien n'est proposé", async () => {
+    torrent("a", "S01", { "1.mkv": null });
+    m.history = [101, 999].map((episodeId) => ({ downloadId: "A".repeat(40), episodeId }));
+    expect((await plan([1])).torrents).toEqual([]);
+    m.historyDown = true;
+    await expect(plan([1])).rejects.toThrow(/historique/);
   });
 
   it("une vidéo au nom voisin n'est jamais prise pour un accompagnement", async () => {

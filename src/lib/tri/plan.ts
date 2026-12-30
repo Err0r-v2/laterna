@@ -275,10 +275,10 @@ export function buildPlan(input: PlanInput): TriPlan {
   };
 }
 
-type HistoryLine = { downloadId?: string; episode?: { seasonNumber?: number } };
+type HistoryLine = { downloadId?: string; episodeId?: number };
 
 /** Ce que Sonarr et Jellyseerr savent des saisons choisies, relu à l'instant. */
-async function seasonScope(seriesId: number, title: string, tmdbId: number | undefined, seasons: number[]): Promise<Omit<SeasonScope, "otherHashes">> {
+async function seasonScope(seriesId: number, title: string, tmdbId: number | undefined, seasons: number[]): Promise<Omit<SeasonScope, "otherHashes"> & { seasonOf: ReadonlyMap<number, number>; present: ReadonlySet<number> }> {
   const chosen = new Set(seasons);
   const [files, episodes, queue] = await Promise.all([sonarr.getEpisodeFiles(seriesId), sonarr.getEpisodes(seriesId), sonarr.getQueueForSeries(seriesId)]);
   const mine = files.filter((f) => chosen.has(f.seasonNumber));
@@ -299,6 +299,8 @@ async function seasonScope(seriesId: number, title: string, tmdbId: number | und
   }
   return {
     seasons,
+    seasonOf,
+    present: new Set(files.map((f) => f.seasonNumber)),
     files: mine.map((f) => ({ id: f.id, path: localPath(f.path!), size: f.size })),
     downloading: [...downloading].sort((a, b) => a - b),
     jellyseerrRequestIds,
@@ -333,18 +335,27 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   const [torrents, history] = withTorrents
     ? await Promise.all([
         qbittorrent.getTorrents(),
-        (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as HistoryLine[]),
+        (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch((e) => {
+          // Pour des saisons, l'historique protège aussi les packs dont les fichiers ne sont pas liés : sans lui, rien ne part.
+          if (scope) throw e;
+          return [] as HistoryLine[];
+        }),
       ])
     : [[], []];
   const hashesOf = (lines: readonly HistoryLine[]) =>
     new Set<string>(lines.map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h)));
   if (scope) {
-    // Une ligne dont la saison n'est pas dite compte pour une autre : dans le doute, le torrent reste.
+    // `history/series` ne rend que le numéro de l'épisode, même avec `includeEpisode` (Sonarr 4.0.20) : la saison
+    // se lit dans la liste des épisodes. Un épisode inconnu compte pour une autre : dans le doute, le torrent reste.
+    // Une saison qui n'a plus aucun fichier ne retient rien : supprimées l'une après l'autre, les saisons d'un même
+    // pack l'auraient sinon gardé pour toujours, chacune au nom de la précédente.
+    const { seasonOf, present, ...rest } = scope;
     const chosen = new Set(scope.seasons);
-    const isMine = (h: HistoryLine) => h.episode?.seasonNumber !== undefined && chosen.has(h.episode.seasonNumber);
-    const lines = history as HistoryLine[];
-    const only: SeasonScope = { ...scope, otherHashes: hashesOf(lines.filter((h) => !isMine(h))) };
-    return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes: hashesOf(lines.filter(isMine)), index, requests: 0, jellyseerrMediaId: null, only });
+    const lines = (history as HistoryLine[]).map((h) => ({ ...h, season: h.episodeId === undefined ? undefined : seasonOf.get(h.episodeId) }));
+    const mine = lines.filter((h) => h.season !== undefined && chosen.has(h.season));
+    const others = lines.filter((h) => h.season === undefined || (!chosen.has(h.season) && present.has(h.season)));
+    const only: SeasonScope = { ...rest, otherHashes: hashesOf(others) };
+    return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes: hashesOf(mine), index, requests: 0, jellyseerrMediaId: null, only });
   }
   const historyHashes = hashesOf(history as HistoryLine[]);
   // La collecte ne connaît le média Jellyseerr que par une demande. Un titre ajouté directement dans Radarr

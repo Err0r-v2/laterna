@@ -11402,6 +11402,10 @@ la série de Sonarr, et sa suite reste suivie. Une liste de saisons illisible re
 
 - **Ce qui part** se lit au fichier d'épisode de Sonarr, jamais au dossier : une série peut tenir dans un seul. Un torrent qui
   contient aussi une saison gardée reste (même inode, ou historique d'une autre saison), et sa place n'est pas annoncée rendue.
+  L'historique de Sonarr (`history/series`) ne donne que l'`episodeId`, jamais l'épisode, même avec `includeEpisode` : la saison
+  se lit dans la liste des épisodes. Lue dans la ligne, elle manquait toujours, et presque aucun torrent ne partait (essai à
+  blanc sur une vraie bibliothèque, 30/12/2026). Une saison qui n'a plus de fichier ne retient rien : les saisons d'un pack
+  supprimées une à une l'auraient gardé pour toujours. Historique illisible : pas de plan par saison.
 - **Le suivi s'arrête avant d'effacer**, saison puis épisodes ; si Sonarr refuse, rien ne part, sinon il reprendrait les fichiers.
   Un téléchargement en cours de ces saisons bloque la confirmation : il les ramènerait.
 - **Jellyseerr** ne perd que les demandes qui ne portent que sur ces saisons. Il peut les dire « disponibles » jusqu'à sa prochaine
