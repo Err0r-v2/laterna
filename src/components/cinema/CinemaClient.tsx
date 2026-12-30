@@ -568,6 +568,28 @@ export function CinemaClient() {
   const [heroFocus, setHeroFocus] = useState<HeroFocus | null>(null);
   /** Le focus rendu à une carte quittée à la souris ne désigne rien — voir `leftByMouse`. */
   const givingFocusBack = useRef(false);
+  /**
+   * Celui que le navigateur rend en revenant d'un autre onglet, ou d'une autre application, non plus (30/12/2026) :
+   * la carte d'une fiche refermée le garde sous le carrousel, et à chaque retour elle prenait la bannière, puis sa
+   * bande-annonce partait. En capture, donc avant le `onFocus` de la carte ; le même élément seulement.
+   */
+  useEffect(() => {
+    let held: Element | null = null;
+    const left = () => (held = document.activeElement);
+    const before = (e: FocusEvent) => {
+      if (e.target === held) givingFocusBack.current = true;
+      held = null;
+    };
+    const after = () => (givingFocusBack.current = false);
+    window.addEventListener("blur", left);
+    window.addEventListener("focusin", before, true);
+    window.addEventListener("focusin", after);
+    return () => {
+      window.removeEventListener("blur", left);
+      window.removeEventListener("focusin", before, true);
+      window.removeEventListener("focusin", after);
+    };
+  }, []);
   const [focusedItem, setFocusedItem] = useState<CinemaMovie | null>(null);
   /**
    * Le clavier est dans la bannière (« Lire », « Plus d'infos ») : elle ne tourne plus (08/10/2026).
@@ -813,6 +835,9 @@ export function CinemaClient() {
   if (mediaType !== seenMediaType) {
     setSeenMediaType(mediaType);
     setTabSwitched(true);
+    // Changer d'onglet et y revenir retrouve le carrousel, comme quitter l'accueil (`homeLeft`, 30/12/2026).
+    setFocusedItem(null);
+    setSeriesFocusedItem(null);
   }
   // L'onglet quitté reste monté, caché et inerte : au retour, rien n'est reconstruit. Voir
   // `keptTabs.ts`. Le fondu du changement d'onglet ne joue que sur le volet affiché.
@@ -836,7 +861,8 @@ export function CinemaClient() {
     activeHeroKey,
     activeHeroItem?.trailerKey ? activeHeroItem.jellyfinItemId : null,
     gridOnTop && playback.mode === "closed",
-    focusedItem === null && seriesFocusedItem === null,
+    // La sorte montrée, et elle seule : l'affiche choisie de l'autre faisait passer le carrousel pour une affiche.
+    (heroKind === "movies" ? focusedItem : seriesFocusedItem) !== null,
     heroTrailer
   );
 

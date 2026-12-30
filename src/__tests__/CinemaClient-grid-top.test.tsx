@@ -79,6 +79,12 @@ vi.mock("@/components/cinema/CinemaHero", () => ({
   HeroBannerControls: () => null,
   HeroPager: () => null,
 }));
+// Ce que l'écran dit de la bannière : une affiche choisie, ou le carrousel.
+const trailerChosen = vi.hoisted(() => ({ last: null as boolean | null }));
+vi.mock("@/lib/trailers/useHeroTrailer", async (original) => ({
+  ...(await original<typeof import("@/lib/trailers/useHeroTrailer")>()),
+  useHeroTrailerTarget: (_key: unknown, _item: unknown, _onScreen: unknown, chosen: boolean) => ((trailerChosen.last = chosen), null),
+}));
 vi.mock("@/components/cinema/CinemaSeriesHero", () => ({ CinemaSeriesHero: () => null }));
 
 /**
@@ -416,6 +422,34 @@ describe("quitter l'accueil et y revenir retrouve le carrousel", () => {
     await covered();
     act(() => cinemaNavigate({ browse: null }));
     expect(hero()).toBe("Premier");
+  });
+
+  it("après l'autre onglet, dont le carrousel ne passe pas pour l'affiche survolée ici", () => {
+    render(<CinemaClient />);
+    expect(trailerChosen.last).toBe(false);
+    choose(false);
+    expect(trailerChosen.last).toBe(true);
+    act(() => cinemaNavigate({ tab: "series" }, "replace"));
+    expect(trailerChosen.last).toBe(false);
+    act(() => cinemaNavigate({ tab: "movies" }, "replace"));
+    expect(hero()).toBe("Premier");
+    expect(trailerChosen.last).toBe(false);
+  });
+
+  it("après un autre onglet du navigateur, qui rend le focus à la carte cliquée", async () => {
+    render(<CinemaClient />);
+    const card = choose(false);
+    fireEvent.click(card);
+    await covered();
+    await closeTop("Deuxième");
+    expect(document.activeElement).toBe(card);
+    act(() => void window.dispatchEvent(new FocusEvent("blur")));
+    fireEvent.focusIn(card);
+    expect(hero()).toBe("Premier");
+    expect(trailerChosen.last).toBe(false);
+    // Une fois revenu, la désigner vraiment marche toujours.
+    fireEvent.focusIn(card);
+    expect(hero()).toBe("Deuxième");
   });
 
   it("pas aux flèches : la bannière suit la carte qui a le focus", async () => {

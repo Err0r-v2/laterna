@@ -201,20 +201,20 @@ describe("le son de la bannière", () => {
 });
 
 describe("quel titre joue", () => {
-  const choose = (over: Partial<{ key: string | null; itemId: string | null; onScreen: boolean; spotlight: boolean }> = {}) => {
-    const { key, itemId, onScreen, spotlight } = { key: "f1", itemId: "film1", onScreen: true, spotlight: false, ...over };
+  const choose = (over: Partial<{ key: string | null; itemId: string | null; onScreen: boolean; chosen: boolean }> = {}) => {
+    const { key, itemId, onScreen, chosen } = { key: "f1", itemId: "film1", onScreen: true, chosen: true, ...over };
     return renderHook(
-      (props: { key: string | null; spotlight: boolean }) => {
+      (props: { key: string | null; chosen: boolean }) => {
         const hero = useHeroTrailer();
-        return { hero, target: useHeroTrailerTarget(props.key, itemId, onScreen, props.spotlight, hero) };
+        return { hero, target: useHeroTrailerTarget(props.key, itemId, onScreen, props.chosen, hero) };
       },
-      { initialProps: { key, spotlight } },
+      { initialProps: { key, chosen } },
     );
   };
 
-  it("laisse le visuel de « À la une » plus longtemps que celui d'une affiche choisie", () => {
+  it("celui d'une affiche choisie, jamais celui du carrousel, qui tourne seul (30/12/2026)", () => {
     expect(choose().result.current.target).toEqual({ key: "f1", itemId: "film1", delayMs: 2000, subtitles: false });
-    expect(choose({ spotlight: true }).result.current.target?.delayMs).toBe(4000);
+    expect(choose({ chosen: false }).result.current.target).toBeNull();
   });
 
   it("demande les sous-titres quand l'installation en prépare et que l'appareil ne les a pas coupés", () => {
@@ -237,14 +237,12 @@ describe("quel titre joue", () => {
     expect(choose().result.current.target).toBeNull();
   });
 
-  it("ne repart pas une fois finie ; un autre titre la libère, « À la une » non", () => {
+  it("ne repart pas une fois finie ; un autre titre la libère", () => {
     const { result, rerender } = choose();
     act(() => result.current.hero.finish("f1"));
     expect(result.current.target).toBeNull();
-    rerender({ key: "f2", spotlight: false });
-    rerender({ key: "f1", spotlight: false });
+    rerender({ key: "f2", chosen: true });
+    rerender({ key: "f1", chosen: true });
     expect(result.current.target).not.toBeNull();
-    rerender({ key: "f1", spotlight: true });
-    expect(result.current.target).toBeNull();
   });
 });

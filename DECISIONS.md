@@ -12550,8 +12550,13 @@ part, avec des commandes écrites pour elle : refusée des deux côtés. `Player
 sens que pour un film (pistes, chapitres, menu ⋮) et ne demande rien au serveur sur ce film. Sur un petit écran, le cadre prend tout
 l'écran : les commandes n'y tiendraient pas.
 
-**La bannière.** Une affiche survolée ou choisie aux flèches joue 2 s après au plus tôt, dès que la copie est prête (950 ms d'abord, jugé trop pressé) ; « À la une »
-laisse son visuel 4 s, et sa rotation attend la fin. Un seul bouton, le son : coupé au départ, puis le choix tient sur l'appareil
+**La bannière.** Une affiche survolée ou choisie aux flèches joue 2 s après au plus tôt, dès que la copie est prête (950 ms d'abord, jugé trop pressé), et le carrousel attend la fin.
+
+**Jamais depuis le carrousel** (30/12/2026, demandé) : il tourne seul, personne n'a rien choisi. Il jouait après 4 s, et une affiche survolée dans
+l'autre onglet le faisait passer pour elle. Changer d'onglet efface donc aussi l'aperçu. Et revenir d'un autre onglet du navigateur
+ne désigne rien : il rend le focus à la dernière carte cliquée, qui prenait la bannière (`givingFocusBack`).
+
+Un seul bouton, le son : coupé au départ, puis le choix tient sur l'appareil
 (`cine:trailer-sound`). Le navigateur peut refuser le son avant un premier geste sur la page : elle joue muette et le son revient à ce
 geste, sans perdre le choix. Un bouton « Agrandir » a existé quelques heures, retiré sur demande : la fiche a déjà le popup.
 - *Elle n'apparaît qu'en mouvement, d'une coupe franche*, sur un fond tiré du plan lui-même. Un fondu laissait voir l'affiche à travers
@@ -12564,7 +12569,7 @@ geste, sans perdre le choix. Un bouton « Agrandir » a existé quelques heures,
   et chaque affiche traversée en chemin changeait de titre. Rien ne bouge donc sous une souris en route vers la bannière ou posée sur
   un de ses boutons, et pendant qu'une bande-annonce joue, une affiche ne prend la bannière que si l'on s'y arrête 0,3 s
   (`requireDwell`, dans le même gestionnaire de survol que §71).
-- *Une fois par titre.* Finie, elle ne repart qu'après un autre titre ; dans « À la une », jamais deux fois par séance.
+- *Une fois par titre.* Finie, elle ne repart qu'après un autre titre.
 - *Rien* sous un écran d'accueil ou une annonce (ils couvrent la page sans changer d'adresse), page cachée, avec « moins de
   mouvement » ou l'économie de données.
 
