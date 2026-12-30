@@ -18,7 +18,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ item
   try {
     const key = await trailerKeyFor(req, itemId);
     if (key instanceof Response) return key;
-    const facts = key && config.trailers.enabled ? await ensureTrailer(key, req.signal) : null;
+    // `home` : la TV, qui la joue d'elle-même dans l'affiche choisie. Le site lit ce réglage avant de demander.
+    const wanted = config.trailers.enabled && (config.trailers.banner || !req.nextUrl.searchParams.has("home"));
+    const facts = key && wanted ? await ensureTrailer(key, req.signal) : null;
     // La clé dans l'adresse ne sert qu'au cache du navigateur : une autre vidéo, une autre adresse.
     if (facts) return answer({ state: "ready", src: `/api/cinema/trailer/${itemId}?v=${key}`, ...facts });
     return answer({ state: "unavailable", gone: key !== null && trailerGone(key) });

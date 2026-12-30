@@ -94,8 +94,9 @@ stays drawn under the one above it.
 ## Trailers
 
 The app plays its own copy (DECISIONS §217): `/api/cinema/trailer/<item>/ready` fetches and analyses it, then the same path
-without `/ready` serves the bytes by range. Two players share that answer: `TrailerModal` (the popup, under the film's
-`PlayerControls` in `trailer` mode) and `HeroTrailer` (the desktop banner). Three things to keep:
+without `/ready` serves the bytes by range. Three players share that answer: `TrailerModal` (the popup, under the film's
+`PlayerControls` in `trailer` mode), `HeroTrailer` (the desktop banner) and `clipIn` in `public/tv/app.js` (the selected poster on the
+TV). Four things to keep:
 
 - **Nothing of the still may show through or around the moving picture**: it cuts in once `playing` fires, over an opaque
   background drawn from the video itself, and freezes on its way out until the next still has faded in.
@@ -103,6 +104,8 @@ without `/ready` serves the bytes by range. Two players share that answer: `Trai
   objects there). A new surface covering the home without changing its address needs `aria-modal="true"`: that is what holds
   the trailer back.
 - **The browser names a title, never a video.** YouTube's player lives in `TrailerModal` only.
+- **Nothing moves under a mouse on its way to the banner's button**: `useWideBanner` waits for the mouse to stop on the rows, and
+  `requireDwell` (`pointerHover.ts`) keeps a poster merely crossed from taking the banner while a trailer plays.
 
 ## The sheet lifecycle
 

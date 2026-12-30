@@ -226,7 +226,10 @@ describe("proxy — inventaire des lectures d'un compte ordinaire", () => {
     // 27/12/2026 : la TV lisait les épisodes par `/api/jellyfin/series/<id>/episodes`, réservée à la gestion. Tout
     // marchait en administrateur ; un compte ordinaire voyait « Action réservée à l'administrateur » sur chaque série.
     const { proxy } = await import("@/proxy");
-    const demandes = tvRequests(fs.readFileSync("public/tv/app.js", "utf8"));
+    const source = fs.readFileSync("public/tv/app.js", "utf8");
+    // La bande-annonce part par `XMLHttpRequest`, seul à pouvoir s'abandonner sur ce moteur.
+    expect(source).toContain('request.open("GET", "/api/cinema/trailer/" + encodeURIComponent(id) + "/ready?home=1")');
+    const demandes = [...tvRequests(source), "GET /api/cinema/trailer/x1/ready", "GET /api/cinema/trailer/x1"];
     expect(demandes).toContain("GET /api/cinema/series/x1/episodes");
     expect(demandes).toContain("DELETE /api/watchlist");
     const refusees: string[] = [];

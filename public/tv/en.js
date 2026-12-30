@@ -52,6 +52,7 @@ window.LaternaEnglish = {
   "Couleur": "Color", "Blanc": "White", "Jaune": "Yellow", "Fond": "Background", "Ombre": "Shadow", "Boîte": "Box", "Aucun": "None",
   "Cette piste est indisponible.": "This track is unavailable.", "Fermer": "Close", "Désactivés": "Off", "Piste ": "Track ",
   "Qualité": "Quality", "Automatique": "Automatic", "S’adapte si la connexion est trop lente": "Adapts if the connection is too slow",
+  "Bandes-annonces avec le son": "Trailers with sound", "Bandes-annonces sans le son": "Trailers without sound",
   "Originale": "Original", "Toujours le fichier d’origine": "Always the original file",
   "Version originale": "Original", "Audiodescription": "Audio description", "Commentaire": "Commentary", "Stéréo": "Stereo",
   "Forcés": "Forced", "Malentendants": "SDH", " (Amérique latine)": " (Latin America)",

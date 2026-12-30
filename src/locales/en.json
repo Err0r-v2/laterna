@@ -2959,7 +2959,6 @@
       "unavailable": "Details for this film are not available right now.",
       "unavailableEpisode": "Details for this episode are not available right now."
     },
-    "trailerExpand": "Enlarge the trailer",
     "trailerUnavailable": "The trailer can't be played right now. Try again later."
   },
   "services": {
@@ -3601,7 +3600,7 @@
       "ASK_PERSON_ENABLED": "Questions about a person: in the panel of an “On screen” actor, up to two suggested questions “How is X connected to Y?” with the other characters in the scene (no free input)",
       "SOFAR_ENABLED": "“So far”: in the panel of an “On screen” actor, two sentences on what their character has done so far",
       "TRAILERS_ENABLED": "Play trailers in the app",
-      "TRAILERS_BANNER": "Play them in the home banner",
+      "TRAILERS_BANNER": "Play them on the home page",
       "TRAILERS_FALLBACK": "Open YouTube when playback fails",
       "TRAILERS_QUALITY": "Maximum resolution",
       "TRAILERS_ON_ARRIVAL": "Download the trailer as soon as a film or series arrives",
@@ -3832,7 +3831,7 @@
       "hint": "Played in the app, without going through YouTube.",
       "playTitle": "Playback",
       "playWhy": "The trailer opens over the title's page, in the same player as films. Turned off, YouTube's player takes its place.",
-      "bannerNote": "Starts without sound. Stays off for anyone who asked for less motion or to save data.",
+      "bannerNote": "In the banner on a computer, without sound at first; in the selected poster on a TV. Off for anyone who asked for less motion.",
       "serverTitle": "On the server",
       "serverWhy": "YouTube changes often, and yt-dlp has to keep up to go on reading it.",
       "status": {

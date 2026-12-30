@@ -2959,7 +2959,6 @@
       "unavailable": "Los detalles de esta película no están disponibles por ahora.",
       "unavailableEpisode": "Los detalles de este episodio no están disponibles por ahora."
     },
-    "trailerExpand": "Ampliar el tráiler",
     "trailerUnavailable": "El tráiler no se puede reproducir por ahora. Inténtalo más tarde."
   },
   "services": {
@@ -3601,7 +3600,7 @@
       "ASK_PERSON_ENABLED": "Preguntas sobre una persona: en el panel de un actor de «En pantalla», hasta dos preguntas propuestas «¿Qué relación tiene X con Y?» con los demás personajes de la escena (sin campo libre)",
       "SOFAR_ENABLED": "«Hasta ahora»: en el panel de un actor de «En pantalla», dos frases sobre lo que su personaje ha hecho hasta ahora",
       "TRAILERS_ENABLED": "Reproducir los tráileres en la aplicación",
-      "TRAILERS_BANNER": "Reproducirlos en el banner de inicio",
+      "TRAILERS_BANNER": "Reproducirlos en el inicio",
       "TRAILERS_FALLBACK": "Abrir YouTube cuando falle la reproducción",
       "TRAILERS_QUALITY": "Resolución máxima",
       "TRAILERS_ON_ARRIVAL": "Descargar el tráiler en cuanto llega una película o una serie",
@@ -3832,7 +3831,7 @@
       "hint": "Se reproducen en la aplicación, sin pasar por YouTube.",
       "playTitle": "Reproducción",
       "playWhy": "El tráiler se abre sobre la ficha, en el mismo reproductor que las películas. Desactivado, lo sustituye el reproductor de YouTube.",
-      "bannerNote": "Empieza sin sonido. No se reproduce para quien pidió menos movimiento o ahorrar datos.",
+      "bannerNote": "En el banner en el ordenador, sin sonido al principio; en el póster elegido en la tele. Nada para quien pidió menos movimiento.",
       "serverTitle": "En el servidor",
       "serverWhy": "YouTube cambia a menudo, y yt-dlp tiene que seguirle el ritmo para poder leerlo.",
       "status": {

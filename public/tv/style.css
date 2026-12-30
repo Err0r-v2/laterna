@@ -396,3 +396,7 @@ u { text-decoration: none }
 #panel.story div { outline: 0; width: 56vw }
 #panel.story h1 { font-size: 3.2vw; font-weight: 650; margin-bottom: 1.6vw }
 #panel.story span { display: block; font-size: 1.75vw; line-height: 2.75vw; color: #eceef2 }
+/* La bande-annonce dans l'affiche choisie : à la place exacte de l'image, montrée d'un coup, en mouvement. */
+.row video { position: absolute; border-radius: inherit; visibility: hidden }
+.row [data-clip] video { visibility: visible }
+.browse .row [data-clip]:after { height: 34% }

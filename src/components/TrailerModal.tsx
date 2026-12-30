@@ -35,13 +35,11 @@ type Screen = "waiting" | "playing" | "youtube" | "failed";
  * gestes, le même son retenu. Quand elle ne se lit pas (yt-dlp dépassé, titre sans fichier, option
  * coupée), le lecteur de YouTube dans la fenêtre d'origine, ou un message si le repli est coupé.
  */
-export function TrailerModal({ itemId, youtubeKey, title, startAt, onClose }: {
+export function TrailerModal({ itemId, youtubeKey, title, onClose }: {
   /** Le titre chez Jellyfin ; absent (pas encore dans la bibliothèque), le lecteur de YouTube. */
   itemId?: string;
   youtubeKey: string;
   title: string;
-  /** Agrandie depuis la bannière : elle reprend où elle en était, au lieu de recommencer. */
-  startAt?: number;
   onClose: () => void;
 }) {
   const t = useT();
@@ -178,7 +176,7 @@ export function TrailerModal({ itemId, youtubeKey, title, startAt, onClose }: {
           <video
             ref={videoRef}
             playsInline
-            src={trailer ? `${trailer.src}#t=${startAt ?? trailer.start}` : undefined}
+            src={trailer ? `${trailer.src}#t=${trailer.start}` : undefined}
             // Sur téléphone, la fiche reste derrière : les bandes noires du fichier y feraient deux traits.
             style={trailer?.bars ? { clipPath: `inset(${trailer.bars * 100}% 0)` } : undefined}
             className={`h-full w-full object-contain max-sm:absolute max-sm:top-1/2 max-sm:h-auto max-sm:-translate-y-1/2 ${shown ? "" : "opacity-0"}`}

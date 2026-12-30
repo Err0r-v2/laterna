@@ -9,7 +9,6 @@ import { HeroBackdrop } from "@/components/cinema/HeroBackdrop";
 import { HeroTrailer, HeroTrailerControls } from "@/components/cinema/HeroTrailer";
 import { useHeroTrailer, useHeroTrailerTarget } from "@/lib/trailers/useHeroTrailer";
 import { useWideBanner } from "@/lib/trailers/useWideBanner";
-import { TrailerModal } from "@/components/TrailerModal";
 import { ActionSheet } from "@/components/ActionSheet";
 import { useLongPress } from "@/lib/useLongPress";
 import { useRemoveFromResume } from "@/lib/useRemoveFromResume";
@@ -399,7 +398,7 @@ export function CinemaClient() {
   const [resumeMenu, setResumeMenu] = useState<{ id: string; title: string; poster: string | null } | null>(null);
   // La bande-annonce de la bannière, et le popup qu'elle ouvre (DECISIONS.md §217) : ouvert, il recouvre la grille.
   const heroTrailer = useHeroTrailer();
-  const gridOnTop = gridIsTop(route, playback.mode) && resumeMenu === null && !books.active && heroTrailer.popup === null;
+  const gridOnTop = gridIsTop(route, playback.mode) && resumeMenu === null && !books.active;
   // "replace": the tab is a filter on the screen you're already on, not a screen of its own —
   // Back from a title should return to the grid, not undo a tab switch.
   /**
@@ -842,7 +841,7 @@ export function CinemaClient() {
   const rowsPaneRef = useRef<HTMLDivElement>(null);
   const heroPaneRef = useRef<HTMLDivElement>(null);
   // Une bande-annonce joue et personne ne touche à rien : les rangées lui laissent l'écran (§217).
-  const bannerShift = useWideBanner(heroTrailer.playing, focusedItem !== null || seriesFocusedItem !== null, rowsPaneRef, heroTrailer.videoRef);
+  const bannerShift = useWideBanner(heroTrailer.playing, heroPaneRef, rowsPaneRef, heroTrailer.videoRef);
 
   const router = useRouter();
   const setSearchOpen = useCallback(
@@ -1328,13 +1327,12 @@ export function CinemaClient() {
             bande-annonce du titre, servie par nous (§217) : celle de YouTube en fond est restée
             supprimée, la CSP ne laisse passer que le cadre de la fenêtre « Bande-annonce ». */}
         <DebouncedHeroBackdrop src={activeHeroItem?.backdropUrl ?? null} heroKey={activeHeroKey} />
-        <HeroTrailer target={heroTrailerTarget} muted={heroTrailer.muted} wide={bannerShift > 0} videoRef={heroTrailer.videoRef} onShown={heroTrailer.setPlaying} onEnded={heroTrailer.finish} />
+        <HeroTrailer target={heroTrailerTarget} muted={heroTrailer.muted} wide={bannerShift > 0} videoRef={heroTrailer.videoRef} onSilenced={heroTrailer.onSilenced} onShown={heroTrailer.setPlaying} onEnded={heroTrailer.finish} />
         <div data-hero-veil="" className="absolute inset-0 bg-linear-to-r from-ink/85 via-ink/35 to-transparent" />
         <div data-hero-veil="wide" className="absolute inset-0" />
         <div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-b from-transparent to-ink" />
       </div>
 
-      {heroTrailer.popup && <TrailerModal {...heroTrailer.popup} onClose={heroTrailer.closePopup} />}
 
       {/* Split-screen TV layout: the top pane is a live, non-scrolling preview of whatever card
           has focus (never scrolls away — that's the "sticky" ask) and the bottom pane is its own
@@ -1409,11 +1407,10 @@ export function CinemaClient() {
             if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setBannerEngaged(false);
           }}
         >
-          {heroTrailer.playing !== null && heroTrailer.playing === activeHeroKey && activeHeroItem?.trailerKey && (
+          {heroTrailer.playing !== null && heroTrailer.playing === activeHeroKey && (
             <HeroTrailerControls
               muted={heroTrailer.muted}
               onMute={heroTrailer.toggleMuted}
-              onExpand={() => heroTrailer.expand(activeHeroKey, activeHeroItem.jellyfinItemId, activeHeroItem.trailerKey!, activeHeroItem.title)}
             />
           )}
           {heroKind === "movies"

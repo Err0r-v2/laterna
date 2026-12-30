@@ -174,7 +174,7 @@ Set in the app: **Management → Configuration → Casting and offline**. Applie
 | `OFFLINE_DOWNLOADS_FOR_EVERYONE` | `true` | `true`: every account can download for offline viewing. `false`: administrators only. |
 | `OFFLINE_SERVER_QUOTA_GB` | `50` | Room, in GB, the prepared copies may take in `data/offline/`. Past it, copies every device has fully fetched are deleted, oldest first; copies still being prepared or downloaded are never deleted, so the total can exceed it for a while. |
 | `TRAILERS_ENABLED` | `true` | Trailers play in the app: the server fetches them once from YouTube with yt-dlp and serves its own copy. `false`: the trailer button opens YouTube's player. |
-| `TRAILERS_BANNER` | `true` | Also play them, muted, in the banner of the desktop home page. |
+| `TRAILERS_BANNER` | `true` | Also play them on the home page: in the banner on a computer (muted at first), in the selected poster on a TV. |
 | `TRAILERS_FALLBACK` | `true` | Open YouTube's player when a trailer cannot be fetched. `false`: say it is unavailable. |
 | `TRAILERS_QUALITY` | `1080` | Highest definition fetched: `1080` or `720`. |
 | `TRAILERS_ON_ARRIVAL` | `true` | Fetch the trailer of a film or series soon after it arrives in the library, in the languages the accounts use. Titles already there are not fetched. |

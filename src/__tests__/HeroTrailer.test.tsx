@@ -29,10 +29,11 @@ const play = vi.fn(async () => {});
 const pause = vi.fn();
 const target = (n: number, delayMs = 950) => ({ key: `f${n}`, itemId: `film${n}`, delayMs });
 const onShown = vi.fn();
+const onSilenced = vi.fn();
 const onEnded = vi.fn();
 const videoRef = createRef<HTMLVideoElement>();
 const banner = (title: ReturnType<typeof target> | null, muted = true) => (
-  <HeroTrailer target={title} muted={muted} wide={false} videoRef={videoRef} onShown={onShown} onEnded={onEnded} />
+  <HeroTrailer target={title} muted={muted} wide={false} videoRef={videoRef} onSilenced={onSilenced} onShown={onShown} onEnded={onEnded} />
 );
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const states = () => [...document.querySelectorAll<HTMLElement>("[data-hero-trailer]")].map((e) => e.dataset.heroTrailer);
@@ -45,6 +46,7 @@ beforeEach(() => {
   lab.asked = [];
   onShown.mockReset();
   onEnded.mockReset();
+  onSilenced.mockReset();
   play.mockClear();
   pause.mockClear();
   Object.assign(HTMLMediaElement.prototype, { play, pause, load: vi.fn() });
@@ -57,7 +59,7 @@ afterEach(() => {
 });
 
 describe("la bande-annonce de la bannière", () => {
-  it("se prépare d'avance, part à 950 ms au plus tôt, et ne se montre qu'en mouvement", async () => {
+  it("se prépare d'avance, part après le délai demandé, et ne se montre qu'en mouvement", async () => {
     render(banner(target(1)));
     await wait(400);
     expect(lab.asked).toHaveLength(1);
@@ -148,6 +150,52 @@ describe("la bande-annonce de la bannière", () => {
     rerender(banner(target(1), false));
     expect(document.querySelector("video")!.muted).toBe(false);
   });
+
+  it("joue muet quand le navigateur refuse le son, et le dit", async () => {
+    play.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    render(banner(target(1), false));
+    await wait(1000);
+    expect(onSilenced).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("video")!.muted).toBe(true);
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("le son de la bannière", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("est coupé au départ, et le choix survit à un rechargement", () => {
+    const first = renderHook(() => useHeroTrailer());
+    expect(first.result.current.muted).toBe(true);
+    act(() => first.result.current.toggleMuted());
+    first.unmount();
+    const second = renderHook(() => useHeroTrailer());
+    expect(second.result.current.muted).toBe(false);
+    act(() => second.result.current.toggleMuted());
+    second.unmount();
+    expect(renderHook(() => useHeroTrailer()).result.current.muted).toBe(true);
+  });
+
+  it("refusé par le navigateur, il revient au premier geste sans que le choix soit perdu", () => {
+    localStorage.setItem("cine:trailer-sound", "on");
+    const { result } = renderHook(() => useHeroTrailer());
+    act(() => result.current.onSilenced());
+    expect(result.current.muted).toBe(true);
+    fireEvent.pointerDown(document.body);
+    expect(result.current.muted).toBe(false);
+    expect(localStorage.getItem("cine:trailer-sound")).toBe("on");
+  });
+
+  it("refusé par le navigateur, le bouton du son le remet en un clic", () => {
+    localStorage.setItem("cine:trailer-sound", "on");
+    const { result } = renderHook(() => useHeroTrailer());
+    const button = document.body.appendChild(document.createElement("button"));
+    button.dataset.trailerSound = "";
+    act(() => result.current.onSilenced());
+    fireEvent.pointerDown(button);
+    act(() => result.current.toggleMuted());
+    expect(result.current.muted).toBe(false);
+  });
 });
 
 describe("quel titre joue", () => {
@@ -163,8 +211,8 @@ describe("quel titre joue", () => {
   };
 
   it("laisse le visuel de « À la une » plus longtemps que celui d'une affiche choisie", () => {
-    expect(choose().result.current.target).toEqual({ key: "f1", itemId: "film1", delayMs: 950 });
-    expect(choose({ spotlight: true }).result.current.target?.delayMs).toBe(2500);
+    expect(choose().result.current.target).toEqual({ key: "f1", itemId: "film1", delayMs: 2000 });
+    expect(choose({ spotlight: true }).result.current.target?.delayMs).toBe(4000);
   });
 
   it("ne joue rien : option coupée, moins de mouvement, autre écran, titre sans fichier", () => {

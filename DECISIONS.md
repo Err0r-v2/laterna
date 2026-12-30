@@ -12527,7 +12527,7 @@ pas concerné : seuls comptent des segments arrivés et acceptés.
 ## 217. La bande-annonce se lit ici : une copie gardée, le lecteur des films, la bannière (30/12/2026)
 
 **Règle.** Le serveur prend la bande-annonce une fois chez YouTube avec yt-dlp, la garde, et la sert comme n'importe quelle vidéo.
-Elle se lit à deux endroits : le popup du bouton « Bande-annonce », et la bannière de l'accueil du bureau. Quand la copie ne vient pas,
+Elle se lit à trois endroits : le popup du bouton « Bande-annonce », la bannière de l'accueil du bureau, et l'affiche choisie sur la TV. Quand la copie ne vient pas,
 le lecteur de YouTube la remplace, dans le même popup.
 
 **Le popup garde la fiche derrière lui, et porte les commandes du lecteur de films.** Une première version l'ouvrait dans un écran à
@@ -12535,15 +12535,21 @@ part, avec des commandes écrites pour elle : refusée des deux côtés. `Player
 sens que pour un film (pistes, chapitres, menu ⋮) et ne demande rien au serveur sur ce film. Sur un petit écran, le cadre prend tout
 l'écran : les commandes n'y tiendraient pas.
 
-**La bannière.** Une affiche survolée ou choisie aux flèches joue 950 ms après au plus tôt, dès que la copie est prête ; « À la une »
-laisse son visuel 2,5 s, et sa rotation attend la fin. Muette au départ.
+**La bannière.** Une affiche survolée ou choisie aux flèches joue 2 s après au plus tôt, dès que la copie est prête (950 ms d'abord, jugé trop pressé) ; « À la une »
+laisse son visuel 4 s, et sa rotation attend la fin. Un seul bouton, le son : coupé au départ, puis le choix tient sur l'appareil
+(`cine:trailer-sound`). Le navigateur peut refuser le son avant un premier geste sur la page : elle joue muette et le son revient à ce
+geste, sans perdre le choix. Un bouton « Agrandir » a existé quelques heures, retiré sur demande : la fiche a déjà le popup.
 - *Elle n'apparaît qu'en mouvement, d'une coupe franche*, sur un fond tiré du plan lui-même. Un fondu laissait voir l'affiche à travers
   le film. En partant, elle se fige le temps que le visuel suivant soit là, sinon l'ancien reparaissait un instant.
 - *Elle prend l'écran quand on ne touche plus à rien* (`useWideBanner`, 30/12/2026) : les rangées couvraient la moitié de l'image.
   Après 1,5 s, elles descendent avec le texte jusqu'au bas de l'image, sans quitter l'écran ; le synopsis et le voile de gauche
-  s'effacent. Molette, touche, ou souris vers les affiches : tout revient, plus vite. Sur « À la une », la souris peut aller aux
-  boutons sans que rien ne bouge sous elle. Un décalage, pas une mise en page : le défilement des rangées n'en sait rien.
-- *Une fois par titre.* Finie ou agrandie, elle ne repart qu'après un autre titre ; dans « À la une », jamais deux fois par séance.
+  s'effacent. Molette, touche, ou souris arrêtée 0,4 s sur les affiches : tout revient, plus vite. Un décalage, pas une mise en
+  page : le défilement des rangées n'en sait rien.
+- *Le bouton du son ne se dérobe pas* (30/12/2026). On ne pouvait pas cliquer dessus : au moindre mouvement les rangées remontaient,
+  et chaque affiche traversée en chemin changeait de titre. Rien ne bouge donc sous une souris en route vers la bannière ou posée sur
+  un de ses boutons, et pendant qu'une bande-annonce joue, une affiche ne prend la bannière que si l'on s'y arrête 0,3 s
+  (`requireDwell`, dans le même gestionnaire de survol que §71).
+- *Une fois par titre.* Finie, elle ne repart qu'après un autre titre ; dans « À la une », jamais deux fois par séance.
 - *Rien* sous un écran d'accueil ou une annonce (ils couvrent la page sans changer d'adresse), page cachée, avec « moins de
   mouvement » ou l'économie de données.
 
@@ -12578,10 +12584,19 @@ signées) ; il tourne sans les secrets du serveur dans son environnement.
 `arrivals.ts` (les titres nouveaux), `useHeroTrailer.ts` (quel titre joue), `useWideBanner.ts` (la place qu'il prend). `HeroTrailer.tsx`, `TrailerModal.tsx`, `TrailersCard.tsx` (Configuration → Bandes-annonces).
 
 **Différent exprès.** Pas de bande-annonce dans l'accueil du téléphone : sans survol, elle partirait au défilement, sur des données
-mobiles. La TV n'en joue pas encore.
+mobiles.
+
+**La TV la joue dans l'affiche choisie** (`clipIn`, `public/tv/app.js`, 30/12/2026) : une seconde sans bouger, et elle prend la place de
+l'image 16:9, une fois, d'une coupe franche.
+- *Avec le son*, à l'inverse du bureau : on est devant une TV, et la télécommande n'a pas de bouton pour lui dans une rangée. Il se coupe
+  dans le profil, pour cette TV (`tv:trailer-sound`).
+- *Un seul décodeur* : `stopClip` rend le sien avant une fiche, un panneau ou un film, et dès qu'on change d'affiche.
+- *Les bandes noires restent* : les couper demanderait de rogner une vidéo que ces TV affichent souvent sur un plan à part.
+- *La demande porte `?home=1`* : le serveur y répond non quand la lecture à l'accueil est coupée (`TRAILERS_BANNER`), la TV ne lisant pas
+  les réglages. Une affiche quittée avant la réponse abandonne sa demande, donc un téléchargement qui n'avait pas commencé.
 
 **Tests.** `trailers-analyse`, `trailers-files`, `trailers-download`, `trailers-tool`, `trailers-routes`, `trailers-arrivals`
-(`.test.ts`), `HeroTrailer.test.tsx`, `useWideBanner.test.tsx`, `TrailerModal.test.tsx`, `PlayerControls-bande-annonce.test.tsx`, `youtube-fenetre-seule.test.ts`.
+(`.test.ts`), `HeroTrailer.test.tsx`, `useWideBanner.test.tsx`, `TrailerModal.test.tsx`, `PlayerControls-bande-annonce.test.tsx`, `youtube-fenetre-seule.test.ts`, `pointerHover-pose.test.ts`, `laterna-tv-annonce.test.ts`.
 
 ## TV-212. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 

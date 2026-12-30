@@ -122,10 +122,11 @@ closing it animates back to exactly the row you left.
 - **A person** — filmography, how much of it is here, photos. Opens from any cast carousel.
 
 **Trailers play in the app**, in a window over the sheet, with the film player's own controls. On the
-desktop home page they also play, muted, in the banner, for the poster you rest on; leave the mouse
-still and the rows slide down to give them the screen. The server fetches each one once and keeps it,
+desktop home page they also play in the banner, for the poster you rest on, without sound until you turn it on
+(the device remembers); leave the mouse still and the rows slide down to give them the screen. On the TV, they
+play inside the selected poster after one second. The server fetches each one once and keeps it,
 as soon as a film or series arrives; if that fails, YouTube's player opens instead. Management → Configuration →
-Trailers turns each part on or off, updates yt-dlp and shows the space used.
+Trailers turns the whole feature or each part on or off, updates yt-dlp and shows the space used.
 
 Sheets stack: a person opened from a film's cast sits above the film, and closing it puts the film
 back rather than dropping you home.

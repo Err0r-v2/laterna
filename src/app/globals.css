@@ -2439,8 +2439,6 @@ body:has([data-ask-panel][data-mode="sheet"]) [data-onscreen-wrap] { visibility:
   & [data-trailer-picture] { transition-duration: 0.8s; }
   & [data-trailer-picture] > video { transition-duration: 0.8s; }
   & :is([data-sheet-hero], [data-sheet-rows]) { transform: translateY(var(--trailer-shift)); transition-duration: 0.8s; }
-  /* Une affiche qui passe sous une souris immobile n'a pas été choisie. */
-  & [data-sheet-rows] { pointer-events: none; }
   & [data-hero-veil=""] { opacity: 0; transition-duration: 0.8s; }
   & [data-hero-veil="wide"] { opacity: 1; transition-duration: 0.8s; }
   & [data-sheet-hero] :is([data-hero-overview], [data-hero-cast]) { min-height: 0; max-height: 0; margin-top: -0.75rem; overflow: hidden; opacity: 0; transition-duration: 0.5s; }

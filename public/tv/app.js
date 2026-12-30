@@ -71,6 +71,7 @@
     eye: '<path d="M2 12q10-13 20 0q-10 13-20 0z"/><circle cx="12" cy="12" r="3"/>',
     more: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><path d="M14 5v14M18 7v10M21.5 9v6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q8 9 0 18M12 3q-8 9 0 18"/>',
+    sound: '<path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path d="M16.5 9q2.5 3 0 6M19 6.5q4.5 5.5 0 11"/>',
     out: '<path d="M10 4H4v16h6M9 12h12m-4-4l4 4-4 4"/>'
   };
 
@@ -549,7 +550,7 @@
       const changed = libraryVersion && libraryVersion !== data.library;
       libraryVersion = data.library;
       if (changed) catchUp();
-    } catch { /* Le prochain contrôle réessaiera. */ }
+    } catch (_) { /* Le prochain contrôle réessaiera. */ }
     finally { checkingLibrary = false; }
   }
   function watchLibrary() {
@@ -1171,6 +1172,7 @@
 
   function sheet(item) {
     const arriving = detail !== item;
+    stopClip();
     detail = item;
     document.body.className = "detail";
     rails.hidden = true;
@@ -1260,7 +1262,7 @@
     const wasExpanded = main.className === "browse";
     main.className = expanded ? "browse" : !row || row.style === "wide" ? "" :
       row.style === "ranked" ? "posters ranking" : "posters";
-    if (!row) { rails.textContent = $("#peek").textContent = ""; $("#peek").tvRow = null; return; }
+    if (!row) { stopClip(); rails.textContent = $("#peek").textContent = ""; $("#peek").tvRow = null; return; }
     const section = rails.firstChild || element(rails, "section");
     const heading = section.firstChild || element(section, "h2");
     const strip = section.children[1] || element(section, "div");
@@ -1330,6 +1332,7 @@
     strip.tvColumn = column;
     if (deferred.length) imageTimer = setTimeout(() => deferred.forEach(load => load()), 135);
     if (!focus) {
+      stopClip();
       if (!detail) tileTimer = setTimeout(() => warmTiles(row.items.slice(0, 3)), 100);
       $("#peek").textContent = ""; $("#peek").tvRow = null; return;
     }
@@ -1339,6 +1342,7 @@
       else if (from !== column) glide(strip, column > from ? 5 : -5, 0);
     }
     const current = row.items[column];
+    clipIn(focus, current);
     // Un logo déjà là s'affiche avec la tuile ; sinon il ne se charge qu'à l'arrêt. Le titre écrit ne le
     // précède pas : il ne sert que s'il manque.
     const sign = () => {
@@ -1392,6 +1396,80 @@
     }
   }
 
+  // ── La bande-annonce dans l'affiche choisie (DECISIONS.md §217) ───────────
+
+  // Une seconde sans bouger, et elle joue à la place de l'image, une fois. La TV n'a souvent qu'un décodeur :
+  // `stopClip` le rend avant toute lecture. Demandée un peu avant : la seconde couvre l'aller-retour.
+  const CLIP_ASK = 400, CLIP_START = 1000, CLIP_SOUND = "tv:trailer-sound";
+  let clip;
+  const clipSound = () => { try { return localStorage.getItem(CLIP_SOUND) !== "off"; } catch (_) { return true; } };
+  const clipAllowed = () => !!library && rowIndex >= 0 && !main.hidden && !session && !busy && !mode && !detail && !document.hidden;
+
+  function releaseClip(old) {
+    old.card.removeAttribute("data-clip");
+    if (!old.video) return;
+    old.video.onplaying = old.video.onended = old.video.onerror = old.video.ontimeupdate = old.video.onloadedmetadata = null;
+    old.video.pause();
+    old.video.removeAttribute("src");
+    old.video.load();
+    old.video.remove();
+    old.video = null;
+  }
+
+  function stopClip() {
+    if (!clip) return;
+    const old = clip;
+    clip = null;
+    clearTimeout(old.asking);
+    clearTimeout(old.starting);
+    // Affiche quittée avant son tour : le serveur ne la télécharge pas. Pas d'`AbortController` avant Chromium 66.
+    if (old.request) old.request.abort();
+    releaseClip(old);
+  }
+
+  function clipIn(card, item) {
+    const id = !item.remote && !item.absent && (item.seriesId || playId(item));
+    if (clip && clip.card === card && clip.id === id) return;
+    stopClip();
+    if (!id || still) return;
+    const mine = clip = { card, id, due: false, ready: null };
+    const start = () => {
+      if (mine !== clip || !mine.due || !mine.ready) return;
+      if (!clipAllowed()) return stopClip();
+      const film = mine.video = document.createElement("video"), over = () => releaseClip(mine);
+      film.setAttribute("playsinline", "");
+      film.muted = !clipSound();
+      film.onloadedmetadata = () => { if (mine.ready.start) film.currentTime = mine.ready.start; };
+      film.onplaying = () => card.setAttribute("data-clip", "");
+      // Finie ou illisible : l'image revient, et rien ne repart avant une autre affiche.
+      film.onended = film.onerror = over;
+      film.ontimeupdate = () => { if (!clipAllowed()) stopClip(); };
+      const picture = card.querySelector("img:not(.logo)");
+      card.insertBefore(film, picture ? picture.nextSibling : card.firstChild);
+      film.src = mine.ready.src;
+      const playing = film.play();
+      if (playing) playing.catch(error => {
+        if (mine !== clip || error.name !== "NotAllowedError" || film.muted) return;
+        film.muted = true;
+        film.play().catch(over);
+      });
+    };
+    mine.asking = setTimeout(() => {
+      const request = mine.request = new XMLHttpRequest();
+      request.open("GET", "/api/cinema/trailer/" + encodeURIComponent(id) + "/ready?home=1");
+      request.onload = () => {
+        mine.request = null;
+        let answer;
+        try { answer = JSON.parse(request.responseText); } catch (_) { return; }
+        if (request.status !== 200 || answer.state !== "ready") return;
+        mine.ready = answer;
+        start();
+      };
+      request.send();
+    }, CLIP_ASK);
+    mine.starting = setTimeout(() => { mine.due = true; start(); }, CLIP_START);
+  }
+
   // Un titre absent n'a que son affiche : le reste vient quand la sélection s'arrête dessus.
   async function enrich(item) {
     if (item.enriched) return;
@@ -1405,6 +1483,7 @@
   // ── Écrans posés par-dessus ────────────────────────────────────────────────
 
   function overlay(name) {
+    stopClip();
     // Rouverte depuis une fiche, une page du menu se referme quand même sur son entrée.
     lastFocus = { search: $("#find"), account }[name] || (mode ? lastFocus : document.activeElement);
     mode = name;
@@ -1843,6 +1922,13 @@
       await api("/api/user/preferences", { lang: english ? "fr" : "en" }, "PUT");
       location.reload();
     }), "globe", english ? "Français" : "English");
+    // Les bandes-annonces des affiches : le son se règle ici, pas pendant qu'une joue.
+    const sound = button(panel, "", () => {
+      const on = !clipSound();
+      try { on ? localStorage.removeItem(CLIP_SOUND) : localStorage.setItem(CLIP_SOUND, "off"); } catch (_) { /* Reste activé. */ }
+      face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
+    });
+    face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
     face(button(panel, "", async () => { await api("/api/auth/logout", {}); login(); }), "out", T("Se déconnecter"));
   };
   [1, 2, 3, 4].forEach(i => { nav.children[i].onclick = () => run(() => openTab(i)); });
@@ -2862,6 +2948,7 @@
   async function play(item, audioStreamIndex, subtitle, change) {
     if (change) return open(item, audioStreamIndex, subtitle, change);
     const task = busy;
+    stopClip();
     // Le noir et le rond dès l'appui, avant même la réponse du serveur : la télécommande a été entendue.
     video.className = $("aside").className = "";
     aim("play");
@@ -3119,7 +3206,7 @@
   };
   video.onerror = () => broken(T("Lecture impossible : la TV ne décode pas cette vidéo."));
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { if (session) video.pause(); return; }
+    if (document.hidden) { stopClip(); if (session) video.pause(); return; }
     // La TV sort de veille : la bibliothèque a pu changer depuis. En fond, l'écran reste utilisable.
     if (library && !session && !busy && Date.now() - loadedAt > 900000) load().then(settle).catch(() => {});
   });

@@ -58,11 +58,6 @@ describe("la bande-annonce, dans le popup", () => {
     expect(youtube()).toBeNull();
   });
 
-  it("reprend où la bannière en était", async () => {
-    await open({ startAt: 21.5 });
-    expect(video().getAttribute("src")).toBe(`${READY.src}#t=21.5`);
-  });
-
   it("se referme à la fin, à Échap et au clic à côté — jamais au clic dans l'image", async () => {
     for (const leave of [() => fireEvent.ended(video()), () => fireEvent.keyDown(window, { key: "Escape" }), () => fireEvent.click(screen.getByRole("dialog"))]) {
       const onClose = await open();

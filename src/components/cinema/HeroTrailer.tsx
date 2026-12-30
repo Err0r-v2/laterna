@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Maximize2, Volume2, VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 import { useT } from "@/components/TranslationProvider";
 import { restoreRememberedVolume } from "@/lib/rememberedVolume";
 import { requestTrailer, type ReadyTrailer } from "@/lib/trailers/ready";
@@ -51,13 +51,15 @@ function placement(aspect: number, bars: number, wide: boolean) {
  * Partie (un autre titre, une fiche), elle se fige le temps que le visuel suivant soit là : sans quoi
  * l'ancien reparaissait un instant entre les deux.
  */
-export function HeroTrailer({ target, muted, wide, videoRef, onShown, onEnded }: {
+export function HeroTrailer({ target, muted, wide, videoRef, onSilenced, onShown, onEnded }: {
   target: HeroTrailerTarget | null;
   muted: boolean;
   /** Les rangées sont descendues : le plan prend la place qu'elles laissent. */
   wide: boolean;
-  /** La vidéo à l'écran, pour l'agrandir là où elle en est. */
+  /** La vidéo à l'écran : `useWideBanner` en lit la hauteur. */
   videoRef: RefObject<HTMLVideoElement | null>;
+  /** Le navigateur a refusé le son : le plan joue muet. */
+  onSilenced: () => void;
   /** Le titre dont le plan est à l'écran ; `null` quand il n'y en a plus. */
   onShown: (key: string | null) => void;
   onEnded: (key: string) => void;
@@ -98,6 +100,7 @@ export function HeroTrailer({ target, muted, wide, videoRef, onShown, onEnded }:
           muted={muted}
           wide={wide}
           videoRef={videoRef}
+          onSilenced={onSilenced}
           onStart={() => setShownKey(title.key)}
           onStop={() => {
             setShownKey(null);
@@ -108,12 +111,13 @@ export function HeroTrailer({ target, muted, wide, videoRef, onShown, onEnded }:
   );
 }
 
-function TrailerClip({ title, leaving, muted, wide, videoRef, onStart, onStop }: {
+function TrailerClip({ title, leaving, muted, wide, videoRef, onSilenced, onStart, onStop }: {
   title: HeroTrailerTarget;
   leaving: boolean;
   muted: boolean;
   wide: boolean;
   videoRef: RefObject<HTMLVideoElement | null>;
+  onSilenced: () => void;
   onStart: () => void;
   onStop: () => void;
 }) {
@@ -153,10 +157,11 @@ function TrailerClip({ title, leaving, muted, wide, videoRef, onStart, onStop }:
     if (!v || !run) return;
     if (!shown) restoreRememberedVolume(v);
     v.muted = muted;
-    void v.play().catch(() => {
+    void v.play().catch((error: unknown) => {
       // Le son refusé sans geste : le plan se joue muet plutôt que pas du tout.
-      if (v.muted) return;
+      if (v.muted || (error as DOMException)?.name !== "NotAllowedError") return;
       v.muted = true;
+      onSilenced();
       void v.play().catch(() => {});
     });
     return () => v.pause();
@@ -235,16 +240,13 @@ function TrailerClip({ title, leaving, muted, wide, videoRef, onStart, onStop }:
 const BUTTON =
   "nav-glass pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full text-white transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500";
 
-/** Le son et l'agrandissement, en bas à droite de la bannière : tout le reste est dans le popup. */
-export function HeroTrailerControls({ muted, onMute, onExpand }: { muted: boolean; onMute: () => void; onExpand: () => void }) {
+/** Le son, en bas à droite de la bannière : le reste est dans le popup de la fiche. */
+export function HeroTrailerControls({ muted, onMute }: { muted: boolean; onMute: () => void }) {
   const t = useT();
   return (
     <div className="pointer-events-none absolute bottom-10 right-8 z-10 flex animate-fade-in items-center gap-2 sm:right-12">
-      <button type="button" className={BUTTON} aria-label={t("player.mute")} aria-pressed={muted} onClick={onMute}>
+      <button type="button" data-trailer-sound className={BUTTON} aria-label={t("player.mute")} aria-pressed={muted} onClick={onMute}>
         {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
-      </button>
-      <button type="button" className={BUTTON} aria-label={t("cinema.trailerExpand")} title={t("cinema.trailerExpand")} onClick={onExpand}>
-        <Maximize2 size={16} aria-hidden />
       </button>
     </div>
   );

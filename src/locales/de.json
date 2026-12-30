@@ -2959,7 +2959,6 @@
       "unavailable": "Die Details zu diesem Film sind im Moment nicht verfügbar.",
       "unavailableEpisode": "Die Details zu dieser Folge sind im Moment nicht verfügbar."
     },
-    "trailerExpand": "Trailer vergrößern",
     "trailerUnavailable": "Der Trailer lässt sich gerade nicht abspielen. Versuche es später noch einmal."
   },
   "services": {
@@ -3601,7 +3600,7 @@
       "ASK_PERSON_ENABLED": "Fragen zu einer Person: im Bereich eines Darstellers aus „Im Bild“ höchstens zwei vorgeschlagene Fragen „In welcher Beziehung steht X zu Y?“ mit den anderen Figuren der Szene (kein freies Eingabefeld)",
       "SOFAR_ENABLED": "„Bis jetzt“: im Bereich eines Darstellers aus „Im Bild“ zwei Sätze dazu, was seine Figur bis jetzt getan hat",
       "TRAILERS_ENABLED": "Trailer in der App abspielen",
-      "TRAILERS_BANNER": "Im Banner der Startseite abspielen",
+      "TRAILERS_BANNER": "Auf der Startseite abspielen",
       "TRAILERS_FALLBACK": "YouTube öffnen, wenn die Wiedergabe scheitert",
       "TRAILERS_QUALITY": "Maximale Auflösung",
       "TRAILERS_ON_ARRIVAL": "Trailer herunterladen, sobald ein Film oder eine Serie ankommt",
@@ -3832,7 +3831,7 @@
       "hint": "In der App abgespielt, ohne Umweg über YouTube.",
       "playTitle": "Wiedergabe",
       "playWhy": "Der Trailer öffnet sich über der Titelseite, im selben Player wie Filme. Ausgeschaltet übernimmt der Player von YouTube.",
-      "bannerNote": "Startet ohne Ton. Bleibt aus, wenn weniger Bewegung oder Datensparen gewünscht ist.",
+      "bannerNote": "Im Banner am Computer, zunächst ohne Ton; im gewählten Poster auf dem Fernseher. Aus, wenn weniger Bewegung gewünscht ist.",
       "serverTitle": "Auf dem Server",
       "serverWhy": "YouTube ändert sich oft, und yt-dlp muss Schritt halten, um es weiter lesen zu können.",
       "status": {
