@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { config } from "@/lib/config";
 import { DEFAULT_MODELS } from "@/lib/subtitleGen/pricing";
 import { withCache, withPersistentCache } from "@/lib/server-cache";
-import type { TmdbTrendingMovie, TmdbTrendingTv } from "@/lib/clients/tmdb";
+import type { TmdbMultiResult, TmdbTrendingMovie, TmdbTrendingTv } from "@/lib/clients/tmdb";
 import { describeKey } from "@/lib/describeQuery";
 import { aiBudgetReached, anthropicTimed, anthropicUsage, featureComplete, featureProviderReady, featureSettings, recordAiSpend } from "@/lib/aiFeatures";
 import { ProviderError } from "@/lib/subtitleGen/providers";
@@ -204,9 +204,12 @@ function hitYear(hit: TmdbHit): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
-/** Sans son article de tête : le modèle l'oublie ou l'ajoute (« The Diving Bell… » / « Diving Bell… »). */
-function withoutArticle(folded: string): string {
-  return folded.replace(/^(?:the|an?|les?|la|l|une?|el|los|las|der|die|das|eine?) (?=.)/, "");
+/**
+ * Sans son article de tête, que le modèle oublie ou ajoute (« The Diving Bell… » / « Diving Bell… »), ni les
+ * espaces : TMDB écrit « Oldboy » en anglais et « Old Boy » en français.
+ */
+function looseTitle(folded: string): string {
+  return folded.replace(/^(?:the|an?|les?|la|l|une?|el|los|las|der|die|das|eine?) (?=.)/, "").replace(/ /g, "");
 }
 
 /** L'écart d'années admis entre le modèle et TMDB pour un même titre. */
@@ -215,7 +218,7 @@ const YEAR_SLACK = 2;
 /**
  * Le résultat TMDB qui est bien ce titre, ou `null`.
  *
- * Le même titre (anglais ou original, à la casse, aux accents et à l'article de tête près), le plus
+ * Le même titre (anglais ou original, à la casse, aux accents, aux espaces et à l'article de tête près), le plus
  * proche de l'année donnée et à deux ans au plus : une sortie en festival puis en salle, une série
  * datée de son pilote, une année mal retenue par le modèle. Un an ne suffisait pas : sur 126 titres
  * justes donnés avec deux ans d'écart, aucun ne passait (30/12/2026). Une fiche sans date ne se
@@ -227,16 +230,16 @@ const YEAR_SLACK = 2;
  */
 export function pickTmdbMatch(wanted: DescribedTitle, hits: TmdbHit[]): TmdbHit | null {
   const exact = new Set([foldTitle(wanted.title), foldTitle(wanted.original)].filter(Boolean));
-  const loose = new Set([...exact].map(withoutArticle));
+  const loose = new Set([...exact].map(looseTitle));
   const candidates = hits.flatMap((hit) => {
     const own = ("title" in hit ? [hit.title, hit.original_title] : [hit.name, hit.original_name]).map((n) => foldTitle(n ?? ""));
-    if (!own.some((n) => loose.has(withoutArticle(n)))) return [];
+    if (!own.some((n) => loose.has(looseTitle(n)))) return [];
     const year = hitYear(hit);
     const gap = wanted.year === 0 ? 0 : year === null ? Infinity : Math.abs(year - wanted.year);
-    return gap > YEAR_SLACK ? [] : [{ hit, gap, article: own.some((n) => exact.has(n)) ? 0 : 1 }];
+    return gap > YEAR_SLACK ? [] : [{ hit, gap, loose: own.some((n) => exact.has(n)) ? 0 : 1 }];
   });
   // Tri stable : à égalité, l'ordre de TMDB.
-  const best = candidates.sort((a, b) => a.gap - b.gap || a.article - b.article)[0];
+  const best = candidates.sort((a, b) => a.gap - b.gap || a.loose - b.loose)[0];
   if (best) return best.hit;
   const first = hits[0];
   return first && wanted.year !== 0 && hitYear(first) === wanted.year ? first : null;
@@ -245,13 +248,71 @@ export function pickTmdbMatch(wanted: DescribedTitle, hits: TmdbHit[]): TmdbHit 
 export interface TmdbSearcher {
   searchMovies(query: string): Promise<{ results: TmdbTrendingMovie[] }>;
   searchTv(query: string): Promise<{ results: TmdbTrendingTv[] }>;
+  searchMulti(query: string): Promise<{ results: TmdbMultiResult[] }>;
+}
+
+/** Les mots communs à deux titres, dans le même ordre. */
+function sharedWords(a: string[], b: string[]): number {
+  const row = new Array<number>(b.length + 1).fill(0);
+  for (const word of a) {
+    let diagonal = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const above = row[j];
+      row[j] = word === b[j - 1] ? diagonal + 1 : Math.max(above, row[j - 1]);
+      diagonal = above;
+    }
+  }
+  return row[b.length];
+}
+
+/** Au-delà, la phrase raconte : aucun titre mal retenu n'est si long. */
+const NEAR_MAX_WORDS = 12;
+/** Ce qu'une phrase et un titre partagent au moins : quatre mots dans l'ordre, et sept dixièmes du plus long. */
+const NEAR_MIN_SHARED = 4;
+const NEAR_MIN_RATIO = 0.7;
+const NEAR_MAX_TITLES = 3;
+
+/**
+ * Les titres dont la phrase est presque le nom, à un ou deux mots près — sans le modèle (30/12/2026).
+ *
+ * TMDB veut tous les mots justes, et le modèle recopie souvent un titre mal retenu comme s'il existait, année
+ * comprise : la consigne lui dit de ne pas le faire, il le fait quand même. Des morceaux de la phrase évitent le mot faux ; ce que TMDB rend n'est gardé que
+ * s'il ressemble à la phrase **entière**. Une description ne ressemble à aucun titre et ne rend rien.
+ *
+ * Lancé pendant que le modèle répond : l'attente ne change pas.
+ */
+export function nearTitles(query: string, client: Pick<TmdbSearcher, "searchMulti">, locale: string): Promise<TmdbMultiResult[]> {
+  const words = foldTitle(query).split(" ").filter(Boolean);
+  if (words.length <= NEAR_MIN_SHARED || words.length > NEAR_MAX_WORDS) return Promise.resolve([]);
+  return withCache(`describe:near:v1:${locale}:${words.join(" ")}`, 24 * 3600_000, async () => {
+    const size = words.length >= 8 ? 4 : 3;
+    const pieces = words.slice(0, words.length - size + 1).map((_, i) => words.slice(i, i + size).join(" "));
+    const found = (await Promise.all(pieces.map((q) => client.searchMulti(q)))).flatMap((r) => r.results);
+    const near = new Map<string, { hit: TmdbMultiResult; ratio: number }>();
+    for (const hit of found) {
+      // Ni les personnes, ni les fiches sans date : oubliées de TMDB, souvent le double d'un vrai titre.
+      if (hit.media_type === "person" || !(hit.release_date || hit.first_air_date)) continue;
+      const ratio = Math.max(
+        ...[hit.title ?? hit.name, hit.original_title ?? hit.original_name].map((name) => {
+          const own = foldTitle(name ?? "").split(" ").filter(Boolean);
+          const shared = sharedWords(words, own);
+          return shared < NEAR_MIN_SHARED ? 0 : shared / Math.max(words.length, own.length);
+        })
+      );
+      if (ratio >= NEAR_MIN_RATIO) near.set(`${hit.media_type}:${hit.id}`, { hit, ratio });
+    }
+    return [...near.values()]
+      .sort((a, b) => b.ratio - a.ratio || (b.hit.popularity ?? 0) - (a.hit.popularity ?? 0))
+      .slice(0, NEAR_MAX_TITLES)
+      .map((n) => n.hit);
+  });
 }
 
 /**
  * Un titre reconnu, retrouvé dans TMDB dans la langue de `client` : par son titre original, puis
  * par son titre anglais. Gardé un jour par langue — TMDB est la même clé pour toute la maison.
  */
-export function findOnTmdb(wanted: DescribedTitle, client: TmdbSearcher, locale: string): Promise<TmdbHit | null> {
+export function findOnTmdb(wanted: DescribedTitle, client: Pick<TmdbSearcher, "searchMovies" | "searchTv">, locale: string): Promise<TmdbHit | null> {
   const key = `describe:tmdb:v2:${locale}:${wanted.type}:${wanted.year}:${foldTitle(wanted.original)}:${foldTitle(wanted.title)}`;
   return withCache(key, 24 * 3600_000, async () => {
     const search = (q: string) =>
