@@ -15,8 +15,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { config } from "@/lib/config";
+import { qbittorrentConfigured } from "@/lib/services";
+import { ServiceNotConfiguredError } from "@/lib/serviceConfigured";
 import { fsSlots } from "@/lib/fsSlots";
-import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, TV_PATH } from "@/lib/media-paths";
+import { MEDIA_ROOT, MOVIES_PATH, SEEDS_PATH, SEED_MOVIES_PATH, SEED_TV_PATH, TV_PATH } from "@/lib/media-paths";
 import { qbittorrent, type QbTorrent } from "@/lib/clients/qbittorrent";
 import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
@@ -161,9 +164,14 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     const content = (t.content_path ?? "").replace(/\/+$/, "");
     if (!content || content === (t.save_path ?? "").replace(/\/+$/, "")) return [];
     const local = localPath(content);
-    // Ni une racine, ni un dossier de catégorie (enfant direct des partages) : ce serait les fichiers de
-    // tous les torrents de la catégorie.
-    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH].includes(local) || path.dirname(local) === SEEDS_PATH) return [];
+    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH, SEED_MOVIES_PATH, SEED_TV_PATH].includes(local)) return [];
+    // Le dossier peut porter un autre nom que la catégorie qBittorrent. À la racine
+    // des partages, seul un fichier identifié dans l’index appartient au torrent.
+    if (path.dirname(path.resolve(local)) === path.resolve(SEEDS_PATH)) {
+      const file = byPath.get(local);
+      return file ? [file] : [];
+    }
+    if (t.category && local === path.join(SEEDS_PATH, t.category)) return [];
     return filesUnder(local);
   };
 
@@ -198,6 +206,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
   const removedPaths = new Set<string>(libraryFiles.map((f) => f.path));
   for (const { t } of chosen.values()) for (const f of filesOfTorrent(t)) removedPaths.add(f.path);
   let freed = 0;
+  let retainedBytes = 0;
   const counted = new Set<string>();
   for (const p of removedPaths) {
     const f = byPath.get(p);
@@ -206,13 +215,14 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     const links = input.index.byInode.get(f.inode) ?? [f];
     const goneLinks = links.filter((l) => removedPaths.has(l.path)).length;
     if (goneLinks >= f.links) freed += f.size;
+    else if (titleInodes.has(f.inode)) retainedBytes += f.size;
   }
 
   const torrents = [...chosen.values()]
     .map(({ t, why }) => ({ hash: t.hash, name: t.name, category: t.category, sizeBytes: t.size, why }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size]), torrents.map((t) => t.hash)]))
+    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size, f.links]), torrents.map((t) => t.hash)]))
     .digest("hex")
     .slice(0, 16);
   return {
@@ -222,6 +232,7 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     libraryFiles: libraryFiles.map((f) => ({ path: f.path.slice(MEDIA_ROOT.length + 1), sizeBytes: f.size })),
     torrents,
     freedBytesEstimate: freed,
+    retainedBytes,
     jellyseerrMediaId: input.jellyseerrMediaId,
     requests: input.requests,
     fingerprint,
@@ -231,8 +242,8 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
 
 /** Le plan d'un titre, lu en vrai : Radarr ou Sonarr, qBittorrent, l'historique, le disque. */
 /**
- * `freshDisk` : relire le disque plutôt que l'index des dix dernières minutes. L'aperçu s'en passe (un
- * parcours complet prend 15 à 25 s) ; la suppression l'exige, et refuse si le plan a changé depuis.
+ * `freshDisk` : relire le disque plutôt que l'index des dix dernières minutes. L'aperçu et la confirmation l'exigent (un
+ * parcours complet prend 15 à 25 s). La suppression refuse si le plan a changé depuis.
  */
 export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrMediaId: number | null; requests: number }, freshDisk = false) {
   // Le titre seul, relu à l'instant (pas la liste entière : 4,9 Mo chez Radarr).
@@ -245,10 +256,17 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   }
   // Le disque d'abord, les services ensuite — jamais en même temps (voir `fsSlot`).
   const index = await diskIndex(freshDisk);
-  const [torrents, history] = await Promise.all([
-    qbittorrent.getTorrents(),
-    (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as { downloadId?: string }[]),
-  ]);
+  // L'historique ne sert qu'à retrouver des torrents. Seule l'absence des deux réglages
+  // autorise un plan sans client : une configuration incomplète ou une panne doit bloquer.
+  const { url, password } = config.qbittorrent;
+  const withTorrents = qbittorrentConfigured({ url, password });
+  if (!withTorrents && (url.trim() || password)) throw new ServiceNotConfiguredError("qbittorrent");
+  const [torrents, history] = withTorrents
+    ? await Promise.all([
+        qbittorrent.getTorrents(),
+        (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as { downloadId?: string }[]),
+      ])
+    : [[], []];
   const historyHashes = new Set<string>(
     (history as { downloadId?: string }[]).map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h))
   );

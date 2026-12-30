@@ -115,6 +115,12 @@ describe("plan de suppression", () => {
   ];
   const base = { torrents, historyHashes: new Set<string>(), index, jellyseerrMediaId: 7, requests: 1 };
 
+  it("sépare les octets conservés et libérables sans client torrent", () => {
+    const plan = buildPlan({ ...base, torrents: [], kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
+    expect(plan.retainedBytes).toBe(100);
+    expect(plan.freedBytesEstimate).toBe(1);
+  });
+
   it("emporte le seed et tous les cross-seeds, et rend tout l'espace", () => {
     const plan = buildPlan({ ...base, kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
     expect(plan.torrents.map((t) => t.hash[0]).sort()).toEqual(["a", "b", "c"]);
@@ -135,6 +141,28 @@ describe("plan de suppression", () => {
     const hist = torrent("9".repeat(40), "Film.REPACK", "/media/downloads/seeds/movies/Film.REPACK.mkv");
     const plan = buildPlan({ ...base, torrents: [...torrents, hist], historyHashes: new Set(["9".repeat(40)]), kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
     expect(plan.torrents.find((t) => t.hash[0] === "9")?.why).toBe("historique");
+  });
+
+  it("retrouve un torrent d'un seul fichier posé à la racine des partages", () => {
+    const single = file(`${R}/downloads/seeds/Film.2019.WEB.mkv`, "1:10", 5, 100);
+    const all = [...files, single];
+    const t = torrent("8".repeat(40), "Film.2019.WEB.mkv", "/media/downloads/seeds/Film.2019.WEB.mkv");
+    const plan = buildPlan({ ...base, index: { files: all, byInode: indexFiles(all) }, torrents: [t], kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
+    expect(plan.torrents.map((x) => [x.hash[0], x.why])).toEqual([["8", "fichier commun"]]);
+  });
+
+  it("ne prend jamais un dossier de catégorie pour un torrent, quel que soit le nom de la catégorie", () => {
+    // Rien n'y est partagé avec un autre titre : sans le garde-fou, le torrent serait emporté avec tout le dossier.
+    const own = [
+      ...files.filter((f) => !f.path.includes("Autre")),
+      file(`${R}/downloads/seeds/cinema/Film.mkv`, "1:10", 5, 100),
+    ];
+    for (const [folder, category] of [["movies", "movies"], ["movies", "prive_movie"], ["movies", ""], ["cinema", "prive_movie"]]) {
+      const magnet = torrent("0".repeat(40), "Magnet", `/media/downloads/seeds/${folder}`, category);
+      const plan = buildPlan({ ...base, index: { files: own, byInode: indexFiles(own) }, torrents: [magnet], kind: "movie", id: 1, title: "Film", folder: `${R}/movies/Film (2019)` });
+      expect(plan.torrents).toEqual([]);
+      expect(plan.skipped).toEqual([]);
+    }
   });
 
   it("change d'empreinte quand un torrent arrive", () => {

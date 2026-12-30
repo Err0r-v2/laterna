@@ -4692,6 +4692,8 @@
       "planTitle": "Tout ce qui partira avec « {title} »",
       "freed": "Espace rendu (estimé)",
       "files": "Fichiers de la bibliothèque",
+      "fileSize": "Taille des fichiers",
+      "retained": "Espace conservé sur le disque en raison d’autres liens vers ces fichiers : {size}.",
       "torrents": "Torrents, cross-seeds compris",
       "step": {
         "qbit": "qBittorrent : {n} torrent retiré avec ses fichiers|qBittorrent : {n} torrents retirés avec leurs fichiers",

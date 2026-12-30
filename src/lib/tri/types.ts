@@ -107,6 +107,7 @@ export interface TriPlan {
   torrents: { hash: string; name: string; category: string; sizeBytes: number; why: "fichier commun" | "historique" | "même contenu" }[];
   /** Octets que le disque devrait récupérer : les fichiers dont aucun autre lien ne survit. */
   freedBytesEstimate: number;
+  retainedBytes?: number;
   jellyseerrMediaId: number | null;
   requests: number;
   /** Une empreinte du plan : la suppression refuse un plan qui a changé depuis l'aperçu. */

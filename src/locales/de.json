@@ -4692,6 +4692,8 @@
       "planTitle": "Alles, was mit „{title}“ verschwindet",
       "freed": "Freigegebener Platz (geschätzt)",
       "files": "Bibliotheksdateien",
+      "fileSize": "Dateigröße",
+      "retained": "Weitere Verknüpfungen zu diesen Dateien belegen weiterhin {size} auf dem Datenträger.",
       "torrents": "Torrents, Cross-Seeds inklusive",
       "step": {
         "qbit": "qBittorrent: {n} Torrent samt Dateien entfernt|qBittorrent: {n} Torrents samt Dateien entfernt",

@@ -11308,7 +11308,7 @@ qBittorrent partage, cross-seeds compris : supprimer dans Radarr/Sonarr ne libè
 plan retrouve les torrents **par inode** (un fichier du torrent est le même fichier qu'un fichier du titre), par
 l'historique de Radarr/Sonarr (`downloadId`), et par même nom et même taille. Garde-fous : un torrent dont un fichier
 est lié dans la bibliothèque sous un **autre** titre est gardé et nommé ; un `content_path` vide, racine ou dossier
-de catégorie ne vaut aucun fichier. L'espace attendu compte les inodes dont tous les liens partent. Puis, dans
+de catégorie ne vaut aucun fichier (à la racine des partages, seul un fichier est accepté, jamais un dossier). L'espace attendu compte les inodes dont tous les liens partent. Puis, dans
 l'ordre, chaque étape dans sa garde : qBittorrent (torrents **avec leurs fichiers**), Radarr ou Sonarr
 (`deleteFiles=true`, sans exclusion), Jellyseerr (`DELETE /media/{id}`, les demandes avec), Jellyfin (actualisation),
 les caches ; l'espace rendu est mesuré au disque (`df`, jusqu'à 30 s). Le serveur recalcule le plan sur un disque

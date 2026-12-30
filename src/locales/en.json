@@ -4692,6 +4692,8 @@
       "planTitle": "Everything that will go with “{title}”",
       "freed": "Space freed (estimate)",
       "files": "Library files",
+      "fileSize": "File size",
+      "retained": "Other links to these files will keep {size} on disk.",
       "torrents": "Torrents, cross-seeds included",
       "step": {
         "qbit": "qBittorrent: {n} torrent removed with its files|qBittorrent: {n} torrents removed with their files",

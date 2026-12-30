@@ -4692,6 +4692,8 @@
       "planTitle": "Todo lo que se irá con «{title}»",
       "freed": "Espacio liberado (estimado)",
       "files": "Archivos de la biblioteca",
+      "fileSize": "Tamaño de los archivos",
+      "retained": "Otros enlaces a estos archivos mantendrán {size} en el disco.",
       "torrents": "Torrents, cross-seeds incluidos",
       "step": {
         "qbit": "qBittorrent: {n} torrent eliminado con sus archivos|qBittorrent: {n} torrents eliminados con sus archivos",

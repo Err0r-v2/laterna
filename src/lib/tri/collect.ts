@@ -3,7 +3,7 @@
 // journaux disent des appareils — puis les scores (score.ts).
 //
 // Une collecte prend quelques secondes (quinze comptes Jellyfin, des milliers de lignes de journal) : le
-// résultat est gardé dix minutes sur `globalThis` (les routes et l'instrumentation sont empaquetées à
+// résultat est gardé une minute sur `globalThis` (les routes et l'instrumentation sont empaquetées à
 // part, voir CLAUDE.md), et une seule collecte tourne à la fois.
 import { cachedMovies, cachedSeries, findJellyfinMovieByTmdb, findJellyfinSeriesByTvdb, getProviderIdCI } from "@/lib/server-cache";
 import { posterUrl } from "@/lib/images";
@@ -15,7 +15,7 @@ import { listRemovals, freedTotal } from "./removals";
 import { diskIndex } from "./plan";
 import type { TriAccount, TriPayload, TriProfile, TriTitle, TriKind, TriRequest, TriSession, TriViewer } from "./types";
 
-const TTL_MS = 10 * 60_000;
+const TTL_MS = 60_000;
 const STALE_MS = 180 * 86_400_000;
 const DAY_MS = 86_400_000;
 
@@ -48,7 +48,7 @@ export function triPayload(force = false): Promise<TriPayload> {
 
 /**
  * Après une suppression : la collecte suivante repart de zéro — y compris de celle qui court, commencée
- * avant : elle remettait le titre supprimé dans la liste pour dix minutes (24/12/2026).
+ * avant : elle remettait le titre supprimé dans la liste pour une minute (24/12/2026).
  */
 export function forgetTriPayload(): void {
   state.payload = null;
@@ -117,8 +117,8 @@ async function inTurn<T, R>(items: readonly T[], limit: number, fn: (item: T) =>
 async function collect(): Promise<TriPayload> {
   const now = Date.now();
   const [allMovies, allSeries, requests, jfUsers, jfMovies, jfSeries, logs] = await Promise.all([
-    patient(() => cachedMovies()),
-    patient(() => cachedSeries()),
+    patient(() => cachedMovies({ forceRefresh: true })),
+    patient(() => cachedSeries({ forceRefresh: true })),
     patient(() => jellyseerr.getAllRequests()),
     patient(() => jellyfin.getUsers()),
     patient(() => jellyfin.getAllMoviesAdmin()),
