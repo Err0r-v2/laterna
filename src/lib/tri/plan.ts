@@ -161,9 +161,14 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     const content = (t.content_path ?? "").replace(/\/+$/, "");
     if (!content || content === (t.save_path ?? "").replace(/\/+$/, "")) return [];
     const local = localPath(content);
-    // Ni une racine, ni un dossier de catégorie (enfant direct des partages) : ce serait les fichiers de
-    // tous les torrents de la catégorie.
-    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH, SEED_MOVIES_PATH, SEED_TV_PATH].includes(local) || local === path.join(SEEDS_PATH, t.category)) return [];
+    if ([MEDIA_ROOT, MOVIES_PATH, TV_PATH, SEEDS_PATH, SEED_MOVIES_PATH, SEED_TV_PATH].includes(local)) return [];
+    // Le dossier peut porter un autre nom que la catégorie qBittorrent. À la racine
+    // des partages, seul un fichier identifié dans l’index appartient au torrent.
+    if (path.dirname(path.resolve(local)) === path.resolve(SEEDS_PATH)) {
+      const file = byPath.get(local);
+      return file ? [file] : [];
+    }
+    if (t.category && local === path.join(SEEDS_PATH, t.category)) return [];
     return filesUnder(local);
   };
 
