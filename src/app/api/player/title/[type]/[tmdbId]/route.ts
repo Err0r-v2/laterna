@@ -15,6 +15,7 @@ import { config } from "@/lib/config";
 import { titleDownloadProgress } from "@/lib/downloadProgress";
 import { tvEpisodeRuntime } from "@/lib/tvRuntime";
 import { isWatchedLocally } from "@/lib/watched";
+import { canonicalGenres } from "@/lib/genres";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 import { playerTitleReadAllowed, readLimitKey } from "@/lib/readLimits";
 
@@ -294,7 +295,9 @@ function build(input: {
     tagline: input.tagline || null,
     poster: input.posterPath ? `${TMDB_IMAGE_BASE}/w500${input.posterPath}` : null,
     backdrop: input.backdropPath ? `${TMDB_IMAGE_BASE}/w1280${input.backdropPath}` : null,
-    genres: input.genres,
+    // Sous leur clé commune, comme le catalogue : TMDB en laisse la moitié en anglais (« Action & Adventure »,
+    // « Kids »), et la fiche les écrit dans la langue de l'écran (`genreLabel`).
+    genres: canonicalGenres(input.genres),
     runtime: input.runtime,
     rating: input.rating,
     cast: input.cast.slice(0, 16).map((c) => ({

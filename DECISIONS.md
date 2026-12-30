@@ -413,6 +413,11 @@ film de la bibliothèque : il a déjà un fichier, un téléchargement n'y serai
 `queueProgress` / `titleDownloadProgress` (`src/lib/downloadProgress.ts`) côté serveur. Les fiches
 se relisent toutes seules toutes les 15 s tant que quelque chose arrive, jamais sinon.
 
+**Les faits d'un titre absent (30/12/2026)** se présentent comme ceux d'une fiche de bibliothèque : `DottedFacts`,
+puis les genres dessous par `genreLabel`. La route les rend sous leur clé commune (`canonicalGenres`), sans quoi
+« Kids » restait en anglais. La note est celle de TMDB, la seule connue : `TmdbBadge` la nomme, car nue, elle se
+lisait comme une note IMDb.
+
 La durée d'un épisode vient de `tvEpisodeRuntime` (`src/lib/tvRuntime.ts`) : TMDB a abandonné
 `episode_run_time`, vide pour les séries récentes — on passe par Sonarr puis par le dernier épisode.
 

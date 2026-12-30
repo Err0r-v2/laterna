@@ -245,6 +245,18 @@ describe("GET /api/player/title", () => {
     expect(body.downloading).toBeNull();
   });
 
+  // 30/12/2026 : « Action & Adventure » et « Kids » s'écrivaient tels quels sur la fiche d'un titre absent.
+  it("rend les genres sous leur clé commune, celle que l'écran traduit", async () => {
+    tmdbClient.getTv.mockResolvedValue({
+      name: "Série", first_air_date: "2020-01-01", overview: "", genres: [{ id: 1, name: "Action & Adventure" }, { id: 2, name: "Familial" }],
+      episode_run_time: [45], vote_average: 0, poster_path: null, backdrop_path: null, credits: { cast: [] },
+    });
+    jellyseerr.getTvMedia.mockResolvedValue({});
+    const { GET } = await import("@/app/api/player/title/[type]/[tmdbId]/route");
+    const body = await (await GET(req(), { params: Promise.resolve({ type: "series", tmdbId: "1" }) })).json();
+    expect(body.genres).toEqual(["Action", "Adventure", "Family"]);
+  });
+
   it("donne la durée d'un épisode pour une série", async () => {
     tmdbClient.getTv.mockResolvedValue({
       name: "Série", first_air_date: "2020-01-01", overview: "", genres: [], episode_run_time: [45],

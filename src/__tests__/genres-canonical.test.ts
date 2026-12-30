@@ -55,3 +55,18 @@ describe("les genres des séries de Sonarr sont traduits", () => {
     expect(canonicalGenres(["Arts martiaux", "Seifenoper"])).toEqual(["Martial Arts", "Soap"]);
   });
 });
+
+// La fiche d'un titre absent écrivait « Action & Adventure » ou « Kids » en français (30/12/2026). Les noms
+// sont ceux des listes de TMDB (`/genre/movie/list`, `/genre/tv/list`) dans chaque langue, relevées ce jour-là.
+describe("tous les genres de TMDB ont leur clé, dans les quatre langues", () => {
+  const SERIES_EN = ["Action & Adventure", "Kids", "News", "Reality", "Soap", "Talk", "War & Politics", "Western"];
+  it.each([
+    ["fr", "Action|Aventure|Animation|Comédie|Crime|Documentaire|Drame|Familial|Fantastique|Histoire|Horreur|Musique|Mystère|Romance|Science-Fiction|Téléfilm|Thriller|Guerre|Science-Fiction & Fantastique"],
+    ["en", "Action|Adventure|Animation|Comedy|Crime|Documentary|Drama|Family|Fantasy|History|Horror|Music|Mystery|Romance|Science Fiction|TV Movie|Thriller|War|Sci-Fi & Fantasy"],
+    ["es", "Acción|Aventura|Animación|Comedia|Crimen|Documental|Drama|Familia|Fantasía|Historia|Terror|Música|Misterio|Romance|Ciencia ficción|Película de TV|Suspense|Bélica|Sci-Fi & Fantasy"],
+    ["de", "Action|Abenteuer|Animation|Komödie|Krimi|Dokumentarfilm|Drama|Familie|Fantasy|Historie|Horror|Musik|Mystery|Liebesfilm|Science Fiction|TV-Film|Thriller|Kriegsfilm|Sci-Fi & Fantasy"],
+  ])("%s", (_locale, names) => {
+    const known = Object.keys(en.genres);
+    expect(canonicalGenres([...names.split("|"), ...SERIES_EN]).filter((g) => !known.includes(g))).toEqual([]);
+  });
+});
