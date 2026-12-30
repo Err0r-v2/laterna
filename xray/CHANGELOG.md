@@ -6,6 +6,13 @@ chaque rapport de décision (`service.version`) et dans la ligne de démarrage d
 Les versions des résultats (`RESULT_VERSION`, `VOICE_VERSION`, `ASD_VERSION`) suivent leur propre règle
 (`app/config.py`) : elles ne bougent que quand un résultat ancien devient incomparable.
 
+## 1.8.2
+
+- Dépendances Python à jour : numpy 2.6.0, protobuf 7.37.1, fastapi 0.170.3, starlette 1.11.2, annotated-types 0.9.0.
+  OpenCV reste en 5.0.0.93.
+- Résultats inchangés, comparés avec l'iGPU sur trois extraits (H.264, HEVC, 4K HDR) puis un quart d'heure d'un film
+  avec la lecture des lèvres ; aucune version de résultat ne bouge.
+
 ## 1.8.1
 
 - Un fichier dont le son ou les sous-titres durent plus longtemps que l'image n'échoue plus sur son dernier morceau.

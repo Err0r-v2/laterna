@@ -228,7 +228,7 @@ describe("discoveryEyebrow : un, deux ou trois titres, dans la langue de l'inter
 
 // ---- Le Top 10 -------------------------------------------------------------------------------
 
-describe("le Top 10 : tendances du jour, ou bibliothèque (§214)", () => {
+describe("le Top 10 : tendances du jour, ou bibliothèque (§TV-214)", () => {
   const top10 = { movies: [disc(92, "movie", "Tendance absente"), disc(1001, "movie", "Premier", 1)], series: [disc(93, "series", "Série tendance")] };
   const ranked = () => cardsOf("top10-movies").map((card) => card.getAttribute("aria-label"));
   const baseMovies = moviesPayload as { top10: unknown[] };

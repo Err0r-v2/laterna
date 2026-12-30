@@ -24,6 +24,9 @@ import { NEWS_1059_CONTENT, NEWS_1059_SEED, NEWS_1059_VERSION } from "@/lib/news
 import { NEWS_1060_CONTENT, NEWS_1060_PUBLISH, NEWS_1060_SEED, NEWS_1060_VERSION } from "@/lib/news/page1060";
 import { NEWS_1072_CONTENT, NEWS_1072_SEED, NEWS_1072_VERSION } from "@/lib/news/page1072";
 import { NEWS_1073_CONTENT, NEWS_1073_SEED, NEWS_1073_VERSION } from "@/lib/news/page1073";
+import { NEWS_1082_CONTENT, NEWS_1082_SEED, NEWS_1082_VERSION } from "@/lib/news/page1082";
+import { NEWS_1083_CONTENT, NEWS_1083_SEED, NEWS_1083_VERSION } from "@/lib/news/page1083";
+import { NEWS_1084_CONTENT, NEWS_1084_SEED, NEWS_1084_VERSION } from "@/lib/news/page1084";
 import { config } from "@/lib/config";
 import { FIXES_LEDGER, RETIRED_LEDGER_ITEMS, ledgerMarker, ledgerTarget, withLedgerEntry, withoutLedgerItems, type FixLedgerEntry } from "@/lib/news/fixesLedger";
 import { NEWS_8672_CONTENT, NEWS_8672_FIRST_VERSION, NEWS_8672_REPUBLISH, NEWS_8672_SEED, NEWS_8672_VERSION } from "@/lib/news/page8672";
@@ -320,7 +323,7 @@ function migrate(db: Database.Database): void {
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN show_books INTEGER"); } catch { /* already exists */ }
   // « Précédemment » (DECISIONS.md §137) : NULL = oui, 0 = ce compte n'en veut pas — ni affiché, ni préparé.
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN show_recap INTEGER"); } catch { /* already exists */ }
-  // Le Top 10 de l'accueil (DECISIONS.md §214) : 1 = tendances du jour ; NULL = celui de la bibliothèque.
+  // Le Top 10 de l'accueil (DECISIONS.md §TV-214) : 1 = tendances du jour ; NULL = celui de la bibliothèque.
   try { db.exec("ALTER TABLE user_preferences ADD COLUMN trending_top10 INTEGER"); } catch { /* already exists */ }
   // « Son par Lumen » (19/11/2026) : l'interrupteur des administrateurs, sans objet depuis le retrait de
   // mediabunny (§197). La colonne reste : SQLite ne la retire pas sans recopier la table, et rien ne la lit.
@@ -1055,6 +1058,11 @@ function migrate(db: Database.Database): void {
   seedQuietNewsPage(db, NEWS_1072_SEED, NEWS_1072_VERSION, NEWS_1072_CONTENT);
   // Les pastilles de qualité et les plaques de « Détails » (26/12/2026) : discrète, pour tous.
   seedQuietNewsPage(db, NEWS_1073_SEED, NEWS_1073_VERSION, NEWS_1073_CONTENT);
+  // La bascule fluide ouverte à tous (29/12/2026, §210) : discrète, pour tous.
+  seedQuietNewsPage(db, NEWS_1082_SEED, NEWS_1082_VERSION, NEWS_1082_CONTENT);
+  // Les formats lus en plus par le lecteur natif (29/12/2026, §197) : discrète, pour tous.
+  seedQuietNewsPage(db, NEWS_1083_SEED, NEWS_1083_VERSION, NEWS_1083_CONTENT);
+  seedQuietNewsPage(db, NEWS_1084_SEED, NEWS_1084_VERSION, NEWS_1084_CONTENT);
   // Les corrections livrées, ajoutées à l'historique des pages publiées (`fixesLedger.ts`).
   applyFixesLedger(db);
   retireLedgerItems(db);
@@ -1391,7 +1399,7 @@ export const userPrefsDb = {
     `).run(userId, on ? 1 : 0, Date.now());
   },
 
-  /** Le Top 10 des tendances du jour (DECISIONS.md §214) : non tant que le compte ne l'a pas choisi. */
+  /** Le Top 10 des tendances du jour (DECISIONS.md §TV-214) : non tant que le compte ne l'a pas choisi. */
   getTrendingTop10(userId: string): boolean {
     const row = getDb()
       .prepare("SELECT trending_top10 FROM user_preferences WHERE user_id = ?")

@@ -212,7 +212,7 @@ describe("/api/user/preferences", () => {
     expect(mockUserPrefsDb.setLang).not.toHaveBeenCalled();
   });
 
-  // Le Top 10 des tendances (DECISIONS.md §214) : une préférence du compte, non par défaut.
+  // Le Top 10 des tendances (DECISIONS.md §TV-214) : une préférence du compte, non par défaut.
   it("GET dit le Top 10 du compte, et PUT le change seul", async () => {
     mockVerifySessionFull.mockResolvedValue({ u: "odile", jfId: "jf-3", role: "user" });
     const { GET, PUT } = await import("@/app/api/user/preferences/route");

@@ -24,6 +24,8 @@ export interface SheetAction {
    * « Demander », qui lance un téléchargement — ne doit pas partir d'un Entrée de plus (15/10/2026).
    */
   noAutoFocus?: boolean;
+  /** La feuille reste ouverte après l'appui : l'action la refermera elle-même, une fois réussie (§215). */
+  keepOpen?: boolean;
 }
 
 interface Props {
@@ -261,7 +263,7 @@ export function ActionSheet({ open, onClose, title: liveTitle, subtitle: liveSub
               data-variant={action.variant}
               data-no-autofocus={action.noAutoFocus ? "" : undefined}
               disabled={action.disabled}
-              onClick={() => { action.onClick(); onClose(); }}
+              onClick={() => { action.onClick(); if (!action.keepOpen) onClose(); }}
               className={`flex w-full items-center gap-4 px-5 py-3.5 text-sm font-medium transition-colors active:bg-white/5 disabled:opacity-40 ${
                 action.variant === "danger"
                   ? "text-danger"

@@ -4,7 +4,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-IMAGE="${PW_IMAGE:-mcr.microsoft.com/playwright:v1.63.0-noble}"
+IMAGE="${PW_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble}"
 GPU=()
 GL="swiftshader"
 if [ -e /dev/dri/renderD128 ] && [ "${IMMERSION_GL:-egl}" = "egl" ]; then
@@ -18,7 +18,7 @@ fi
 # STATE : un fichier d'état Playwright (la session du compte de test), pour une page qui parle à l'application.
 STATE_MOUNT=()
 [ -n "${STATE:-}" ] && [ -f "$STATE" ] && STATE_MOUNT=(-v "$STATE:/tmp/immersion-state.json:ro")
-exec docker run --rm --name "immersion-capture-$$" "${STATE_MOUNT[@]}" --network host --ipc host --cpus "${PW_CPUS:-4}" "${GPU[@]}" \
+exec docker run --rm --name "immersion-capture-$$" "${STATE_MOUNT[@]}" --network host --shm-size 2g --cpus "${PW_CPUS:-4}" "${GPU[@]}" \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e BASE="${BASE:-http://localhost:5198}" -e IMMERSION_GL="$GL" \
   -e BISECT="${BISECT:-}" -e PREP="${PREP:-}" -e TREE="${TREE:-}" -e HIDE="${HIDE:-}" -e VARIANTS="${VARIANTS:-}" -e MEASURE_S="${MEASURE_S:-}" -e MODE="${MODE:-}" -e TV="${TV:-}" -e QUALITY="${QUALITY:-high}" -e SIZE="${SIZE:-1600x900}" -e CAPTURES=/immersion/captures \
   -v "$ROOT:/immersion" -w /immersion/tests "$IMAGE" node ${SCRIPT:-capture.mjs} "$@"

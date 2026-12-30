@@ -1961,17 +1961,23 @@
       "openClose": "Appuyez sur {key} pour ouvrir / fermer"
     },
     "request": {
-      "confirmTitle": "Confirmer la demande",
-      "confirmBody": "La demande sera envoyée via Jellyseerr et associée à votre compte.",
       "loadingSeasons": "Chargement des saisons…",
       "loadError": "Impossible de charger les saisons.",
       "noSeasons": "Aucune saison trouvée pour cette série.",
       "allCovered": "Déjà demandée ou disponible en entier.",
-      "pickSeasons": "Choisissez les saisons à demander :",
+      "pickSeasons": "Choisissez les saisons à demander",
       "alreadyRequested": "Déjà demandée",
       "episodeCount": "{n} ép.",
-      "requestMore": "Demander plus",
-      "sentToast": "Demande envoyée"
+      "sentToast": "Demande envoyée",
+      "partlyHere": "{n} ép. sur {total}",
+      "arriving": "En téléchargement",
+      "searching": "Recherchée",
+      "airsOn": "Le {date}",
+      "upcoming": "À venir",
+      "missingCount": "{n} ép. manquants",
+      "allSeasons": "Toutes les saisons",
+      "chosen": "Saisons choisies : {n} · {episodes} ép.",
+      "partlySent": "Non envoyée pour la saison {seasons}. Réessayez dans un instant."
     }
   },
   "api": {
@@ -2060,7 +2066,8 @@
       "share-streams": "Ce lien est déjà lu sur le nombre maximal d'appareils. Réessayez quand une lecture sera terminée.",
       "offline-limit": "Vous avez déjà 50 téléchargements en cours. Laissez-en finir quelques-uns, puis réessayez.",
       "offline-unfetched": "Récupérez d'abord vos téléchargements prêts : laissez l'application ouverte et connectée le temps qu'ils arrivent sur votre appareil, puis réessayez.",
-      "transcode-limit": "Trop de lectures en cours sur ce compte. Arrêtez-en une puis réessayez."
+      "transcode-limit": "Trop de lectures en cours sur ce compte. Arrêtez-en une puis réessayez.",
+      "request_needs_admin": "Cette saison doit être relancée par l’administrateur."
     }
   },
   "sse": {
@@ -2380,14 +2387,20 @@
         "processing": "En cours",
         "available": "Disponible",
         "failed": "Non aboutie",
-        "removed": "Plus disponible"
+        "removed": "Plus disponible",
+        "partial": "En partie disponible"
       },
       "cancel": "Annuler la demande de {title}",
       "cancelHint": "Retire la demande de votre liste.",
       "confirmTitle": "Annuler la demande « {title} » ?",
       "confirmQuestion": "Annuler cette demande ?",
       "confirmYes": "Annuler la demande",
-      "confirmNo": "Garder"
+      "confirmNo": "Garder",
+      "progress": {
+        "seasons": "{n}/{total} saisons",
+        "episodes": "{n}/{total} épisodes"
+      },
+      "seasons": "Saisons {n}"
     },
     "actions": {
       "removedFromList": "Retiré de « Ma liste »",
@@ -2838,6 +2851,7 @@
     "moviesTab": "Films",
     "seriesTab": "Séries",
     "moreEpisodes": "Plus d'épisodes",
+    "requestSeasons": "Demander d'autres saisons",
     "season": "Saison {n}",
     "specials": "Épisodes spéciaux",
     "timeRemaining": "{time} restantes",
@@ -2887,7 +2901,10 @@
     "missing": {
       "count": "{n} épisode manquant|{n} épisodes manquants",
       "airsOn": "le {date}",
-      "upcoming": "{n} épisode à venir|{n} épisodes à venir"
+      "upcoming": "{n} épisode à venir|{n} épisodes à venir",
+      "search": "Relancer la recherche",
+      "searching": "Recherche lancée",
+      "searchLaunched": "Recherche lancée. Si une version est trouvée, elle s'affichera ici."
     },
     "reload": "Recharger la page",
     "upNext": "À suivre",
@@ -3541,7 +3558,6 @@
       "COOKIE_SECURE": "Servie en HTTPS (cookies sécurisés)",
       "PLAYER_ENABLED": "Lecteur intégré",
       "PLAYER_SERVER_FALLBACK": "Relais vers Jellyfin pour les fichiers que le navigateur ne lit pas",
-      "FLUID_SWITCH": "Connexion lente : passer à une version allégée, et en revenir, sans arrêter le film (bêta)",
       "OFFLINE_DOWNLOADS": "Téléchargement hors ligne dans l'application",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Téléchargement hors ligne ouvert à tous les comptes (sinon administrateurs seulement)",
       "BOOKS_ENABLED": "Livres : les EPUB de Jellyfin et un lecteur dans l'application (bêta)",
@@ -3800,7 +3816,8 @@
       "title": "Revenir au début de la scène",
       "why": "À la reprise d'un titre après quelques heures, proposerait quelques secondes de revenir au début de la scène en cours. Expérimental : les débuts de scène ne sont pas encore assez sûrs, laissez-le coupé."
     },
-    "labBeta": "Lab bêta"
+    "labBeta": "Lab bêta",
+    "adaptiveQuality": "L'adaptation de la qualité à la connexion en dépend. Jellyfin doit aussi autoriser la conversion vidéo au compte."
   },
   "xrayScan": {
     "nav": "Acteurs à l'écran",
@@ -4721,78 +4738,11 @@
       "requestedBy": "demandé par {who}"
     }
   },
-  "mseLab": {
-    "intro": "Le film passe en vidéo allégée, puis encore plus légère, puis revient à l'original, sans que la page se recharge. Trois façons sont essayées à la suite. Rien n'est noté sur votre compte.",
-    "how": "Moins de 3 minutes, avec le son. Gardez l'écran allumé et la page devant vous ; les mesures s'enregistrent seules.",
-    "run": "Lancer l'essai",
-    "opening": "Lecture normale avant le passage…",
-    "m_fresh": "1 · Coupure courte",
-    "m_picture": "2 · Sans coupure, l'image seule change",
-    "m_sound": "3 · Sans coupure, l'image et le son changent",
-    "to_high": "Vers la vidéo allégée",
-    "to_low": "Vers la plus légère",
-    "to_original": "Retour à l'original",
-    "cut": ": {n} s sans nouvelle image",
-    "skipped": "Pas essayée : le temps prévu était écoulé.",
-    "e_timeout": "pas d'image à temps",
-    "e_direct": "ce film n'a pas besoin d'être allégé",
-    "e_hidden": "la page n'est pas restée à l'écran",
-    "e_stop": "arrêté",
-    "stop": "Arrêter",
-    "failed": "Échec : {why}"
-  },
-  "switchLab": {
-    "intro": "Quand la connexion est trop lente, l'iPhone passe en vidéo allégée et la page se recharge. Ce labo refait ce passage de quatre façons, avec un vrai film, et mesure l'attente. Rien n'est noté sur votre compte : ni position, ni film vu.",
-    "notSafari": "Ces essais ne valent que sur un iPhone, un iPad ou Safari sur Mac. Ici, la vidéo allégée passe par un autre chemin.",
-    "how1": "Choisissez un film et un endroit loin du début.",
-    "how2": "Touchez « Comparer les quatre ». Comptez environ 3 minutes ; la page se recharge seule plusieurs fois, sans le son.",
-    "how3": "Gardez l'écran allumé et la page devant vous. Recommencez deux ou trois fois : l'ordre change à chaque série.",
-    "quality": "Vidéo allégée",
-    "prewarm": "Préparer la vidéo allégée à l'avance",
-    "prewarmHint": "Comme le fait l'application quand elle en a le temps. À essayer aussi sans.",
-    "runAll": "Comparer les quatre",
-    "runOne": "Un seul essai",
-    "stop": "Arrêter",
-    "clear": "Effacer les résultats",
-    "storage": "Le stockage de cette page est bloqué (navigation privée ?) : l'essai ne peut pas passer le rechargement.",
-    "v_now": "Aujourd'hui",
-    "v_a": "A · Départ indiqué dans la liste",
-    "v_b": "B · Sans l'attente de 3 s",
-    "v_ab": "A + B · Les deux",
-    "s_native": "Lecture normale avant le passage…",
-    "s_server": "Passage en vidéo allégée…",
-    "s_rest": "Pause avant l'essai suivant…",
-    "left": "{n} essai restant|{n} essais restants",
-    "tap": "Touchez la vidéo pour la lancer",
-    "summary": "Comparaison",
-    "summaryHint": "Valeur du milieu des essais réussis, depuis la décision de passer en vidéo allégée.",
-    "exact": "Au bon endroit",
-    "first": "Première image",
-    "landing": "Écart à l'arrivée",
-    "tries": "Essais",
-    "details": "Chaque essai",
-    "seconds": "{n} s",
-    "segments": "Morceaux demandés",
-    "fromZero": "A d'abord chargé le début du film",
-    "backs": "{n} retour en arrière|{n} retours en arrière",
-    "straight": "Est allé droit au but",
-    "redoHidden": "À refaire : la page n'est pas restée à l'écran.",
-    "redoTap": "À refaire : il a fallu toucher la vidéo.",
-    "redoNative": "Ce film n'a pas joué normalement avant le passage : l'essai ne dit rien de B.",
-    "prewarmMissed": "La préparation n'était pas prête à temps.",
-    "failed": "Échec : {why}",
-    "e_timeout": "pas d'image au bout de 45 secondes",
-    "e_frozen": "l'image est arrivée mais le film n'est pas reparti",
-    "e_media": "Safari a refusé la vidéo ({code})",
-    "e_direct": "ce film n'a pas besoin d'être allégé"
-  },
   "lab": {
     "open": "Ouvrir le labo",
     "title": "Labo",
     "tests": "Essais",
     "tab_faible": "Connexion faible",
-    "tab_source": "Sans recharger",
-    "tab_bascule": "Avec rechargement",
     "tab_autres": "Autres tests",
     "weakIntro": "Un vrai film, dans le vrai lecteur, sur une connexion ralentie. Pendant la lecture, un panneau montre la connexion et la qualité affichée, avec un bouton pour rétablir.",
     "link": "Connexion",
@@ -4810,9 +4760,6 @@
     "notRecorded": "Rien n'est noté sur votre compte pendant les dix premières minutes. Fermer le film rend la connexion normale.",
     "originalQuality": "Votre qualité est réglée sur « Originale » : le lecteur n'allège jamais la vidéo, l'essai ne montrerait rien.",
     "setAuto": "Passer en « Automatique »",
-    "everywhere": "Pour une série, ou un film ouvert depuis le cinéma : le même essai, allumé deux heures dans cet onglet.",
-    "everywhereStart": "Allumer pour tout le cinéma",
-    "everywhereOn": "Essai allumé dans cet onglet, pour deux heures au plus : chaque film ou épisode ouvert le suit.",
     "picture": "Image",
     "realLink": "normale",
     "goodLink": "bonne, va baisser",
@@ -4825,7 +4772,6 @@
     "film": "Film",
     "position": "Endroit du film : {time}",
     "mbps": "{n} Mb/s",
-    "stopTrial": "Éteindre",
     "original": "qualité d'origine",
     "light": "vidéo allégée",
     "soon": "Dans 3 secondes : {to}",

@@ -40,10 +40,11 @@ design.
 ## Why Laterna
 
 - **Your files, played as they are.** A 4K Dolby Vision HEVC film with E-AC3 Atmos plays on an
-  iPhone with no transcoding on the server. MKV and MP4 are repackaged into fragmented MP4 in the
+  iPhone with no transcoding on the server. MKV, WebM, MP4 and MOV are repackaged into fragmented MP4 in the
   tab; the picture is never re-encoded, HDR10 and Dolby Vision included. Sound the device cannot
   play (TrueHD 7.1, DTS and DTS-HD, FLAC) is decoded in the browser with FFmpeg's own decoders and
-  libFLAC compiled to WebAssembly, then re-encoded there, every channel in its place. Jellyfin's transcoder
+  libFLAC compiled to WebAssembly, then re-encoded there, every channel in its place. H.264, HEVC, AV1 and VP9 pictures, and
+  MP3, Vorbis and PCM sound, play the same way on the browsers that decode them. Jellyfin's transcoder
   takes over only for a file the browser cannot carry or a link too slow for it, and that fallback
   can be switched off.
 - **Less waiting.** A film whose sound the browser cannot decode opens in about 0.4 s, where Jellyfin's web client
@@ -157,7 +158,7 @@ services:
     # networks: [proxy]           # the Docker network of your proxy (and Jellyfin): see the end
     volumes:
       - laterna-data:/app/data    # database, settings, generated secrets, logs
-      # - /path/to/media:/mnt/media/video:ro   # optional, read-only: storage statistics, dialogue search
+      # - /path/to/media:/mnt/media/video:ro   # optional, read-only: storage statistics, dialogue search, faster subtitles
     environment:
       - TZ=Etc/UTC                # your time zone, e.g. Europe/Paris
       # - COOKIE_SECURE=true                    # behind HTTPS

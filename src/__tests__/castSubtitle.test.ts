@@ -106,9 +106,11 @@ describe("negotiationBody — burnSubtitle", () => {
     scene: false,
   };
   const subtitle = { index: 5, language: "fra", forced: false };
-  it("seulement pour une séance de diffusion qui en porte un", () => {
+  it("seulement quand un sous-titre est donné : une diffusion, ou sa relance par une page rechargée (§202)", () => {
     expect(negotiationBody({ ...base, castSession: true, castSubtitle: subtitle })).toMatchObject({ forCast: true, burnSubtitle: subtitle });
-    expect(negotiationBody({ ...base, castSession: false, castSubtitle: subtitle })).not.toHaveProperty("burnSubtitle");
+    expect(negotiationBody({ ...base, castSession: false, castSubtitle: subtitle })).toMatchObject({ forCast: true, burnSubtitle: subtitle });
+    expect(negotiationBody({ ...base, castSession: false })).toMatchObject({ forCast: false });
+    expect(negotiationBody({ ...base, castSession: false })).not.toHaveProperty("burnSubtitle");
     expect(negotiationBody({ ...base, castSession: true })).not.toHaveProperty("burnSubtitle");
   });
 });

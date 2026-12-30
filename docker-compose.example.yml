@@ -39,7 +39,8 @@ services:
       # - ./data:/app/data
 
       # Optional, read-only: your media, for Management (statistics, storage card, library check,
-      # Cleanup) and dialogue search. Playback never reads it.
+      # Cleanup), dialogue search and text subtitles read straight from MKV files (without it, Jellyfin
+      # extracts them). Picture and sound never need it.
       # Mount the root Radarr and Sonarr see at /mnt/media/video; movies/, tv/ and downloads/seeds/
       # inside it are found on their own (other layouts: MEDIA_ROOT and *_PATH in ENV.md).
       # - /path/to/media:/mnt/media/video:ro

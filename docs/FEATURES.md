@@ -118,7 +118,7 @@ closing it animates back to exactly the row you left.
 - **Series** — the same, plus a season and episode browser with per-episode progress, thumbnails,
   next-up, and what is still missing from a season.
 - **A title not in the library** — reached from a Discover row or from search, identified by its
-  TMDB id. Same layout, different verb: **Request**.
+  TMDB id. Same layout, different verb: **Request**. A series is requested season by season: each one shows whether it is here, partly here, on the way or still to ask for. On a series that is already here, an admin can also search again for a season's missing episodes from its episode list.
 - **A person** — filmography, how much of it is here, photos. Opens from any cast carousel.
 
 Sheets stack: a person opened from a film's cast sits above the film, and closing it puts the film
@@ -193,11 +193,12 @@ skip-intro and automatic next-episode advance, AirPlay and Chromecast, and
 In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now works:
 
 - **The native player** is the ordinary path. It asks the server for nothing beyond the file
-  itself: the browser fetches the file (MKV or MP4) by byte ranges, repackages it into fragmented MP4 in the
+  itself: the browser fetches the file (MKV, WebM, MP4 or MOV) by byte ranges, repackages it into fragmented MP4 in the
   tab, and hands it to a real `<video>` — hardware decoding, native HDR, no transcoding at all: a
   4K Dolby Vision HEVC film with E-AC3 Atmos plays on an iPhone while the server only
   sends the file. Audio the device cannot play — TrueHD (FFmpeg's own decoder, compiled to
-  WebAssembly), DTS, FLAC — is decoded in the browser and re-encoded. Each audio track is delivered
+  WebAssembly), DTS, FLAC, MP3, PCM, Vorbis where the browser decodes it — is decoded in the browser and re-encoded. AVI,
+  MPEG-TS, fragmented MP4, VP8, MPEG-2 and MP2 go to the server-side player below. Each audio track is delivered
   in its best form, and switching to a track of another format rebuilds the player at the same
   position.
 - **The server-side player** is the safety net underneath. A file the native player cannot carry is
@@ -212,10 +213,10 @@ In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now w
   supported; 720p up to 2.5 Mbit/s, 1080p above, SDR) is prepared on the server in the background
   and the player switches to it at the same position. If that is still too much, it goes down to 1, 0.6 then
   0.35 Mbit/s (480p, 360p, 240p, stereo sound), except in the server-side player on Safari, which keeps its
-  step. When the connection recovers, the original comes back during the film. The change is not announced; the "Playback info" panel says which version is playing. For the accounts chosen by
-  `FLUID_SWITCH` (administrators by default, beta), the change happens inside the native player, without stopping
-  the film; on Apple devices a short cut remains when the sound has to change format, a case not yet tried on a real
-  device. Elsewhere the change is a visible interruption, and Safari reloads the page to go to the lighter version.
+  step. When the connection recovers, the original comes back during the film. The change is not announced; the "Playback info" panel says which version is playing. While
+  a film plays in the native player, the change happens inside it, without stopping
+  the film; on Apple devices a short cut can remain when the sound has to change format. An audio track chosen during a
+  lighter version arrives without restarting the player, a thin line at the top showing it is on its way. Elsewhere the change is a visible interruption, and Safari reloads the page to go to the lighter version.
   A dropped connection is never treated as a slow one, and *Quality: Original*
   turns the whole thing off. It needs the server-side player and Jellyfin's permission to transcode.
 - **Black bars baked into the file** are measured once per file on the server, from the trickplay
@@ -438,8 +439,9 @@ Lists, discovery and recommendations are Cinema's: Management has no watchlist o
   admin key, so status and history are attributed to the right person
   - Movies — one-click request with confirmation
   - Series — pick specific seasons, based on their actual current status in Jellyseerr
-    (already-requested and available seasons are shown as such and excluded); asking for more
-    seasons later is a normal follow-up request, not a rejected duplicate
+    (already-requested and available seasons are shown as such and excluded); nothing is
+    ticked in advance, and three seasons or more get a gentle warning. Asking for more seasons
+    later is a normal follow-up request, offered on the series' own page
   - Admins see every pending request instance-wide; users see their own
 - **qBittorrent monitoring** — live torrent list with section separators (En cours / Seed /
   Pausés), progress bars, speed indicators, start/stop/remove

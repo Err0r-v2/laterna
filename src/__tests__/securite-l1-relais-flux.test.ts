@@ -12,6 +12,8 @@ import type { NextRequest } from "next/server";
  */
 
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
+// La lecture directe dans le fichier (§212) a ses propres tests : ici, le chemin par Jellyfin.
+vi.mock("@/lib/containerSubtitles", () => ({ containerSubtitleVtt: async () => null }));
 vi.mock("@/lib/itemVisibility", () => ({ assertVisible: async () => null }));
 const mockVerifySessionFull = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...args: unknown[]) => mockVerifySessionFull(...args) }));

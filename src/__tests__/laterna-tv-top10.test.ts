@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 
-/** Le Top 10 de la TV : les tendances du jour, ou la bibliothèque quand le compte ne les a pas choisies (§214). */
+/** Le Top 10 de la TV : les tendances du jour, ou la bibliothèque quand le compte ne les a pas choisies (§TV-214). */
 const source = readFileSync("public/tv/app.js", "utf8");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const own = { radarrId: 1, tmdbId: 1, jellyfinItemId: "a", title: "Présent", posterUrl: "/api/img/a" };

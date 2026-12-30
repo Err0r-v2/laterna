@@ -153,6 +153,7 @@ export function ConfigurationSection({ cards, showMissing = false }: { cards: re
               needs={card.needs?.length ? <FeatureNeeds needs={card.needs} missing={missing} /> : undefined}
               dimmed={missing.length > 0}
               lab={card.lab}
+              notes={card.notes && Object.fromEntries(Object.entries(card.notes).map(([key, text]) => [key, t(text)]))}
               views={views}
               draft={draft}
               errors={errors}

@@ -6,6 +6,7 @@
 // the exact bytes stored in the file, which is the whole point: they go straight into a hardware
 // decoder with no ffmpeg in between.
 
+import { withCode } from "./errorCode";
 import { SlicedSource, type ByteSource } from "./byteSource";
 import { ID, TRACK_TYPE } from "./matroskaIds";
 import { forEachChild, readElementAt, readFloat, readString, readUint, readVarInt, readVarSize } from "./ebml";
@@ -61,6 +62,8 @@ export interface MatroskaTrack {
   isHearingImpaired: boolean;
   isEnabled: boolean;
   defaultDurationNs: number | null;
+  /** Le retard de l'encodeur (`CodecDelay`), à retrancher des instants de la piste. Suivi pour le MP3 seulement : `encoderDelayUs`, audioDemux.ts. */
+  codecDelayNs?: number;
   /**
    * `displayWidth` et `displayHeight` : la taille d'affichage que dit le conteneur, dans son unité —
    * seul leur rapport compte. `pixelAspect` : la paire `pasp` d'un MP4, telle quelle. Voir
@@ -351,6 +354,9 @@ async function parseTrackEntry(source: ByteSource, start: number, end: number, u
       case ID.DefaultDuration:
         track.defaultDurationNs = readUint(await payload(source, el));
         break;
+      case ID.CodecDelay:
+        track.codecDelayNs = readUint(await payload(source, el));
+        break;
       case ID.ContentEncodings: {
         const stripped = await readStrippedHeader(source, el.offset, el.offset + (el.size ?? 0));
         if (stripped) track.strippedHeader = stripped;
@@ -584,7 +590,7 @@ async function realignCues(source: ByteSource, file: MatroskaFile): Promise<void
 
 async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
   const first = await readElementAt(source, 0);
-  if (!first || first.id !== ID.EBML) throw new Error("Ce fichier n'est pas un conteneur Matroska.");
+  if (!first || first.id !== ID.EBML) throw withCode("container-unsupported", new Error("Ce fichier n'est pas un conteneur Matroska."));
 
   // Segment is the top-level container; everything else lives inside it.
   let cursor = first.offset + (first.size ?? 0);
@@ -594,7 +600,7 @@ async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
     cursor = segment.offset + segment.size;
     segment = await readElementAt(source, cursor);
   }
-  if (!segment || segment.id !== ID.Segment) throw new Error("Segment Matroska introuvable.");
+  if (!segment || segment.id !== ID.Segment) throw withCode("container-invalid", new Error("Segment Matroska introuvable."));
 
   const segmentDataStart = segment.offset;
   const segmentEnd = segment.size === null ? source.size : Math.min(segment.offset + segment.size, source.size);
@@ -726,7 +732,7 @@ async function readMatroska(source: ByteSource): Promise<MatroskaFile> {
     }
   }
 
-  if (file.tracks.length === 0) throw new Error("Aucune piste lisible dans ce fichier.");
+  if (file.tracks.length === 0) throw withCode("container-invalid", new Error("Aucune piste lisible dans ce fichier."));
   settleDefaultFlags(file.tracks, undeclared);
   // Un point d'index qui désigne un octet au-delà du segment ne désigne rien : un saut à son
   // instant ouvrait la lecture hors du fichier, que le lecteur d'échantillons prend pour une fin

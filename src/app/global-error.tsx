@@ -14,8 +14,12 @@ import { reportClientError } from "@/lib/reportClientError";
  * Il remplace le document entier, d'où `<html>` et `<body>`. Et il ne dépend de rien : pas de
  * traduction, pas d'icônes, pas de feuille de style qu'on n'aurait pas — c'est précisément ce qui
  * vient de tomber qui les fournissait.
+ *
+ * « Réessayer » recharge la page, toujours (29/12/2026). `reset()` refait le rendu dans le navigateur sans rien
+ * redemander : quand le layout est tombé côté serveur, la même erreur revenait à chaque appui, serveur réparé
+ * compris — vérifié dans Chromium, Firefox et WebKit.
  */
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   const stale = isChunkLoadError(error);
   useEffect(() => {
     reportClientError(error, "boundary:global");
@@ -31,7 +35,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             L&apos;application a rencontré un problème.
           </p>
           <button
-            onClick={() => (stale ? window.location.reload() : reset())}
+            onClick={() => window.location.reload()}
             style={{ marginTop: 8, padding: "8px 16px", borderRadius: 8, border: "1px solid rgba(255,255,255,.2)", background: "transparent", color: "#fff", fontSize: 14 }}
           >
             Réessayer

@@ -10,11 +10,11 @@ const NOW = new Date(2026, 10, 18, 14, 0).getTime(); // mercredi 18/11/2026, 14 
 describe("nextAiring", () => {
   it("le plus proche à venir ; ni un diffusé pas encore arrivé, ni une date absente ou passée", () => {
     const seasons: MissingSeason[] = [
-      { seasonNumber: 3, requestable: true, episodes: [ep(3, 5, "2026-11-17T08:00:00Z", true), ep(3, 7, "2026-12-02T08:00:00Z", false), ep(3, 6, "2026-11-25T08:00:00Z", false)] },
-      { seasonNumber: 4, requestable: false, episodes: [ep(4, 1, null, false)] },
+      { seasonNumber: 3, requestable: true, searchable: true, episodes: [ep(3, 5, "2026-11-17T08:00:00Z", true), ep(3, 7, "2026-12-02T08:00:00Z", false), ep(3, 6, "2026-11-25T08:00:00Z", false)] },
+      { seasonNumber: 4, requestable: false, searchable: false, episodes: [ep(4, 1, null, false)] },
     ];
     expect(nextAiring(seasons, NOW)).toMatchObject({ seasonNumber: 3, episodeNumber: 6 });
-    expect(nextAiring([{ seasonNumber: 4, requestable: false, episodes: [ep(4, 1, null, false)] }], NOW)).toBeNull();
+    expect(nextAiring([{ seasonNumber: 4, requestable: false, searchable: false, episodes: [ep(4, 1, null, false)] }], NOW)).toBeNull();
     expect(nextAiring([], NOW)).toBeNull();
   });
 });

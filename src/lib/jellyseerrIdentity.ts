@@ -16,7 +16,7 @@ import type { SessionPayload } from "@/lib/auth";
  *  1. le cookie de la session, s'il est encore accepté — Jellyseerr applique alors les droits de
  *     la personne elle-même, comme dans sa propre interface ;
  *  2. sinon, le compte Jellyseerr lié à cet utilisateur Jellyfin, trouvé avec la clé d'API — et
- *     la demande part **à son nom** (`userId`), ce que Jellyseerr accepte de la clé ;
+ *     la clé agit **à sa place** (`X-API-User`) : son nom, ses droits, son approbation, son quota ;
  *  3. sinon, ce compte est importé depuis Jellyfin (le même import que le bouton de Jellyseerr,
  *     pour ce seul utilisateur), puis retrouvé ;
  *  4. sinon, rien : la demande part avec la clé seule, au nom de son propriétaire. Choix

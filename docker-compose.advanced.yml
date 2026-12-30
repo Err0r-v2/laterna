@@ -46,7 +46,8 @@ services:
       - ./data/image-cache:/app/.next/cache/images
 
       # Optional media root, read-only.
-      # Keep this enabled for disk/media-size stats, the library check, Cleanup and dialogue search.
+      # Keep this enabled for disk/media-size stats, the library check, Cleanup, dialogue search
+      # and text subtitles read straight from MKV files.
       # Replace the left side with your own media folder. The right side reads
       # MEDIA_ROOT from .env (defaults to /mnt/media/video) — if you override
       # MEDIA_ROOT in .env, it's picked up here automatically, no need to edit

@@ -1,6 +1,6 @@
 {
   "name": "cine-app",
-  "version": "10.81.0",
+  "version": "10.84.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {
@@ -17,7 +17,7 @@
     "@wasm-audio-decoders/flac": "0.2.12",
     "better-sqlite3": "13.2.0",
     "hls.js": "1.7.5",
-    "lucide-react": "1.95.0",
+    "lucide-react": "1.96.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -51,6 +51,6 @@
   },
   "allowScripts": {
     "better-sqlite3@13.2.0": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.13.0": true
   }
 }

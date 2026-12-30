@@ -52,7 +52,7 @@ describe("une place par réglage", () => {
   });
 
   it("Lecture : le lecteur et son essai d'ouverture (Lab bêta) ; le reste a sa page", () => {
-    expect(CONFIG_LAYOUT.playback.flatMap(keysOf)).toEqual(["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK", "FLUID_SWITCH"]);
+    expect(CONFIG_LAYOUT.playback.flatMap(keysOf)).toEqual(["PLAYER_ENABLED", "PLAYER_SERVER_FALLBACK"]);
     expect(CONFIG_LAYOUT.diffusion.flatMap(keysOf).sort()).toEqual(
       ["CAST_RECEIVER_APP_ID", "CHROMECAST_FOR_EVERYONE", "OFFLINE_DOWNLOADS", "OFFLINE_DOWNLOADS_FOR_EVERYONE", "OFFLINE_SERVER_QUOTA_GB"].sort(),
     );
@@ -89,11 +89,18 @@ describe("une place par réglage", () => {
 });
 
 describe("les textes des cartes", () => {
+  // La bascule fluide n'a pas de réglage (§210) : ce qui la commande le dit, là où on le règle.
+  it("sous le relais vers Jellyfin, ce que l'adaptation de la qualité lui doit", () => {
+    expect(CONFIG_LAYOUT.playback[0]).toMatchObject({ notes: { PLAYER_SERVER_FALLBACK: "config.adaptiveQuality" } });
+    for (const card of ALL_CARDS) for (const key of Object.keys(card.notes ?? {})) expect(keysOf(card)).toContain(key);
+  });
+
   it("chaque intitulé, explication et besoin existe dans les quatre langues", () => {
     const keys = new Set<string>();
     for (const card of ALL_CARDS) {
       if (card.titleKey) keys.add(card.titleKey);
       if (card.whyKey) keys.add(card.whyKey);
+      for (const text of Object.values(card.notes ?? {})) keys.add(text);
     }
     for (const need of Object.keys(NEED_HREF)) {
       keys.add(`config.needs.${need}`);

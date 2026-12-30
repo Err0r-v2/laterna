@@ -12,8 +12,8 @@ import { isJellyfinOnlyId } from "@/lib/jellyfinOnlyId";
  *
  * Une seule requête pour toute la série, partagée par l'écran des épisodes et la fiche : le cache
  * de SWR fait que les deux lisent la même réponse. Les gestes « demander cet épisode » et
- * « demander cette saison » ont été retirés le 23/09/2026 : une série se demande en entier, et
- * Sonarr cherche déjà lui-même ce qui lui manque (voir `CinemaMissingEpisodes`).
+ * « demander cette saison » ont été retirés le 23/09/2026 : Sonarr cherche déjà lui-même ce qui manque
+ * à une saison demandée (voir `CinemaMissingEpisodes`). Une saison jamais demandée : `useSeasonRequest`.
  */
 export function usePlayerSeriesRequests(sonarrId: number | null | undefined) {
   const { data } = useSWR<MissingPayload>(

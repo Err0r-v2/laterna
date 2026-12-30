@@ -1,7 +1,7 @@
 /**
  * `EXT-X-START` dans une liste maître (RFC 8216 §4.3.5.2) : où le lecteur doit commencer, `PRECISE=YES` — il ne
  * montre rien d'avant cet instant. Pour la bascule allégée sur WebKit (DECISIONS.md §209 ; essayé d'abord au
- * labo, §207) : `#t=` laisse Safari demander d'abord le segment 0, et Jellyfin lancer un ffmpeg au début du film pour rien.
+ * labo de l'époque, §207) : `#t=` laisse Safari demander d'abord le segment 0, et Jellyfin lancer un ffmpeg au début du film pour rien.
  *
  * Texte rendu tel quel si ce n'est pas une liste, si elle porte déjà la balise, ou si la position ne vaut rien.
  */

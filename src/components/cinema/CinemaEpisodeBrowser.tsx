@@ -389,6 +389,7 @@ export function CinemaEpisodeBrowser({
 
             <CinemaMissingEpisodes
               season={missing.seasonOf(displayedSeason)}
+              sonarrId={sonarrId}
             />
           </div>
         </div>

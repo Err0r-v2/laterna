@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorBody } from "@/lib/apiErrorCodes";
 import { withRequestRefusalCode } from "@/lib/requestRefusal";
+import { requestedSeasons } from "@/lib/requestSeasons";
+import { requestSeries } from "@/lib/seriesRequest";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 import { HttpError } from "@/lib/http";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
 import { jellyseerr } from "@/lib/clients/jellyseerr";
 import { resolveJellyseerrIdentity } from "@/lib/jellyseerrIdentity";
-import { createTmdbClient } from "@/lib/clients/tmdb";
-import { getTmdbLocale, LOCALE_COOKIE } from "@/lib/i18n";
 import { withErrorHandling } from "@/lib/api-helpers";
 import { getPlayerRequests, type PlayerRequest } from "@/lib/playerRequests";
 import { pendingRequestDb } from "@/lib/db";
@@ -28,12 +29,11 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Demander un titre — un seul geste, sans choix à faire.
+ * Demander un titre : un film, ou des saisons précises d'une série (DECISIONS.md §215).
  *
- * Côté série, Jellyseerr exige la liste des saisons et plante sans elle (constaté en production).
- * L'interface end-user n'a pas de sélecteur de saisons, et c'est délibéré : on demande une série,
- * pas un sous-ensemble. Les saisons sont donc résolues ici, saison 0 exclue — c'est le fourre-tout
- * des bonus et des hors-séries, que personne ne veut recevoir en demandant une série.
+ * Une série sans saisons est refusée. La route les demandait toutes à la place de la personne : un appui
+ * téléchargeait neuf saisons, sans que rien ne l'annonce (29/12/2026). Et Jellyseerr, lui,
+ * plante sans cette liste.
  */
 export async function POST(req: NextRequest) {
   const session = await verifySessionFull(req.cookies.get(SESSION_COOKIE)?.value);
@@ -49,6 +49,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(errorBody("Paramètres invalides", "invalid_request"), { status: 400 });
   }
 
+  const seasons = type === "series" ? requestedSeasons(body.seasons) : undefined;
+  if (seasons === null) {
+    return NextResponse.json(errorBody("Sélectionne au moins une saison", "request_seasons_required"), { status: 400 });
+  }
+
   return withErrorHandling(async () => {
     // Au nom de qui : le cookie s'il tient encore, sinon le compte de la personne nommé à la clé
     // d'API. Sans les deux, la demande part au nom du propriétaire de la clé — voir le module.
@@ -58,26 +63,19 @@ export async function POST(req: NextRequest) {
     if (session.role !== "admin" && !identity.cookie && identity.userId == null) {
       throw new HttpError("Jellyseerr ne reconnaît pas encore ce compte. Réessayez dans un instant.", 503, "request_identity_pending");
     }
-    let seasons: number[] | undefined;
-    if (type === "series") {
-      const media = await jellyseerr.getTvMedia(tmdbId, identity.cookie).catch(() => null);
-      seasons = (media?.seasons ?? []).map((s) => s.seasonNumber).filter((n) => n > 0);
-      if (seasons.length === 0) {
-        // Jellyseerr n'a pas répondu : TMDB sait aussi combien de saisons existent, et une série
-        // sans saison connue vaut mieux demandée à la saison 1 que pas demandée du tout.
-        const tmdb = createTmdbClient(getTmdbLocale(req.cookies.get(LOCALE_COOKIE)?.value));
-        const detail = tmdb.isEnabled() ? await tmdb.getTv(tmdbId).catch(() => null) : null;
-        const count = detail?.number_of_seasons ?? 1;
-        seasons = Array.from({ length: Math.max(1, count) }, (_, i) => i + 1);
-      }
+
+    if (seasons) {
+      const hidden = session.role !== "admin" && (await hiddenTmdbKeysFor(session.jfId)).has(`series:${tmdbId}`);
+      const outcome = await requestSeries(tmdbId, seasons, { identity, admin: session.role === "admin", hidden });
+      if (session.u) pendingRequestDb.add(session.u, "series", tmdbId, outcome.seasons);
+      return outcome;
     }
 
     const result = await jellyseerr.createRequest(
-      type === "movie" ? "movie" : "tv",
+      "movie",
       tmdbId,
       identity.cookie ? undefined : identity.userId ?? undefined,
-      identity.cookie,
-      seasons
+      identity.cookie
     ).catch((err: unknown) => {
       // Déjà demandé, quota, droits : un refus que l'écran doit pouvoir dire — `withRequestRefusalCode`.
       throw withRequestRefusalCode(err);
@@ -85,7 +83,7 @@ export async function POST(req: NextRequest) {
 
     // Ce qui permettra de prévenir cette personne — et elle seule — quand le fichier arrivera,
     // sans avoir à redemander à Jellyseerr de qui était la demande.
-    if (session.u) pendingRequestDb.add(session.u, type, tmdbId, seasons ?? null);
+    if (session.u) pendingRequestDb.add(session.u, "movie", tmdbId, null);
     return result;
   }, "player-request-create");
 }

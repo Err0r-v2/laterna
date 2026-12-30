@@ -200,10 +200,12 @@ async function startWhenReady(req: NextRequest, session: SessionPayload, body: R
   });
 }
 
+/** Le débit de la marche H.264 (`videoH264Only`), image et son : large pour du 1080p, tenu par un H.264 de niveau 4.1. */
+const H264_ONLY_MAX_BPS = 20_000_000;
+
 async function startPlayback(req: NextRequest, session: SessionPayload, body: Record<string, any> | null): Promise<NextResponse> {
   if (!session.jfId || !session.jfToken) return reauthRequired();
   const itemId = body?.itemId as string | undefined;
-  const maxBitrate = Number(body?.maxBitrate) || 8_000_000;
   const audioStreamIndex = body?.audioStreamIndex as number | undefined;
   const subtitleStreamIndex = body?.subtitleStreamIndex as number | undefined;
   const startTicks = body?.startTicks as number | undefined;
@@ -282,6 +284,9 @@ async function startPlayback(req: NextRequest, session: SessionPayload, body: Re
    * plus : la forme que tout décodeur matériel tient, et un ré-encodage que Jellyfin sait déjà faire.
    */
   const videoH264Only = body?.videoH264Only === true;
+  // Plafonné pour cette marche : elle vise les décodeurs les plus modestes, et un film 4K en faisait un H.264 annoncé à 35 Mb/s (29/12/2026).
+  const askedBitrate = Number(body?.maxBitrate) || 8_000_000;
+  const maxBitrate = videoH264Only ? Math.min(askedBitrate, H264_ONLY_MAX_BPS) : askedBitrate;
   const disableAudioCodecs = Array.isArray(body?.disableAudioCodecs)
     ? (body.disableAudioCodecs as unknown[]).filter((c): c is string => typeof c === "string" && /^[a-z0-9]{1,16}$/.test(c))
     : [];

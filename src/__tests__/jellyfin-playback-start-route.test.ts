@@ -546,6 +546,8 @@ describe("POST /api/jellyfin/playback/start", () => {
         expect.objectContaining({ Property: "Width", Value: "1920" }),
       ])
     );
+    // Un débit que tiennent les décodeurs visés, et non celui du fichier (§202).
+    expect(profile.MaxStreamingBitrate).toBe(20_000_000);
   });
 
   it("labels playMethod DirectStream when the source's own video codec IS in the accepted VideoCodec list — a real copy, no re-encode", async () => {

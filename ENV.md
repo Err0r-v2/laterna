@@ -159,8 +159,7 @@ Set in the app: **Management → Configuration → Playback**. Applied without a
 | Variable | Default | Role |
 |---|---|---|
 | `PLAYER_ENABLED` | `true` | Films play inside Laterna. The browser reads the file and plays it natively: the server only serves bytes. `false` removes in-app playback; the *Open in Jellyfin* links remain. |
-| `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and casting and the lighter version for slow connections are not offered. |
-| `FLUID_SWITCH` | `admins` | Who gets the change of quality without stopping the film on a slow connection (beta): `off`, `admins` or `tous` (everyone). The other accounts keep the lighter version too, with an interruption at each change. |
+| `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and neither casting nor the adaptation of the quality to the connection is offered. That adaptation also needs Jellyfin to allow the account to transcode video. |
 
 ## Casting and offline
 
@@ -273,7 +272,7 @@ Deployment** shows each one with the line to copy. Recreate the container after 
 | Variable | Default | Role |
 |---|---|---|
 | `TZ` | the container's (UTC) | Time zone for logs and scheduled tasks, e.g. `Europe/Paris`. Times shown in the app follow each viewer's device. |
-| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup) and dialogue search. |
+| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup), dialogue search, and text subtitles read straight from MKV files; without the mount, Jellyfin extracts those subtitles. |
 | `MOVIES_PATH` | `$MEDIA_ROOT/movies` | Films folder, inside the container — the container's view of Radarr's root folder for films. Only if your layout differs. Dialogue search reads each film at `MOVIES_PATH/<film folder>/<file>` as Radarr names them, never seeds or downloads. |
 | `TV_PATH` | `$MEDIA_ROOT/tv` | Series folder. |
 | `SEEDS_PATH` | `$MEDIA_ROOT/downloads/seeds` | Downloads kept for seeding. |

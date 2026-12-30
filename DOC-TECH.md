@@ -217,7 +217,7 @@ flowchart TB
             subgraph ADMIN["Administration — admin only"]
                 ACT["Activité — activity=…<br/>overview · compte: · seance: · journaux · signalement: · nouveautes"]
                 MAINT["Maintenance<br/>/api/maintenance"]
-                LAB["Lab — /labo<br/>weak connection · quality changes<br/>device test bench · animations=AnimationLab"]
+                LAB["Lab — /labo<br/>weak connection<br/>device test bench · animations=AnimationLab"]
                 TOG["Management →"]
             end
         end
@@ -345,11 +345,11 @@ flowchart TB
     MP4 --> SR
 
     SR --> RX["Remuxer — remuxer.ts<br/>segments cut on random access points · strayUnits · RASL dropped on a CRA restart"]
-    RX --> VID["Video — samples copied<br/>H.264 · HEVC · AV1 · HDR · Dolby Vision"]
+    RX --> VID["Video — samples copied<br/>H.264 · HEVC · AV1 · VP9 · HDR · Dolby Vision"]
     RX --> AQ{"Audio — deliveredAudio<br/>can it cross MediaSource as-is?"}
     AQ -->|"yes"| ACP["Copied bit for bit<br/>AAC · AC-3 · E-AC-3 · FLAC · Opus, per browser"]
     AQ -->|"no"| SWA["softwareAudio.ts — SoftwareAudioTrack<br/>samples(from) → Float32 planes"]
-    AQ -->|"nothing carries it: MP2, MP3, Vorbis, PCM"| FALL
+    AQ -->|"nothing carries it: MP2"| FALL
 
     subgraph ACHAIN["Sound decoded in the tab — §197"]
         direction TB
@@ -1068,9 +1068,10 @@ subtitles, seeking, the kept byte zone, rebuilds. See [`mp4Demux`](#mp4demux--mp
 **The container is detected on the file's own bytes** (`mediaFile.ts`: a `ftyp`, `moov`, `mdat`,
 `free`, `skip` or `wide` box at offset 0 means ISO BMFF), never on what the server calls it:
 Jellyfin names a container after the ffmpeg demuxer that reads it, so an ordinary MP4 comes back
-as `mov,mp4,m4a,3gp,3g2,mj2`.
+as `mov,mp4,m4a,3gp,3g2,mj2`. Anything else is parsed as Matroska, WebM included. A WebM recorded without an index
+plays from its start, without seeking.
 
-**The server player** in practice covers `.avi` files, in MPEG-4 ASP and MP3, which no browser decodes — and
+**The server player** in practice covers `.avi` files, whose container is not read and whose MPEG-4 ASP picture no browser decodes — and
 MP4s this player does not read (fragmented), which are refused before any path is tried and go to
 the server player.
 
@@ -1228,7 +1229,7 @@ identical, and every sample's presentation time, size, file offset and sync flag
   same bytes a `<video>` given the URL would read before its first frame.
 - **Sample entries → Matroska codec ids**: `avc1`/`avc3` → `V_MPEG4/ISO/AVC` (`avcC`),
   `hvc1`/`hev1`/`dvh1`/`dvhe` → `V_MPEGH/ISO/HEVC` (`hvcC`; `dvcC`/`dvvC` → `dolbyVision`),
-  `av01` → `V_AV1`, `mp4a` → `A_AAC` (the AudioSpecificConfig out of `esds`) or `A_MPEG/L3`,
+  `av01` → `V_AV1`, `vp09` → `V_VP9` (`vp9Config.ts`), `mp4a` → `A_AAC` (the AudioSpecificConfig out of `esds`) or `A_MPEG/L3`,
   `ac-3`/`ec-3` → `A_AC3`/`A_EAC3` (no codec private, as in Matroska: the remuxer describes them
   from a frame), `Opus` → `A_OPUS` (`dOps` rewritten as the Ogg `OpusHead` Matroska keeps), `fLaC`
   → `A_FLAC` (`fLaC` + the `dfLa` blocks), `mlpa` → `A_TRUEHD`, `tx3g` → `S_TEXT/UTF8`. Anything
@@ -1512,10 +1513,12 @@ as the TrueHD module but in a worker instance of its own (one worker per module,
 `truehd/truehdDecoder.ts`: a film with only AC-3 never loads the TrueHD one); libFLAC (`flacOpener`,
 `ownAudio.ts`); the browser's own `AudioDecoder` for mono and stereo Opus and for an AAC with a PCE on
 Chromium. Packets come from the player's own container reader (`audioDemux.ts`), the one that already
-serves the picture (DECISIONS §197). `ownAudio.ts` can also open MP3 (browser decoder) and PCM (a byte
-conversion), but the player never asks it to: neither is in `transcodableAudio`, nor copied
-(`audioCodecString`), so such a track goes to the server player like MP2 and Vorbis — only
-`audio-ref-bench.spec.ts` decodes them.
+serves the picture (DECISIONS §197). MP3 also goes through the browser's `AudioDecoder`, then the
+re-encoder, never copied: its Matroska `CodecDelay` is subtracted (`encoderDelayUs`) and its timestamps
+reach the decoder from 0 (`lift`, `ownAudio.ts`); without `AudioDecoder` it goes to the server player.
+PCM is a byte conversion, re-encoded like DTS (`pcmAudio.ts`, DECISIONS §197). Vorbis is
+decoded by the browser's `AudioDecoder` where it has one for it, fed in its own way (`vorbisAudio.ts`): mono and stereo, 3.0 and
+5.1 except on WebKit, where their channel order was not measured. MP2 goes to the server player.
 
 The `start` line says which decoder produced the sound when a track was decoded (`lumenDecoder`:
 `ffmpeg-7.1.6-eac3`, `flac`, `navigateur`…, with `lumenThread` `worker` / `principal` and, on the main
@@ -1599,6 +1602,9 @@ may mirror its encoder's convention and hide it.
 **Default since 2026-09-21 (`perTrack` in `remuxer.ts`).** Each track is delivered in its best
 form — a Dolby track the browser takes is copied untouched, TrueHD, DTS and anything else it
 refuses is re-encoded.
+
+**A copied track the browser refuses after accepting it** (AAC with a PCE, AC-3, E-AC-3, FLAC) is remembered and decoded at the
+reopening, before the first picture only: one mechanism, `copyRefusal.ts` (DECISIONS §214).
 
 **AAC whose layout is a PCE** (`channelConfiguration` 0) goes through `aacPlan`
 (`aacConfig.ts`, DECISIONS §62): rewritten to the standard configuration and copied losslessly when
@@ -1910,7 +1916,7 @@ two languages (`cine:dual-subtitles`) and reapplied on the next title when both 
 **Overlapping lines** are shown together, in the order they appeared, two at most
 (`simultaneousText`, DECISIONS.md n°19); they stay at the top only if every one asks for it.
 
-**Internal text tracks** are collected in one pass by the remuxer (see above) and filtered by
+**Internal text tracks** (SRT, ASS/SSA, an MP4's `tx3g`, and WebVTT in a WebM or an MKV) are collected in one pass by the remuxer (see above) and filtered by
 language at display time. `subtitleMarkup.ts` strips markup, for internal tracks and external files
 alike.
 
@@ -2202,7 +2208,7 @@ Jellyfin transcode stopped (`DELETE /Videos/ActiveEncodings`, through the stop r
 only stops a session the start route registered as a pre-warm for that account, `prewarmSessions.ts`). Measures taken while the page
 is hidden are never judged: an opening restarts its measurement on return.
 
-**The fluid switch** (DECISIONS §210; admins only by default, `FLUID_SWITCH`) comes before all of the above while a film plays in the
+**The fluid switch** (DECISIONS §210; every account whose `lighterAllowed` is true) comes before all of the above while a film plays in the
 native player: the same player, the same `MediaSource`, another source of bytes. `FluidPolicy` prepares a lighter version when the
 lead is melting, `DualReader` hands its segments to `MseSource`, which joins them at the end of what is already buffered, and the
 original returns the same way once it has been read 1.3 times faster than it plays. The rules above remain for the opening, for
@@ -2221,7 +2227,7 @@ The first lighter version that plays is not below 1.5 Mbit/s, unless its first s
 the page. It happens when copied AC-3 or E-AC-3 gives way to AAC (always under 1.5 Mbit/s, and above it when the original sound is too
 heavy for the step), and once more when the original returns. The cut is short but visible, so the lead is played down to 2 s first. The
 AAC is kept for every step in between, and a step up that would need a rebuild is dropped. If the rebuild fails, the server player takes over.
-**Not yet tried on a real iPhone, iPad or Mac.**
+Tried once on a real iPhone (29/12/2026: every switch went through, the player was never restarted); not yet on an iPad or a Mac.
 
 **The lighter version** is a Jellyfin transcode at half the measured throughput, 1.5 Mbit/s at least for the first one,
 always under the file's need. Each further step is `min(previous / 2, measured / 2)` as long as that makes 1.5 Mbit/s; below, the
@@ -2329,9 +2335,8 @@ element (a page call, or nobody: the browser), and a WebGL canvas that shares We
 `lossMemory.ts` keeps the 35 s rest after a real loss (WebKit closes every page at the third GPU process death in 30 s) and the marker that reveals a page killed mid-trial.
 Results go to `bench.log`, one line per trial (`facts.essai: "perte-source"`). A simulated loss proves the recovery, never the cause.
 
-**The Lab** (admin, Account → Administration → Lab, one page since 28/12/2026: `/labo`): a weak connection in the real player, a quality
-change without and with a page reload, and the other tests. `?essai=` names the open one (`labTabs.ts`); `/labo-bascule` and `/labo-mse` redirect
-there. The weak-connection test opens the film on a good link, drops it after 12 s to the chosen rate, and shows the step on screen
+**The Lab** (admin, Account → Administration → Lab, one page since 28/12/2026: `/labo`): a weak connection in the real player, and
+the other tests. `?essai=` names the open one (`labTabs.ts`). A trial covers only the film launched from the page. The weak-connection test opens the film on a good link, drops it after 12 s to the chosen rate, and shows the step on screen
 (`fluidTrial.ts`). Safari's native HLS, in the server player, is not throttled.
 
 **Link simulator** (Lab → « Autres tests » → « Tests divers », lot S « Connexion simulée »): pick a film, play it in the real player
@@ -2669,7 +2674,7 @@ or computer to be tested, and it plays real films through the real player while 
 
 | Limitation | Detail |
 |---|---|
-| **Quality follows the link by steps** | The file is read as it is; a link too slow for it gets a lighter version, a Jellyfin transcode made on demand (see [User-facing messages](#user-facing-messages)), and the original returns when the link allows. Without interruption only in the native player and for the accounts of `FLUID_SWITCH` (administrators by default); elsewhere each change is a visible cut. On the server player, Safari's native HLS measures nothing by itself: stalls there move it to no lower step, and it climbs to no better one, only back to the original. Below about 0.35 Mbit/s nothing fits |
+| **Quality follows the link by steps** | The file is read as it is; a link too slow for it gets a lighter version, a Jellyfin transcode made on demand (see [User-facing messages](#user-facing-messages)), and the original returns when the link allows. Without interruption only in the native player; elsewhere each change is a visible cut. On the server player, Safari's native HLS measures nothing by itself: stalls there move it to no lower step, and it climbs to no better one, only back to the original. Below about 0.35 Mbit/s nothing fits |
 | **TrueHD is decoded here** | Since 2026-09-21: FFmpeg's decoder compiled to WebAssembly (`tools/truehd-wasm`; FFmpeg 7.1.6 since 2026-12-18, see "Audio delivery"), run in a worker since 2026-11-06 (`truehdWorker.mjs`, started from an inline module; on the main thread in quarter-second batches with a yield between them when no worker can be created — see "Audio delivery"), fed one Matroska block per call (FFmpeg's parser loses sync mid-stream), re-encoded like DTS. 52 tracks in the library then — 50 TrueHD Atmos 7.1, 2 TrueHD 5.1 (65 on 2026-10-14: 62 and 3) — 35 films whose VO or VF exists only in TrueHD. Validated against `ffmpeg astats` to 0.01 dB on every channel (`truehd-bench.spec.ts`); at most 88 ms of silence after a seek. Atmos objects are not rendered: the 7.1 presentation is, as on the server player |
 | **False keyframes cost one seek in eighty** | On the affected file only; a few seconds of frames nobody sees are re-read |
 | **ASS/SSA without styling** | Dialogue only — see [Subtitles](#subtitles) |
@@ -2698,6 +2703,7 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 | `decodeOrder.ts` | Decode-time and duration reconstruction |
 | `mp4Boxes.ts`, `mp4Muxer.ts`, `mp4SampleEntries.ts` | Writing the fMP4 |
 | `codecConfig.ts` | Codec strings, and what a keyframe actually is |
+| `vp9Config.ts` | VP9: the `vpcC` and codec string, read from the first keyframe |
 | `remuxer.ts` | The core: segments, fragments, subtitles, audio tracks |
 | `remuxPlayback.ts` | Assembly: a file in, a playing `<video>` out |
 
@@ -2725,7 +2731,9 @@ Everything is in `src/lib/webcodecs/` unless stated otherwise.
 |---|---|
 | `audioTranscode.ts`, `softwareAudio.ts` | Audio decoding and re-encoding |
 | `truehd/truehdDecoder.ts`, `truehd/truehdWorker.mjs`, `truehd/truehdCore.ts` | TrueHD: the worker and its fallback, the batch decode both share, the main-thread decoder |
-| `audioDemux.ts`, `ownAudio.ts` | The audio packet reader (§197), and which decoder opens a track (FFmpeg module, libFLAC's `flacOpener`, the browser's `AudioDecoder`) |
+| `audioDemux.ts`, `ownAudio.ts` | The audio packet reader (§197), and which decoder opens a track (FFmpeg module, libFLAC's `flacOpener`, a plain conversion for PCM, the browser's `AudioDecoder`) |
+| `pcmAudio.ts`, `vorbisAudio.ts` | PCM: which tracks are read, in blocks of equal size; Vorbis: whether this browser decodes it, and how to feed it |
+| `copyRefusal.ts` | A copied track the browser refuses before the first picture: remembered, then decoded (DECISIONS §214) |
 | `ac3dts/ac3dtsCore.ts` | FFmpeg's AC-3, E-AC3 and DTS decoders (`tools/ac3dts-wasm`) on the thread that calls them: main-thread fallback, Node tests and benches |
 | `aac/aacCore.ts`, `aac/aacWasmAudio.ts` | FFmpeg's AAC decoder in WebAssembly (`tools/aac-wasm`), the twin of `truehdCore.ts`, and the track it opens |
 | `lumenFacts.ts` | Which decoder and thread the decoded sound used (`lumenDecoder`/`lumenThread`/`lumenWorkerError` on `start`) and the page's decoder counts (`lumenDec` on `stop`); loaded without the decoders |

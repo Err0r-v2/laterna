@@ -38,6 +38,7 @@ import { useSceneMode } from "@/lib/sceneMode";
 import { PLAYBACK_CLIENTS } from "@/lib/playbackClients";
 import { useViewportResizing } from "@/lib/useViewportResizing";
 import { useT, useLocale } from "@/components/TranslationProvider";
+import { errorCode } from "@/lib/webcodecs/errorCode";
 import { probePlaybackPath, type RemuxPlayback } from "@/lib/webcodecs/remuxPlayback";
 import { AudioKeepAwake } from "@/components/player/audioKeepAwake";
 import { trackedPosition } from "@/components/player/session/trackedPosition";
@@ -723,6 +724,12 @@ export function ExperimentalPlayerHost({
    * spectateur qui change de langue sur un film arrêté ne veut pas qu'il reparte tout seul.
    */
   const pendingSwitchRef = useRef<AudioSwitch | null>(null);
+  /**
+   * Une piste choisie pendant une version allégée, pas encore à l'écoute : le film continue avec l'ancienne pendant quelques
+   * secondes, et rien ne disait que le choix avait été pris (29/12/2026). Tenu par le changement lui-même, pas par le numéro de
+   * piste : la même choisie deux fois ne s'éteint qu'à la dernière.
+   */
+  const [trackOnItsWay, setTrackOnItsWay] = useState<AudioSwitch | null>(null);
   /**
    * Démarrer un changement de piste qui reconstruit : d'où il part, vers où, depuis quand, et la piste
    * voulue retenue pour le pipeline suivant — écrit une fois pour ses deux appelants (23/10/2026,
@@ -1943,7 +1950,7 @@ export function ExperimentalPlayerHost({
     };
 
     /**
-     * Un AAC à PCE copié tel quel que ce navigateur refuse, avant toute image de ce pipeline : la
+     * Un AAC à PCE (ou un AC-3, un E-AC-3, un FLAC) copié tel quel que ce navigateur refuse, avant toute image de ce pipeline : la
      * réponse est gardée (`takePceCopyRefusal`) et le pipeline reconstruit une seule fois en le
      * décodant ; le lecteur serveur ne vient qu'après (DECISIONS.md §62). Écrit une fois pour ses
      * deux appelants — l'erreur du moteur et l'échec de l'ouverture — dont la garde avait déjà dû
@@ -1961,8 +1968,10 @@ export function ExperimentalPlayerHost({
         if (!lifecycle.mayRebuild()) return true;
         pceRebuildRef.current = true;
         const at = positionRef.current || startSeconds;
-        reportPlayback("rebuild", rebuildLine(describeFileRef.current(), `copie AAC à PCE ${refused} — ${message}`, at));
-        restart(at, "copie AAC à PCE refusée par le navigateur, décodée à la place");
+        // Un AC-3, un E-AC-3 ou un FLAC copié suit la même reprise depuis le 29/12/2026 : le journal ne le dit pas AAC.
+        const copy = pceDecisionFacts().aacPcePlan === "copy" ? "copie AAC à PCE" : "copie du son";
+        reportPlayback("rebuild", rebuildLine(describeFileRef.current(), `${copy} ${refused} — ${message}`, at));
+        restart(at, `${copy} refusée par le navigateur, décodée à la place`);
         return true;
       }
       return false;
@@ -2600,9 +2609,10 @@ export function ExperimentalPlayerHost({
       // Reconstruit pour un changement de piste pendant une pause : rien ne doit le relancer, ni
       // ce composant (voir startRemux) ni la garde de démarrage de la source.
       startPaused: lifecycle.keepPaused,
-      // La bascule fluide (§210) : jamais pour un banc ou un extrait, qui mesurent ce fichier-ci.
-      ...(info.fluidSwitch === true && !session.bench && !session.labSample ? { fluid: true } : {}),
-      onError: (message, kind, facts) => {
+      // La bascule fluide (§210), partout où une version allégée est possible : jamais pour un banc ou un extrait, qui
+      // mesurent ce fichier-ci.
+      ...(info.lighterAllowed === true && !session.bench && !session.labSample ? { fluid: true } : {}),
+      onError: (message, kind, facts, code) => {
         // Un pipeline déjà remplacé — une reconstruction est acceptée, l'effet ne l'a pas encore
         // démonté — ou déjà démonté : sa panne est celle que la reconstruction répare. Ni budget, ni
         // saut, ni ligne au journal ; une trace seulement.
@@ -2613,7 +2623,7 @@ export function ExperimentalPlayerHost({
         // Une zone illisible (§93), la tête arrivée au relais : rien de ce qui suit ne la concerne —
         // ni reconstruction (la même zone attendrait), ni piste, ni dialogues. La main passe.
         if (facts?.unreadableZone === true) {
-          handZone(message, typeof facts.resumeAt === "number" ? facts.resumeAt : positionRef.current, facts);
+          handZone(message, typeof facts.resumeAt === "number" ? facts.resumeAt : positionRef.current, { ...facts, code });
           return;
         }
         // A network failure is not this path's fault and not this path's to fix.
@@ -2621,6 +2631,14 @@ export function ExperimentalPlayerHost({
           // Le lecteur a passé la main ou se ferme : une coupure n'a plus d'écran à montrer
           // (`enterNetworkLost` le vérifie). Ligne `network` et position gardée : ici seulement.
           enterNetworkLost(message, `réseau : lecture interrompue — ${message}`, true);
+          return;
+        }
+        // L'image acceptée et jetée (§216) : la même image, reconstruite ici ou copiée par le serveur, finirait pareil.
+        // Le serveur donc, et une image ré-encodée. Avant la première image aussi : une reprise ne démarrait jamais.
+        if (code === "image-not-kept") {
+          const { viewerPausedAt, waitingPaused } = background.pauseFacts();
+          const place = takeoverNowRef.current() ?? { resumeAt: positionRef.current };
+          fallToStable(message, { ...place, videoH264Only: true, ...(viewerPausedAt !== null || waitingPaused ? { paused: true } : {}) }, { ...remuxRef.current?.lossReport(), code });
           return;
         }
         // Un AAC à PCE copié tel quel — hors Chromium, comme avant le 10/10/2026 — que ce navigateur
@@ -2665,6 +2683,8 @@ export function ExperimentalPlayerHost({
           reportPlayback(
             "rebuild",
             rebuildLine(describeFileRef.current(), message, at, {
+              // Le code du moteur, à côté de sa phrase (errorCode.ts) : elle ne change pas, l'Activité groupe par elle.
+              code,
               attempt,
               skipped: again,
               // Un retour d'arrière-plan récent, s'il y en a un — voir `backgroundFacts`.
@@ -2707,7 +2727,7 @@ export function ExperimentalPlayerHost({
         // Perdue pendant une pause : le relais arrive en pause, au lieu de relancer le film tout seul.
         const { viewerPausedAt, waitingPaused } = background.pauseFacts();
         const paused = viewerPausedAt !== null || waitingPaused;
-        fallToStable(message, place ? { ...place, videoH264Only: true, ...(paused ? { paused: true } : {}) } : undefined, lossFacts);
+        fallToStable(message, place ? { ...place, videoH264Only: true, ...(paused ? { paused: true } : {}) } : undefined, { ...lossFacts, code });
       },
       // La lecture en avance a atteint une zone illisible (§93) : préparer le relais — ou, sur WebKit en
       // HLS natif, le faire tout de suite, à la tête.
@@ -2778,7 +2798,7 @@ export function ExperimentalPlayerHost({
         // très bien, pour un choix de langue. On revient à la piste d'avant.
         if (dropDialogue(message)) return;
         if (revertFailedSwitch(message)) return;
-        fallToStable(message);
+        fallToStable(message, undefined, { code: errorCode(cause) });
       });
 
     return () => {
@@ -3001,7 +3021,8 @@ export function ExperimentalPlayerHost({
   /** La nouvelle piste sur la version allégée qui joue, sans changer de lecteur ; le lecteur serveur seulement si elle n'y arrive pas. */
   const changeLightTrack = async (playback: RemuxPlayback, id: number, step: LighterStep) => {
     const asked = pendingSwitchRef.current;
-    const outcome = await fluidChangeTrack(id);
+    setTrackOnItsWay(asked);
+    const outcome = await fluidChangeTrack(id).finally(() => setTrackOnItsWay((current) => (current === asked ? null : current)));
     // Un autre changement, ou un lecteur reconstruit entre-temps (il s'est ouvert sur cette piste) : à eux de conclure.
     if (!asked || pendingSwitchRef.current !== asked || remuxRef.current !== playback || lifecycle.isOver()) return;
     if (outcome === "done") return finishAudioSwitch(playback, asked);
@@ -3487,6 +3508,7 @@ export function ExperimentalPlayerHost({
             // voir `resuming` dans PlayerControls.
             loading={!ready || startHeld}
             resuming={ready && startingAt !== null}
+            trackChanging={trackOnItsWay !== null}
             openingQuiet={openingQuiet}
             // Jellyfin's own analysis of the episode, fetched alongside the file's description.
             // Playback speed needs nothing here: on the native path these controls hold a real

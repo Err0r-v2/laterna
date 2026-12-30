@@ -7,6 +7,7 @@
 // Anything that goes wrong is reported, never worked around silently. A player that quietly falls
 // back leaves you unable to tell a path that works from a path that was never used.
 
+import { errorCode, withCode, type ErrorCode } from "./errorCode";
 import { playerWarning } from "./playerWarning";
 import type { RemuxPlan } from "./remuxer";
 import type { SegmentReader } from "./segmentReader";
@@ -16,6 +17,7 @@ import { diagArrivedAt, diagInterval, diagNow, diagStallFacts } from "./playback
 import { describeNetwork, isFileReplaced, isNetworkFailure, isReadAbandoned } from "./byteSource";
 import { networkUnstable } from "@/lib/networkTrouble";
 import { isUnreadableZone } from "./unreadableZone";
+import { noteAudioRefused } from "./copyRefusal";
 import { BufferQueue } from "./bufferQueue";
 import { rangeAround, startJustAfter } from "./timeRanges";
 import { PlaybackGuard } from "./playbackGuard";
@@ -351,7 +353,7 @@ export class MseSource {
     startPaused = false
   ): Promise<MseSource> {
     const Source = sourceConstructor();
-    if (!Source) throw new Error("Ce navigateur ne propose pas MediaSource.");
+    if (!Source) throw withCode("media-source-missing", new Error("Ce navigateur ne propose pas MediaSource."));
 
     const instance = new MseSource(video, remuxer, plan, callbacks, Source);
     instance.startPaused = startPaused;
@@ -464,11 +466,20 @@ export class MseSource {
       trace("MediaSource ouverte, création des tampons");
       this.videoBuffer = this.source.addSourceBuffer(this.plan.videoMimeType);
       this.videoBuffer.mode = "segments";
-      this.videoOps = new BufferQueue(this.videoBuffer, () => this.elementState());
+      // Le premier tampon refusé porte la faute : l'autre peut tomber à sa suite.
+      let videoRefused = false;
+      this.videoOps = new BufferQueue(this.videoBuffer, () => this.elementState(), () => (videoRefused = true));
       if (this.plan.audioMimeType) {
-        this.audioBuffer = this.source.addSourceBuffer(this.plan.audioMimeType);
+        try {
+          this.audioBuffer = this.source.addSourceBuffer(this.plan.audioMimeType);
+        } catch (error) {
+          noteAudioRefused();
+          throw error;
+        }
         this.audioBuffer.mode = "segments";
-        this.audioOps = new BufferQueue(this.audioBuffer, () => this.elementState());
+        this.audioOps = new BufferQueue(this.audioBuffer, () => this.elementState(), () => {
+          if (!videoRefused) noteAudioRefused();
+        });
       }
       this.watchEvictions(this.videoBuffer, "vidéo");
       if (this.audioBuffer) this.watchEvictions(this.audioBuffer, "audio");
@@ -681,7 +692,7 @@ export class MseSource {
       this.lossTimer = null;
       if (this.destroyed || this.stuck || this.networkGaveUp || this.lossSaid) return;
       this.lossSaid = true;
-      this.callbacks.onError(`${detail} ${this.elementState()}`, "playback");
+      this.callbacks.onError(`${detail} ${this.elementState()}`, "playback", undefined, this.decodeFailed ? "decode-failed" : "source-lost");
     }, LOSS_SETTLE_MS);
   }
 
@@ -878,6 +889,50 @@ export class MseSource {
     return total;
   }
 
+  /** Segments d'image envoyés de suite sans que le tampon d'image contienne quoi que ce soit, et constats faits. */
+  private imageSentForNothing = 0;
+  private imageRefusals = 0;
+  /** L'image refusée deux fois : l'hôte passe la main, plus rien ne se lit ici. */
+  private imageGivenUp = false;
+
+  /**
+   * Le tampon d'image est-il resté **entièrement vide** après `FRUITLESS_APPENDS` segments acceptés ?
+   *
+   * Un navigateur peut prendre l'image sans erreur et la jeter : Firefox sur Mac (jusqu'à la 163) ne reconnaît pas les
+   * images clés CRA du HEVC, et n'en garde rien tant qu'il n'a pas vu une IDR — que beaucoup de fichiers n'ont qu'au
+   * début. La garde « rien retenu » ne le voyait pas : le son avançait, lui, et comptait pour un progrès. Les reprises
+   * relisaient alors la même image pendant des minutes sous l'indicateur de chargement (29/12/2026, deux films de suite).
+   * On regarde le fait, jamais le navigateur ni le codec. La lecture d'avance d'un saut, avant sa cible, ne compte pas.
+   */
+  private imageNotKept(imageReachedHead: boolean): boolean {
+    if (!imageReachedHead || !this.videoBuffer) return false;
+    // Page cachée, un système peut tout reprendre : le retour a sa propre règle.
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
+    try {
+      if (this.videoBuffer.buffered.length > 0) {
+        this.imageSentForNothing = 0;
+        this.imageRefusals = 0;
+        return false;
+      }
+    } catch {
+      return false;
+    }
+    return ++this.imageSentForNothing >= FRUITLESS_APPENDS;
+  }
+
+  /** Une reprise, au cas où ; au second constat, un autre lecteur : reconstruire ici renverrait la même image. */
+  private refuseImage(error: unknown): void {
+    this.imageSentForNothing = 0;
+    if (this.stuck || this.imageGivenUp) return;
+    if (++this.imageRefusals < 2) {
+      trace(`l'image envoyée n'est pas gardée, une reprise — ${this.elementState()}`);
+      void this.seek(this.seekState.intent?.target ?? this.anchor, "image pas gardée");
+      return;
+    }
+    this.imageGivenUp = true;
+    this.callbacks.onError(errorText(error), "playback", undefined, "image-not-kept");
+  }
+
   /**
    * How far the media runs on from the playhead without a gap.
    *
@@ -906,7 +961,7 @@ export class MseSource {
 
   private async runFill(): Promise<void> {
     // Une zone illisible : le lecteur de fichier est resté devant elle, et il n'y a rien d'autre à lire.
-    if (this.destroyed || this.ended || this.changing || this.readingHold || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
+    if (this.destroyed || this.imageGivenUp || this.ended || this.changing || this.readingHold || this.networkHold || this.networkGaveUp || this.zones.zone || this.zones.zoneHanded) return;
     if (this.sourceGone()) return this.announceLoss();
     this.filled = true;
     // À chaque battement d'horloge aussi, pas seulement après un envoi : une avance bornée par la
@@ -1124,9 +1179,14 @@ export class MseSource {
           // retenait rien avant même d'avoir atteint la cible (relu le 24/09/2026). La lecture
           // d'avance est bornée par le remultiplexeur ; au-delà de la cible, la garde reprend.
         } else if (++fruitless >= FRUITLESS_APPENDS) {
-          throw new Error(
-            `Le navigateur n'a rien retenu des ${FRUITLESS_APPENDS} segments qui lui ont été envoyés. ${this.elementState()}`
+          throw withCode(
+            "media-refused",
+            new Error(`Le navigateur n'a rien retenu des ${FRUITLESS_APPENDS} segments qui lui ont été envoyés. ${this.elementState()}`)
           );
+        }
+
+        if (this.imageNotKept(segment.video.length > 0 && segment.endSeconds + this.delaySeconds > this.anchor)) {
+          throw withCode("image-not-kept", new Error(`Le navigateur accepte l'image et n'en garde rien. ${this.elementState()}`));
         }
 
         // The reader is filling a place the viewer is not. Something failed to tell us they
@@ -1202,6 +1262,10 @@ export class MseSource {
         return;
       }
       if (this.networkGaveUp) return;
+      if (errorCode(error, "unknown") === "image-not-kept") {
+        this.refuseImage(error);
+        return;
+      }
       // Tampon plein d'une image qu'aucun son n'accompagne : le vider et relire remplirait de même.
       if (error instanceof DOMException && error.name === "QuotaExceededError" && this.handSilentTrack()) return;
       // Une coupure en pleine lecture (§97) : tenue, bornée par le temps — jamais l'échelle des
@@ -1227,7 +1291,7 @@ export class MseSource {
       // seconde reconstruction par-dessus la première.
       if (this.stuck) return;
       const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      this.callbacks.onError(`${detail} ${this.elementState()}`, isNetworkFailure(error) ? "network" : "playback");
+      this.callbacks.onError(`${detail} ${this.elementState()}`, isNetworkFailure(error) ? "network" : "playback", undefined, this.codeOf(error));
     }
   }
 
@@ -1249,7 +1313,7 @@ export class MseSource {
       if (!this.ended) return false;
       this.soundGivenUp = true;
       trace("le son s'arrête avant l'image, et la piste ne se ré-encode pas ici — la main au lecteur serveur");
-      this.callbacks.onError(`le son s'arrête avant l'image ${this.elementState()}`, "playback");
+      this.callbacks.onError(`le son s'arrête avant l'image ${this.elementState()}`, "playback", undefined, "sound-ends-early");
       return true;
     }
     this.remuxer.rememberMissingSound();
@@ -1632,7 +1696,7 @@ export class MseSource {
           return;
         }
         if (this.stuck) return;
-        this.callbacks.onError(`${detail} ${this.elementState()}`, isNetworkFailure(error) ? "network" : "playback");
+        this.callbacks.onError(`${detail} ${this.elementState()}`, isNetworkFailure(error) ? "network" : "playback", undefined, this.codeOf(error));
       });
     return this.pending;
   }
@@ -2217,7 +2281,7 @@ export class MseSource {
     // saurait la reprendre qu'en relisant tout : le lecteur serveur prend la suite.
     if (!this.remuxer.seekable) {
       if (!this.remuxer.diagnostics().transcodedAudio) void this.fill();
-      else this.callbacks.onError(`fichier sans index : le son ne se reprend pas après une coupure réseau ${this.elementState()}`, "playback");
+      else this.callbacks.onError(`fichier sans index : le son ne se reprend pas après une coupure réseau ${this.elementState()}`, "playback", undefined, "no-index");
       return;
     }
     // `readUpTo` est déjà sur l'horloge du fichier : lui retirer le décalage repartait du groupe
@@ -2259,7 +2323,7 @@ export class MseSource {
     this.networkRetryTimer = null;
     const why = `coupure réseau : aucun octet reçu depuis ${Math.round(silent / 1000)} s`;
     trace(`${why} — la main passe à l'hôte`);
-    this.callbacks.onError(`${why} ${this.elementState()}`, "network");
+    this.callbacks.onError(`${why} ${this.elementState()}`, "network", undefined, "network");
   }
 
   private networkSilentMs(): number {
@@ -2337,7 +2401,7 @@ export class MseSource {
     this.watchForOutage();
     if (this.networkGaveUp) return;
     // Handed to the host, which is rebuilding: another seek from here would only race it.
-    if (this.stuck) return;
+    if (this.stuck || this.imageGivenUp) return;
     // Le film fini, et pas seulement le fichier lu jusqu'au bout : sous les trente dernières secondes, une
     // horloge figée n'était plus surveillée par personne (24/12/2026).
     if ((this.ended && this.video.ended) || !this.videoBuffer || this.video.paused) return;
@@ -2634,7 +2698,9 @@ export class MseSource {
     trace(`reprise impossible ici à ${at.toFixed(1)} s — reconstruction demandée ${this.elementState()}`);
     this.callbacks.onError(
       `lecture bloquée à ${at.toFixed(1)} s après ${this.ladder.recoveries} reprises ${this.elementState()}`,
-      "playback"
+      "playback",
+      undefined,
+      "playback-stuck"
     );
   }
 
@@ -2656,6 +2722,16 @@ export class MseSource {
       evictions: this.evictions,
       evictionsAhead: this.evictionsAhead,
     };
+  }
+
+  /** L'élément dit que son décodeur a échoué (MEDIA_ERR_DECODE), et non que la source lui a manqué. */
+  private get decodeFailed(): boolean {
+    return this.video.error?.code === 3;
+  }
+
+  /** Le code d'une panne d'envoi ou de saut : le sien, sinon ce que l'élément sait de plus que l'erreur. */
+  private codeOf(error: unknown): ErrorCode {
+    return errorCode(error, this.decodeFailed ? "decode-failed" : "media-refused");
   }
 
   /**

@@ -291,11 +291,13 @@ modèle du canapé ; script de cuisson des lightmaps. L'architecture et le rendu
   Il sert le build **sous la politique de sécurité de l'application**, lue dans `next.config.js`. Sans instance
   derrière, `SANS_APPLICATION=1 BASE=http://127.0.0.1:5198 tests/run.sh e2e/02… 05… 06… 07… 08…` rejoue ce qui ne
   demande rien à l'application (les scénarios 01, 03 et 04 ont besoin d'une instance).
+  Deux conditions, sans quoi 02 et 06 échouent à tort : démarrer l'aperçu avec `LATERNA_URL=http://127.0.0.1:9` (502, et non
+  404) et copier `tests/fixtures/mire.webm` à la racine du build servi.
 - **Instance jetable** de l'application : `tools/regress-lecteur/regress.sh build|start|clean <commit>`
   (variables `REGRESS_WORK`, `REGRESS_ENV`, `REGRESS_DB`, `REGRESS_PORT=3097`) — image construite depuis un
   commit, données jetables. Ses fonctions de fond qui parlent à d'autres services sont coupées dans **sa**
   base après démarrage.
-- **Captures** : `tests/capture.sh <vues…>` (Playwright 1.63, Chromium sans écran, processeur graphique de la
+- **Captures** : `tests/capture.sh <vues…>` (Playwright 1.66, Chromium sans écran, processeur graphique de la
   machine par `--device /dev/dri` + `--use-angle=gl-egl`). `TV=1` joue une mire ; `STATE=<fichier>` donne la
   session ; `QUALITY=` choisit le préréglage. Vues : `entree salon tv baie canape charpente retour`, et
   l'interface : `panneau fiche pause reglages`.

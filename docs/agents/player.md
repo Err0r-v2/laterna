@@ -82,6 +82,10 @@ they are what the activity page's file-or-device diagnosis groups by — and kee
 predicate** that refuses at runtime: `playableAudio` means "cannot cross MediaSource", and
 `audioDecoderExists` only names the MP2 case more precisely in the log.
 
+**What is read** (tables in `PRESENTATION-LECTEUR.md`): MKV, WebM, MP4 and MOV; H.264, HEVC, AV1 and VP9, copied. MP3, PCM and
+Vorbis are always re-encoded, never copied (`ownAudio.ts`, `pcmAudio.ts`, `vorbisAudio.ts`; DECISIONS §197). A copied track the browser
+refuses before the first picture is decoded at the reopening: one mechanism for every codec, `copyRefusal.ts` (DECISIONS §214).
+
 ## Decoders
 
 **TrueHD is decoded by FFmpeg's own decoder, compiled to WebAssembly and committed**
@@ -282,7 +286,8 @@ has the real runs of a link that falls right after the opening, and the simulate
   and WebKit on Linux does not prove it (neither `changeType` nor the audio encoder there).
 - Records: a `source` line per switch, `fluid: "b1 r1 e1 a0 c0 p2 k0 s48 m33"` on `stop` — steps down, back to the original, return
   attempts, cancelled, reloaded, steps up (`p`), rebuilds (`k`), seconds light, worst join in ms. Letters: `fields()` in `fluidSwitch.ts`.
-- Who gets it: `FLUID_SWITCH` (`off`, `admins` by default, `tous`), sent as `fluidSwitch` by the `direct` route. Everyone else keeps §78 and §209.
+- Who gets it: every account whose `lighterAllowed` (`direct` route) is true, no setting. §78 and §209 remain the way out when it cannot act:
+  the list, path by path, is in DECISIONS §210.
 
 ## The way back from the server player (DECISIONS §78)
 
@@ -299,17 +304,18 @@ the native player prepared ahead (`nativeWarmup.ts`) and the film handed back at
 
 ## The lab (`/labo`)
 
-One admin page, one button in Account (since 2026-12-28); `?essai=` names the open test because one of them reloads the page. The
-old addresses `/labo-bascule` and `/labo-mse` redirect there.
+One admin page, one button in Account (since 2026-12-28); `?essai=` names the open tab, so that a
+reload (Safari) comes back to it.
+- Any page that opens the player outside the cinema needs the cinema's shell (`app-viewport` + inner scroll). Without it, the installed
+  iPhone app keeps a window 59 px short after a keyboard, and a band covers the seek bar (offline page 2026-10-19, lab 2026-12-29).
 - **Weak connection** (`fluidTrial.ts`, DECISIONS §210): the real player on a link throttled in the page. The film opens on a good
   link, drops after 12 s of play, and a panel over the film shows the simulated link, the step on screen, and restores the link.
   On Safari the server player's native HLS is **not** throttled: only `hls.js` and the native player go through the simulator.
-- **Without reloading** (`mseLab/`) and **with reloading** (`switchLab/`), below.
+  A trial covers the film launched from the lab and nothing else: it ends with the film, or on leaving the page.
+- **Other tests**: the device test bench, the animations page, picture in picture, the simulated iPad.
+- The two comparisons of switching methods (`mseLab/`, `switchLab/`) were removed on 2026-12-29, their question settled (§209, §210).
 
-### The switch lab (`?essai=bascule`, DECISIONS §207)
-
-Admin page that replays the iPhone handover to the lighter version four ways (today, `EXT-X-START`, no 3 s grace, both) with the
-production pieces. The stream relay behaves differently only for a play session armed by `/api/lab/switch`. Fetching the HLS **init
+What they taught: fetching the HLS **init
 segment** alone makes Jellyfin start ffmpeg at the beginning of the film; any segment before the running ffmpeg's start restarts it.
 
 ## Do not change without a reason

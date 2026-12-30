@@ -12,6 +12,7 @@ let identity: { userId: number | null; cookie?: string; unreachable?: unknown } 
 vi.mock("@/lib/jellyseerrIdentity", () => ({ resolveJellyseerrIdentity: async () => identity }));
 vi.mock("@/lib/server-cache", () => ({
   cachedMovieInfo: async () => ({ title: "Film", releaseDate: "2020-01-01" }),
+  cachedSeries: async () => [],
   cachedTvInfo: async () => ({ name: "Série", firstAirDate: "2020-01-01" }),
 }));
 vi.mock("@/lib/playerLibrary", () => ({ playableLibrary: async () => ({}), playableId: () => null }));

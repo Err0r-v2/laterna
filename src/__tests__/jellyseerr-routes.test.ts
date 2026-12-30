@@ -20,6 +20,9 @@ const mockVerifySessionFull = vi.fn();
 vi.mock("@/lib/session", () => ({ verifySessionFull: (...args: unknown[]) => mockVerifySessionFull(...args) }));
 vi.mock("@/lib/server-cache", () => ({
   withCache: async (_key: string, _ttl: number, fn: () => unknown) => fn(),
+  cachedSeries: async () => [],
+  invalidateLibrary: () => {},
+  invalidateByPrefix: () => {},
 }));
 vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
 
@@ -222,7 +225,7 @@ describe("POST /api/jellyseerr/requests", () => {
     mockJellyseerr.createRequest.mockResolvedValue({ id: 1 });
     const { POST } = await import("@/app/api/jellyseerr/requests/route");
     await POST(fakeReq({ body: { mediaType: "movie", mediaId: 42 } }));
-    expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("movie", 42, 5, undefined, undefined);
+    expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("movie", 42, 5, undefined);
   });
 
   it("creates the request with no user id for a session with no Jellyfin account", async () => {
@@ -230,7 +233,7 @@ describe("POST /api/jellyseerr/requests", () => {
     mockJellyseerr.createRequest.mockResolvedValue({ id: 1 });
     const { POST } = await import("@/app/api/jellyseerr/requests/route");
     await POST(fakeReq({ body: { mediaType: "movie", mediaId: 42 } }));
-    expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("movie", 42, undefined, undefined, undefined);
+    expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("movie", 42, undefined, undefined);
   });
 
   it("prefers the session's own Jellyseerr cookie over resolving a userId", async () => {
@@ -239,7 +242,7 @@ describe("POST /api/jellyseerr/requests", () => {
     mockJellyseerr.getMe.mockResolvedValue({ id: 1 });
     const { POST } = await import("@/app/api/jellyseerr/requests/route");
     await POST(fakeReq({ body: { mediaType: "movie", mediaId: 42 } }));
-    expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("movie", 42, undefined, "s%3Asecret", undefined);
+    expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("movie", 42, undefined, "s%3Asecret");
     expect(mockJellyseerr.getUsers).not.toHaveBeenCalled();
   });
 
@@ -250,12 +253,22 @@ describe("POST /api/jellyseerr/requests", () => {
     expect(mockJellyseerr.createRequest).not.toHaveBeenCalled();
   });
 
+  // Les saisons choisies, une fois chacune, comme `/api/player/requests` (DECISIONS.md §215).
+  it.each([[[0]], [["1"]], [[1, 1.5]], ["1"]])("refuses a tv request without usable seasons (%j)", async (seasons) => {
+    const { POST } = await import("@/app/api/jellyseerr/requests/route");
+    const res = await POST(fakeReq({ body: { mediaType: "tv", mediaId: 7, seasons } }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("request_seasons_required");
+    expect(mockJellyseerr.createRequest).not.toHaveBeenCalled();
+  });
+
   it("passes seasons through for a tv request", async () => {
     mockVerifySessionFull.mockResolvedValue({ role: "user", jfUser: "victor", jsCookie: "s%3Asecret" });
     mockJellyseerr.createRequest.mockResolvedValue({ id: 1 });
     mockJellyseerr.getMe.mockResolvedValue({ id: 1 });
+    mockJellyseerr.getTvMedia.mockResolvedValue({ seasons: [1, 2].map((seasonNumber) => ({ seasonNumber, episodeCount: 8 })) });
     const { POST } = await import("@/app/api/jellyseerr/requests/route");
-    await POST(fakeReq({ body: { mediaType: "tv", mediaId: 7, seasons: [1, 2] } }));
+    await POST(fakeReq({ body: { mediaType: "tv", mediaId: 7, seasons: [2, 1, 2] } }));
     expect(mockJellyseerr.createRequest).toHaveBeenCalledWith("tv", 7, undefined, "s%3Asecret", [1, 2]);
   });
 });

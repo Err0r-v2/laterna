@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 
 vi.mock("@/lib/config", () => ({ config: { jellyseerr: { apiKey: "k" }, tmdb: { apiKey: "k" } } }));
+vi.mock("@/lib/serviceConfigured", () => ({ serviceConfigured: () => false }));
 vi.mock("@/lib/auth", () => ({ SESSION_COOKIE: "cine_session" }));
 
 const mockVerify = vi.fn();
@@ -25,6 +26,9 @@ const sonarr = {
   getEpisodes: vi.fn(),
   getQueueForSeries: vi.fn(async () => [] as unknown[]),
   updateEpisode: vi.fn(),
+  getSeriesById: vi.fn(),
+  updateSeries: vi.fn(),
+  monitorEpisodes: vi.fn(),
   triggerSearch: vi.fn(),
   triggerEpisodeSearch: vi.fn(),
 };
@@ -51,6 +55,8 @@ vi.mock("@/lib/watched", () => ({
   isWatchedLocally: () => false,
 }));
 vi.mock("@/lib/server-cache", () => ({
+  invalidateLibrary: () => {},
+  invalidateByPrefix: () => {},
   cachedMovies: async () => [
     { id: 42, tmdbId: 603, hasFile: true },
     { id: 99, tmdbId: 700, hasFile: false },
@@ -342,26 +348,25 @@ describe("POST /api/player/requests", () => {
     jellyseerr.createRequest.mockResolvedValue({ id: 9 });
     const { POST } = await import("@/app/api/player/requests/route");
     await POST(jsonReq({ type: "movie", tmdbId: 603 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, undefined, "s%3Amine", undefined);
+    expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, undefined, "s%3Amine");
   });
 
-  // Jellyseerr plante sur une demande de série sans saisons (constaté en production), et la
-  // saison 0 est le fourre-tout des bonus : personne ne la veut en demandant une série.
-  it("requests every season of a series except the specials", async () => {
-    jellyseerr.getTvMedia.mockResolvedValue({ seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }, { seasonNumber: 2 }] });
+  // Une série se demande par saisons (§215, 29/12/2026) : seulement celles choisies, une fois chacune.
+  it("requests only the chosen seasons of a series", async () => {
     jellyseerr.createRequest.mockResolvedValue({ id: 10 });
+    jellyseerr.getTvMedia.mockResolvedValue({ seasons: [1, 2, 3].map((seasonNumber) => ({ seasonNumber, episodeCount: 8 })) });
     const { POST } = await import("@/app/api/player/requests/route");
-    await POST(jsonReq({ type: "series", tmdbId: 1399 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("tv", 1399, undefined, "s%3Amine", [1, 2]);
+    expect((await POST(jsonReq({ type: "series", tmdbId: 1399, seasons: [3, 1, 3] }))).status).toBe(200);
+    expect(jellyseerr.createRequest).toHaveBeenCalledWith("tv", 1399, undefined, "s%3Amine", [1, 3]);
   });
 
-  it("falls back to TMDB's season count when Jellyseerr says nothing", async () => {
-    jellyseerr.getTvMedia.mockRejectedValue(new Error("down"));
-    tmdbClient.getTv.mockResolvedValue({ number_of_seasons: 3 });
-    jellyseerr.createRequest.mockResolvedValue({ id: 11 });
+  // Sans saisons, la route les demandait toutes : un ancien écran resté ouvert téléchargerait la série entière.
+  it.each([undefined, [], [0], ["1"], [1, 1.5], "1"])("refuses a series without usable seasons (%j)", async (seasons) => {
     const { POST } = await import("@/app/api/player/requests/route");
-    await POST(jsonReq({ type: "series", tmdbId: 1399 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("tv", 1399, undefined, "s%3Amine", [1, 2, 3]);
+    const res = await POST(jsonReq({ type: "series", tmdbId: 1399, seasons }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("request_seasons_required");
+    expect(jellyseerr.createRequest).not.toHaveBeenCalled();
   });
 
   // Le 23/09/2026 : une session ouverte avant l'import du compte dans Jellyseerr n'avait pas de
@@ -372,7 +377,7 @@ describe("POST /api/player/requests", () => {
     jellyseerr.createRequest.mockResolvedValue({ id: 12 });
     const { POST } = await import("@/app/api/player/requests/route");
     await POST(jsonReq({ type: "movie", tmdbId: 603 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, 23, undefined, undefined);
+    expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, 23, undefined);
   });
 
   // Un cookie que Jellyseerr ne reconnaît plus ne doit pas faire échouer la demande.
@@ -382,7 +387,7 @@ describe("POST /api/player/requests", () => {
     jellyseerr.createRequest.mockResolvedValue({ id: 13 });
     const { POST } = await import("@/app/api/player/requests/route");
     await POST(jsonReq({ type: "movie", tmdbId: 603 }));
-    expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, 5, undefined, undefined);
+    expect(jellyseerr.createRequest).toHaveBeenCalledWith("movie", 603, 5, undefined);
   });
 
   // Le dernier recours d'avant — la demande au nom du propriétaire de la clé — la faisait passer
@@ -570,6 +575,21 @@ describe("a series that is only partly here", () => {
     const { GET } = await import("@/app/api/player/series/[sonarrId]/missing/route");
     const body = await (await GET(req(), { params: Promise.resolve({ sonarrId: "151" }) })).json();
     expect(body.seasons[0].episodes.map((e: { downloading: number | null }) => e.downloading)).toEqual([0.75, null]);
+  });
+
+  // Une recherche ne porte que sur ce qui est suivi : ailleurs, le bouton ne ferait rien sans le dire (§215).
+  it("ne propose de chercher que ce qui est diffusé, suivi et pas déjà en route", async () => {
+    const { GET } = await import("@/app/api/player/series/[sonarrId]/missing/route");
+    const seasonWith = async (episode: object, queue: object[] = []) => {
+      sonarr.getEpisodes.mockResolvedValueOnce([{ id: 3, seasonNumber: 5, episodeNumber: 1, title: "E", hasFile: false, airDate: "2020-01-01", ...episode }]);
+      sonarr.getQueueForSeries.mockResolvedValueOnce(queue);
+      const body = await (await GET(req(), { params: Promise.resolve({ sonarrId: "151" }) })).json();
+      return body.seasons[0].searchable;
+    };
+    expect(await seasonWith({ monitored: true })).toBe(true);
+    expect(await seasonWith({ monitored: false })).toBe(false);
+    expect(await seasonWith({ monitored: true, airDate: "2099-01-01" })).toBe(false);
+    expect(await seasonWith({ monitored: true }, [{ seriesId: 151, episodeId: 3, size: 400, sizeleft: 100 }])).toBe(false);
   });
 
   it("dit quand même ce qui manque si la file de Sonarr ne répond pas", async () => {

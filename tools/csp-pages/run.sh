@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 IMAGE="$1"; OUT="$(mkdir -p "$2" && cd "$2" && pwd)"
 ENV_FILE="${CSP_ENV:-$REPO/.env}"; DB="${CSP_DB:-$REPO/data/cine.db}"; MEDIA="${CSP_MEDIA:-/mnt/media/video}"
-NETWORK="${CSP_NETWORK:-proxy_media}"; PW_IMAGE="${PW_IMAGE:-mcr.microsoft.com/playwright:v1.63.0-noble}"
+NETWORK="${CSP_NETWORK:-proxy_media}"; PW_IMAGE="${PW_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/csp-pages.XXXX")"; chmod 700 "$WORK"
 cleanup() {
   docker rm -f csp-pages-app csp-pages-setup >/dev/null 2>&1 || true
@@ -31,13 +31,13 @@ sleep 8
 docker exec -i csp-pages-app node - < "$HERE/sessions.cjs" > "$WORK/sessions.json"
 if [ -z "${PW_MODULES:-}" ]; then
   PW_MODULES="$WORK/pw/node_modules"; mkdir -p "$WORK/pw"
-  docker run --rm --name csp-pages-npm -v "$WORK/pw:/w" -w /w "$PW_IMAGE" sh -c "npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.63.0 >/dev/null"
+  docker run --rm --name csp-pages-npm -v "$WORK/pw:/w" -w /w "$PW_IMAGE" sh -c "npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.66.1 >/dev/null"
 fi
 status=0
 for mode in ${MODES:-observe strict}; do
   pids=()
   for engine in ${ENGINES:-chromium firefox webkit iphone}; do
-    docker run --rm --name "csp-pages-$engine" --network host --ipc host -v "$PW_MODULES:/w/node_modules:ro" -v "$HERE:/tool:ro" -v "$REPO:/repo:ro" \
+    docker run --rm --name "csp-pages-$engine" --network host --shm-size 2g -v "$PW_MODULES:/w/node_modules:ro" -v "$HERE:/tool:ro" -v "$REPO:/repo:ro" \
       -v "$WORK/sessions.json:/work/sessions.json:ro" -v "$CREDS:/creds.txt:ro" -v "$OUT:/out" -e ONLY="${ONLY:-}" -e ENGINE="$engine" -e MODE="$mode" \
       -e BASE=http://localhost:3096 -e SETUP_BASE=http://localhost:3095 -w /w "$PW_IMAGE" sh -c "cp /tool/pages.mjs /w/ && node /w/pages.mjs" > "$OUT/$engine-$mode.log" 2>&1 &
     pids+=($!)

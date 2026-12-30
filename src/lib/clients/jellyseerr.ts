@@ -51,6 +51,9 @@ export interface JellyseerrRequest {
   requestedBy: { id?: number; displayName?: string; username?: string };
   /** Jellyseerr dit lui-même si le compte courant a le droit de retirer cette demande. */
   canRemove?: boolean;
+  is4k?: boolean;
+  /** Les saisons demandées ; `status` suit `MediaRequestStatus` (5 : arrivée). Absent pour un film. */
+  seasons?: { seasonNumber: number; status?: number }[];
 }
 
 export interface JellyseerrUser {
@@ -59,6 +62,8 @@ export interface JellyseerrUser {
   jellyfinUsername?: string;
   /** L'identifiant Jellyfin du compte lié — c'est par lui qu'on reconnaît quelqu'un. */
   jellyfinUserId?: string;
+  /** Champ de bits `Permission` de Jellyseerr. */
+  permissions?: number;
 }
 
 export const jellyseerr = {
@@ -143,6 +148,12 @@ export const jellyseerr = {
       `${cfg.url}/api/v1/user?take=200&skip=0`,
       { headers: authHeaders(cookie) }
     ),
+  /** Un compte et ses droits — avec la clé : un compte ordinaire ne lit pas les siens ici. */
+  getUser: (id: number) => fetchJson<JellyseerrUser>(`${cfg.url}/api/v1/user/${id}`, { headers }),
+  /** Ce qu'il reste au compte, saisons comprises. `limit` à 0 : pas de quota (ou un compte qui en est dispensé). */
+  getQuota: (id: number) => fetchJson<{ tv: { limit?: number; remaining?: number } }>(`${cfg.url}/api/v1/user/${id}/quota`, { headers }),
+  /** Renvoyer à Radarr/Sonarr une demande échouée ; Jellyseerr refuse les autres (409). */
+  retryRequest: (id: number) => fetchJson<void>(`${cfg.url}/api/v1/request/${id}/retry`, { method: "POST", headers }),
   /** Une demande seule — de quoi vérifier à qui elle appartient avant d'y toucher avec la clé. */
   getRequest: (id: number, cookie?: string) =>
     fetchJson<JellyseerrRequest>(`${cfg.url}/api/v1/request/${id}`, { headers: authHeaders(cookie) }),
@@ -161,9 +172,10 @@ export const jellyseerr = {
     fetchJson<void>(`${cfg.url}/api/v1/request/${id}/approve`, { method: "POST", headers: authHeaders(cookie) }),
   declineRequest: (id: number, cookie?: string) =>
     fetchJson<void>(`${cfg.url}/api/v1/request/${id}/decline`, { method: "POST", headers: authHeaders(cookie) }),
-  // No `userId` when a cookie is supplied — the session already identifies the requester.
-  // Without one, `userId` names the person the key is asking on behalf of; Jellyseerr checks that
-  // person's own request permissions, and approves as the key's owner would.
+  // With a cookie, the session already identifies the requester. Without one, the key acts *as* that person
+  // (`X-API-User`), and Jellyseerr applies their own rights, approval and quota. A `userId` in the body only signed
+  // the request: Jellyseerr judged the approval and the quota on the key's owner, so an account that must wait for
+  // an approval got one at once as soon as its cookie had expired (measured on Jellyseerr 3.5.2, 29/12/2026).
   // `seasons` is what a TV request was missing entirely before (root cause of the "Cannot read
   // properties of undefined (reading 'filter')" crash reported live) — Jellyseerr's own request
   // handler processes it as an array of season numbers for a `mediaType: "tv"` request; omitted
@@ -181,13 +193,8 @@ export const jellyseerr = {
   ): Promise<{ id: number }> => {
     const created = await fetchJson<{ id?: number; message?: string } | null>(`${cfg.url}/api/v1/request`, {
       method: "POST",
-      headers: authHeaders(cookie),
-      body: JSON.stringify({
-        mediaType,
-        mediaId,
-        ...(seasons ? { seasons } : {}),
-        ...(cookie ? {} : userId != null ? { userId } : {}),
-      }),
+      headers: cookie || userId == null ? authHeaders(cookie) : { ...headers, "X-API-User": String(userId) },
+      body: JSON.stringify({ mediaType, mediaId, ...(seasons ? { seasons } : {}) }),
     });
     if (created?.id == null) throw new HttpError(`409 Conflict: ${created?.message ?? "aucune demande créée"}`, 409);
     return { ...created, id: created.id };
@@ -197,7 +204,7 @@ export const jellyseerr = {
   // d'autre ne dit : un film demandé six mois avant sa sortie reste sinon « en cours » tout ce
   // temps, ce qui ressemble à une panne.
   getMovieMedia: (tmdbId: number, cookie?: string) =>
-    fetchJson<{ title?: string; posterPath?: string | null; releaseDate?: string | null; mediaInfo?: { id: number; status: number; requests?: { id: number }[] } }>(
+    fetchJson<{ title?: string; posterPath?: string | null; releaseDate?: string | null; mediaInfo?: { id: number; status: number; tvdbId?: number | null; requests?: { id: number }[] } }>(
       `${cfg.url}/api/v1/movie/${tmdbId}`, { headers: authHeaders(cookie) }
     ),
   // `seasons` (TMDB-sourced: number/name/episodeCount per season) and `mediaInfo.seasons`
@@ -209,8 +216,8 @@ export const jellyseerr = {
       name?: string;
       posterPath?: string | null;
       firstAirDate?: string | null;
-      seasons?: { seasonNumber: number; name?: string; episodeCount?: number }[];
-      mediaInfo?: { id: number; status: number; seasons?: { seasonNumber: number; status: number }[]; requests?: { id: number }[] };
+      seasons?: { seasonNumber: number; name?: string; episodeCount?: number; airDate?: string | null }[];
+      mediaInfo?: { id: number; status: number; externalServiceId?: number | null; tvdbId?: number | null; seasons?: { seasonNumber: number; status: number }[]; requests?: { id: number; status?: number; is4k?: boolean; createdAt?: string; updatedAt?: string; seasons?: { seasonNumber: number }[] }[] };
     }>(`${cfg.url}/api/v1/tv/${tmdbId}`, { headers: authHeaders(cookie) }),
   // Clears Jellyseerr's own tracking for a title (its Media row, cascading its Request rows) —
   // `mediaInfo.id` above, NOT the tmdbId. Deleting a movie/series directly in Radarr/Sonarr (not

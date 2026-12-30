@@ -2019,6 +2019,90 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       },
     ],
   },
+  {
+    page: "10.82",
+    version: "10.82",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Sur certains films, un sous-titre choisi pendant une version allégée ne s'affichait pas. Il apparaît maintenant, au bon moment.",
+        en: "On some films, a subtitle chosen during a lighter version did not show. It now appears, at the right moment.",
+        es: "En algunas películas, un subtítulo elegido durante una versión aligerada no se mostraba. Ahora aparece, en el momento justo.",
+        de: "Bei manchen Filmen wurde ein Untertitel, der während einer leichteren Version gewählt wurde, nicht angezeigt. Er erscheint jetzt, im richtigen Moment.",
+      },
+    ],
+  },
+  {
+    page: "10.82",
+    version: "10.82.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Quand le serveur convertit un film et que la connexion ne suit pas, la version allégée arrive aussi si le film converti pèse plus lourd que prévu. Il restait à saccader.",
+        en: "When the server converts a film and the connection cannot keep up, the lighter version now also comes if the converted film is heavier than expected. It used to keep stuttering.",
+        es: "Cuando el servidor convierte una película y la conexión no basta, la versión aligerada llega también si la película convertida pesa más de lo previsto. Antes seguía a tirones.",
+        de: "Wenn der Server einen Film umwandelt und die Verbindung nicht ausreicht, kommt die leichtere Version jetzt auch, wenn der umgewandelte Film größer ist als erwartet. Bisher ruckelte er weiter.",
+      },
+    ],
+  },
+  {
+    page: "10.83",
+    version: "10.83.1",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "En AirPlay, quand un téléviseur refuse un film, « Relancer la diffusion » lui envoie une version plus simple, en Full HD, et garde le sous-titre choisi.",
+        en: "With AirPlay, when a TV refuses a film, “Restart the cast” sends it a simpler Full HD version and keeps the chosen subtitle.",
+        es: "Con AirPlay, cuando un televisor rechaza una película, «Reiniciar la emisión» le envía una versión más sencilla en Full HD y conserva el subtítulo elegido.",
+        de: "Wenn ein Fernseher einen Film über AirPlay ablehnt, sendet „Übertragung neu starten“ ihm eine einfachere Full-HD-Version und behält den gewählten Untertitel bei.",
+      },
+    ],
+  },
+  {
+    page: "10.83",
+    version: "10.83.2",
+    group: { fr: "Accueil et fiches", en: "Home and title pages", es: "Inicio y fichas", de: "Startseite und Titelseiten" },
+    items: [
+      {
+        fr: "Sur l'écran « Erreur inattendue », « Réessayer » recharge vraiment la page.",
+        en: "On the “Unexpected error” screen, “Try again” now actually reloads the page.",
+        es: "En la pantalla de error inesperado, «Reintentar» ahora sí vuelve a cargar la página.",
+        de: "Auf dem Bildschirm „Unerwarteter Fehler“ lädt „Erneut versuchen“ die Seite jetzt wirklich neu.",
+      },
+    ],
+  },
+  {
+    page: "10.83",
+    version: "10.83.4",
+    group: { fr: "Lecture", en: "Playback", es: "Reproducción", de: "Wiedergabe" },
+    items: [
+      {
+        fr: "Quand le navigateur n'arrive pas à garder l'image d'un film, une version convertie prend le relais en quelques secondes, au lieu d'un chargement sans fin. Vu surtout sur Firefox pour Mac.",
+        en: "When the browser cannot hold on to a film's picture, a converted version takes over within seconds instead of loading forever. Mostly seen on Firefox for Mac.",
+        es: "Cuando el navegador no consigue conservar la imagen de una película, una versión convertida toma el relevo en unos segundos, en lugar de cargar sin fin. Ocurría sobre todo en Firefox para Mac.",
+        de: "Wenn der Browser das Bild eines Films nicht behalten kann, übernimmt innerhalb von Sekunden eine umgewandelte Version, statt endlos zu laden. Betraf vor allem Firefox für Mac.",
+      },
+    ],
+  },
+  {
+    page: "10.84",
+    version: "10.84",
+    group: { fr: "Demandes", en: "Requests", es: "Peticiones", de: "Anfragen" },
+    items: [
+      {
+        fr: "Annuler une demande de saisons arrête aussi leur recherche, sauf si quelqu'un d'autre les attend ou qu'un épisode est déjà arrivé.",
+        en: "Cancelling a request for seasons also stops the search for them, unless someone else is waiting for them or an episode has already arrived.",
+        es: "Cancelar una petición de temporadas también detiene su búsqueda, salvo que otra persona las espere o ya haya llegado un episodio.",
+        de: "Wer eine Staffelanfrage zurückzieht, stoppt auch die Suche danach, außer jemand anderes wartet darauf oder eine Folge ist bereits da.",
+      },
+      {
+        fr: "Une demande suit toujours les droits et le quota de votre compte, même après une longue période sans vous reconnecter.",
+        en: "A request always follows your account's own rights and quota, even if you have not signed in again for a long time.",
+        es: "Una petición respeta siempre los permisos y la cuota de su cuenta, aunque lleve mucho tiempo sin volver a iniciar sesión.",
+        de: "Eine Anfrage richtet sich immer nach den Rechten und dem Kontingent Ihres Kontos, auch wenn Sie sich lange nicht neu angemeldet haben.",
+      },
+    ],
+  },
 ];
 
 /** « 8.64.1 » > « 8.64 » : comparées nombre par nombre, une partie absente valant 0. */

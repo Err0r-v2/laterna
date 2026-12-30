@@ -11,9 +11,6 @@ import { simulatedLink } from "@/lib/linkSimulator";
 const item = "c".repeat(32);
 vi.mock("swr", () => ({ default: () => ({ data: { items: [{ jellyfinItemId: item, title: "Un film", runtimeMinutes: 100 }], rows: {}, spotlight: [] } }) }));
 vi.mock("@/components/TranslationProvider", () => ({ useLocale: () => ({ locale: "fr" }), useT: () => (key: string, vars?: { n?: string }) => (vars?.n ? `${vars.n} ${key}` : key) }));
-vi.mock("@/components/mseLab/MseLab", () => ({ MseLab: () => <p>mse</p> }));
-vi.mock("@/components/switchLab/SwitchLab", () => ({ SwitchLab: () => <p>bascule</p> }));
-vi.mock("@/components/switchLab/labStore", () => ({ stopLab: vi.fn() }));
 vi.mock("@/components/player/BenchSection", () => ({ BenchSection: () => <p>banc</p> }));
 const playback = { session: null as { itemId: string; fromReload?: boolean } | null, play: vi.fn() };
 vi.mock("@/components/PlaybackProvider", () => ({ usePlayback: () => playback }));
@@ -95,12 +92,14 @@ describe("la page", () => {
   };
 
   it("ouvre l'essai de l'adresse, et une adresse inconnue sur la connexion faible", async () => {
-    expect([labTabOf("source"), labTabOf("n'importe quoi")]).toEqual(["source", "faible"]);
-    await page("bascule");
-    expect(screen.getByText("bascule")).toBeTruthy();
-    fireEvent.click(screen.getByText("lab.tab_source"));
-    expect(screen.getByText("mse")).toBeTruthy();
-    expect(window.location.search).toBe("?essai=source");
+    expect([labTabOf("autres"), labTabOf("bascule")]).toEqual(["autres", "faible"]);
+    await page();
+    expect(screen.getByText("lab.launch")).toBeTruthy();
+    // Le cadre à la hauteur de l'écran, qui ne défile pas : sans lui, une bande sur la barre de lecture (iPhone, 29/12/2026).
+    expect(document.querySelector(".app-viewport.overflow-hidden > main.overflow-y-auto")).toBeTruthy();
+    fireEvent.click(screen.getByText("lab.tab_autres"));
+    expect(screen.getByText("banc")).toBeTruthy();
+    expect(window.location.search).toBe("?essai=autres");
   });
 
   it("choisit un lien, lance le film sans rien noter, montre le palier, rétablit et affaiblit", async () => {
@@ -131,24 +130,17 @@ describe("la page", () => {
     expect(document.querySelector("[data-lab-link]")).toBeNull();
     // Et l'essai s'éteint : le film suivant, ouvert du cinéma, joue sur la vraie connexion.
     expect(fluidTrialMode()).toBeNull();
-    expect(screen.getByText("lab.everywhereStart")).toBeTruthy();
   });
 
-  it("allumé pour tout le cinéma, il reste allumé après le film", async () => {
+  it("ne s'allume que pour le film lancé d'ici : choisir un lien n'allume rien, quitter la page éteint tout", async () => {
     const { Lab } = await import("@/components/lab/Lab");
     const view = render(<Lab first="faible" />);
-    fireEvent.click(screen.getByText("lab.everywhereStart"));
-    fireEvent.click(screen.getByText("lab.launch"));
-    playback.session = { itemId: item };
-    view.rerender(<Lab first="faible" />);
-    playback.session = null;
-    view.rerender(<Lab first="faible" />);
-    expect([fluidTrialMode(), weakLinkChoice()]).toEqual(["faible", "0.5"]);
-    // Un autre lien choisi vaut aussitôt pour le film suivant.
     fireEvent.click(screen.getByText("lab.link_0_8"));
-    expect(weakLinkChoice()).toBe("0.8");
-    fireEvent.click(screen.getByText("lab.stopTrial"));
     expect(fluidTrialMode()).toBeNull();
+    fireEvent.click(screen.getByText("lab.launch"));
+    expect([fluidTrialMode(), weakLinkChoice()]).toEqual(["faible", "0.8"]);
+    view.unmount();
+    expect([fluidTrialMode(), timedTrialMode()]).toEqual([null, null]);
   });
 });
 
@@ -164,19 +156,8 @@ describe("l'essai à heure fixe", () => {
     playback.session = null;
     view.rerender(<Lab first="faible" />);
     expect(timedTrialMode()).toBeNull();
-    fireEvent.click(screen.getByText("lab.everywhereStart"));
-    expect([timedTrialMode(), screen.queryByText("lab.stopTrial") !== null]).toEqual(["minuterie", true]);
     fireEvent.click(screen.getByText("lab.link_0_8"));
+    fireEvent.click(screen.getByText("lab.launch"));
     expect([timedTrialMode(), fluidTrialMode(), weakLinkChoice()]).toEqual([null, "faible", "0.8"]);
-  });
-});
-
-describe("les adresses", () => {
-  it("les anciennes mènent à la nouvelle", async () => {
-    const redirect = vi.fn();
-    vi.doMock("next/navigation", () => ({ redirect }));
-    (await import("@/app/labo-bascule/page")).default();
-    (await import("@/app/labo-mse/page")).default();
-    expect(redirect.mock.calls).toEqual([["/labo?essai=bascule"], ["/labo?essai=source"]]);
   });
 });

@@ -345,20 +345,20 @@ describe("un relevé qui échoue", () => {
 
 describe("la demande d'une série", () => {
   const url = "/api/jellyseerr/media?tmdbId=7&type=series";
-  const answer = (first: number | null) => ({ status: 1, seasons: [{ seasonNumber: 1, name: "S1", episodeCount: 8, status: first }, { seasonNumber: 2, name: "S2", episodeCount: 8, status: null }] });
+  const answer = (first: string) => ({ status: 1, seasons: [{ seasonNumber: 1, episodeCount: 8, files: 0, missing: 8, airDate: null, state: first }, { seasonNumber: 2, episodeCount: 8, files: 0, missing: 8, airDate: null, state: "requestable" }] });
 
   it("n'envoie que les saisons encore cochées à l'écran, et redemande l'état après l'envoi", async () => {
-    const cache = new Map([[url, { data: answer(null) } as never]]);
+    const cache = new Map([[url, { data: answer("requestable") } as never]]);
     const sent: unknown[] = [];
     serve((asked, init) => {
       if (asked === "/api/jellyseerr/requests") sent.push(JSON.parse(init!.body as string).seasons);
-      return asked === url ? answer(2) : {};
+      return asked === url ? answer("requested") : {};
     });
     const onClose = vi.fn();
     render(swr(<RequestFlowModal mediaType="series" tmdbId={7} title="Série" onClose={onClose} />, cache));
     await screen.findByText("modals.request.alreadyRequested");
-    const submit = () => screen.getByText("modals.request.requestMore") as HTMLButtonElement;
-    fireEvent.click(screen.getByRole("checkbox"));
+    const submit = () => screen.getByText("common.request") as HTMLButtonElement;
+    // Rien n'est coché d'avance (§215).
     expect(submit().disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(submit());
