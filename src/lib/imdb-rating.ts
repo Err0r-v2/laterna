@@ -34,6 +34,11 @@ export async function getImdbRatingByTvdb(tvdbId: number): Promise<string | null
   }).catch(() => null);
 }
 
+/** Le serveur sait-il demander une note IMDb (une clé OMDb) ? */
+export function imdbRatingsAvailable(): boolean {
+  return omdb.isEnabled();
+}
+
 export async function getImdbRating(tmdbId: number, mediaType: "movie" | "series"): Promise<string | null> {
   if (!omdb.isEnabled()) return null;
   // The fallback lives outside withCache: a transient TMDB/OMDb failure must not get cached as

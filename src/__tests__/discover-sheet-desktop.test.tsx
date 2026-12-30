@@ -168,6 +168,21 @@ describe("fiche découverte, ordinateur — la mise en page d'une fiche film", (
     expect(facts.nextElementSibling?.textContent).toBe("traduit Science Fiction · traduit Drama");
   });
 
+  it("la note est celle d'IMDb ; attendue, sa place est tenue ; sans note, rien", async () => {
+    const { unmount } = mount({ rating: 8.46, imdbRating: "8.7", ratingPending: false });
+    expect((await screen.findByLabelText("IMDb")).parentElement!.textContent).toContain("8.7");
+    expect(screen.queryByText("TMDb")).toBeNull();
+    unmount();
+    const waiting = mount({ rating: 8.46, imdbRating: null, ratingPending: true });
+    await vi.waitFor(() => expect(document.querySelector("[data-rating-wait]")).not.toBeNull());
+    waiting.unmount();
+    mount({ rating: 8.46, imdbRating: null, ratingPending: false });
+    await screen.findByRole("heading", { level: 1 });
+    expect(document.querySelector("[data-rating-wait]")).toBeNull();
+    expect(screen.queryByText("TMDb")).toBeNull();
+    expect(screen.queryByLabelText("IMDb")).toBeNull();
+  });
+
   it("sans note, ni badge ni séparateur orphelin", async () => {
     mount({ rating: 0, runtime: 0 });
     const genre = await screen.findByText("traduit Animation");

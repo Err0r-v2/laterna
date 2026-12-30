@@ -94,6 +94,15 @@ vi.mock("@/lib/title-art", async (importOriginal) => ({
   logoForScreen: (art: { logoUrl: string | null }) => art.logoUrl,
 }));
 vi.mock("@/lib/titleNames", () => ({ getTitleNames: () => ({}) }));
+// La note IMDb de la fiche d'un titre absent (30/12/2026).
+const imdbState = vi.hoisted(() => ({ on: true, rating: null as string | null, delayMs: 0 }));
+vi.mock("@/lib/imdb-rating", () => ({
+  imdbRatingsAvailable: () => imdbState.on,
+  getImdbRating: async () => {
+    if (imdbState.delayMs) await new Promise((ok) => setTimeout(ok, imdbState.delayMs));
+    return imdbState.rating;
+  },
+}));
 
 function req(cookie: string | null = "t"): NextRequest {
   return {
@@ -334,6 +343,29 @@ describe("GET /api/player/title — les appels indépendants partent ensemble", 
     const body = await (await GET(req(), { params: Promise.resolve({ type: "movie", tmdbId: "603" }) })).json();
     expect(body.logo).toBe("https://image.tmdb.org/t/p/w500/logo.png");
     expect(body.logoPending).toBe(false);
+  });
+
+  it("la note IMDb gardée arrive avec la réponse ; en route, elle n'est pas attendue ; sans clé OMDb, elle n'existe pas", async () => {
+    const ask = async (release = "1999-03-31") => {
+      tmdbClient.getMovie.mockResolvedValueOnce({ title: "Matrix", release_date: release, overview: "", genres: [], runtime: 136, vote_average: 8.2, credits: { cast: [] } });
+      jellyseerr.getMovieMedia.mockResolvedValueOnce({});
+      const { GET } = await import("@/app/api/player/title/[type]/[tmdbId]/route");
+      return (await GET(req(), { params: Promise.resolve({ type: "movie", tmdbId: "603" }) })).json();
+    };
+    try {
+      imdbState.rating = "8.7";
+      expect(await ask()).toMatchObject({ imdbRating: "8.7", ratingPending: false });
+      imdbState.delayMs = 400;
+      expect(await ask()).toMatchObject({ imdbRating: null, ratingPending: true });
+      // Pas encore sorti : pas de note à attendre.
+      expect(await ask("2999-01-01")).toMatchObject({ imdbRating: null, ratingPending: false });
+      imdbState.on = false;
+      const without = await ask();
+      expect(without).toMatchObject({ rating: 8.2, ratingPending: false });
+      expect("imdbRating" in without).toBe(false);
+    } finally {
+      Object.assign(imdbState, { on: true, rating: null, delayMs: 0 });
+    }
   });
 
   it("un titre caché reste inconnu, même interrogé en parallèle (§54)", async () => {

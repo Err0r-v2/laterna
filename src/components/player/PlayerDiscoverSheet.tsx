@@ -32,7 +32,7 @@ import type { PlayerTitlePayload } from "@/app/api/player/title/[type]/[tmdbId]/
 import type { PlayerRequestState } from "@/lib/playerRequestState";
 import { CinemaCastRow, castFromTitle } from "@/components/cinema/CinemaCastRow";
 import { PHONE_SHEET_COLUMN } from "@/components/cinema/SheetTrack";
-import { TmdbBadge } from "@/components/ImdbBadge";
+import { ImdbBadge, TmdbBadge } from "@/components/ImdbBadge";
 import { genreLabel } from "@/lib/top10Label";
 import { CinemaDetailPages, CinemaDetailTitle, CinemaDetailCastLine, PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { similarRowKeyNav } from "@/components/cinema/CinemaSimilarRow";
@@ -127,10 +127,10 @@ export function PlayerDiscoverSheet({
     // Relue toute seule tant que le titre arrive, pour que le pourcentage avance sous les yeux ;
     // jamais sinon.
     // Et tant que son logo se choisit encore (`logoPending`) : la réponse est partie sans lui, il arrive
-    // dans la même fiche — et, gardé par SWR, il est là d'emblée à la réouverture.
+    // dans la même fiche — et, gardé par SWR, il est là d'emblée à la réouverture. La note IMDb aussi.
     {
       revalidateOnFocus: false,
-      refreshInterval: (latest) => (latest?.downloading != null ? DOWNLOAD_REFRESH_MS : latest?.logoPending && Date.now() - openedAt < LOGO_RETRY_FOR_MS ? LOGO_RETRY_MS : 0),
+      refreshInterval: (latest) => (latest?.downloading != null ? DOWNLOAD_REFRESH_MS : (latest?.logoPending || latest?.ratingPending) && Date.now() - openedAt < LOGO_RETRY_FOR_MS ? LOGO_RETRY_MS : 0),
       // Sous l'intervalle de relecture : les dix secondes de `SWRProvider` avalaient la relecture du
       // logo (une relecture périodique est dédoublonnée comme une autre).
       dedupingInterval: LOGO_RETRY_MS - 200,
@@ -266,14 +266,19 @@ export function PlayerDiscoverSheet({
   const cast = useMemo(() => (data ? castFromTitle(data.cast) : []), [data]);
   const StateIcon = data?.requestState ? STATE_ICON[data.requestState] : Clock;
 
-  // Les faits et les genres, écrits une fois pour les deux mises en page. La note est celle de TMDB, la
-  // seule qu'on ait d'un titre absent ; les genres arrivent sous leur clé commune (`canonicalGenres`).
+  // Les faits et les genres, écrits une fois pour les deux mises en page. La note est celle
+  // d'IMDb, comme partout, sa place tenue le temps qu'elle arrive (la ligne ne bouge pas) ; celle de TMDB
+  // seulement là où le serveur ne peut pas demander l'autre. Les genres arrivent sous leur clé commune (`canonicalGenres`).
   const released = data ? releaseLabel(data.releaseDate, data.year) : null;
   const runtime = data ? runtimeLabel(data.runtime, data.type === "series") : null;
   const facts = data
     ? [
         released && <span key="released">{released}</span>,
-        data.rating > 0 && <TmdbBadge key="rating" rating={data.rating} />,
+        data.imdbRating === undefined
+          ? data.rating > 0 && <TmdbBadge key="rating" rating={data.rating} />
+          : data.imdbRating
+            ? <ImdbBadge key="rating" rating={data.imdbRating} size="sm" />
+            : data.ratingPending && <span key="rating" data-rating-wait="" aria-hidden="true" className="skeleton h-4 w-16 rounded-sm" />,
         runtime && <span key="runtime">{runtime}</span>,
       ]
     : null;

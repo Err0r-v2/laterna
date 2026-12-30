@@ -17,6 +17,7 @@ import { tvEpisodeRuntime } from "@/lib/tvRuntime";
 import { isWatchedLocally } from "@/lib/watched";
 import { canonicalGenres } from "@/lib/genres";
 import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
+import { getImdbRating, imdbRatingsAvailable } from "@/lib/imdb-rating";
 import { playerTitleReadAllowed, readLimitKey } from "@/lib/readLimits";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,12 @@ export interface PlayerTitlePayload {
   backdrop: string | null;
   genres: string[];
   runtime: number | null;
+  /** La note de TMDB : gardée avec un titre qu'on range, et montrée là où `imdbRating` n'existe pas. */
   rating: number;
+  /** La note IMDb, `null` quand il n'y en a pas ; absente du corps quand le serveur n'a pas de quoi la demander (OMDb). */
+  imdbRating?: string | null;
+  /** La note IMDb se cherche encore (un titre jamais ouvert) : la fiche la redemande, comme le logo. */
+  ratingPending: boolean;
   cast: PlayerTitleCast[];
   /** L'identifiant de la fiche cinéma quand le titre est déjà là — sinon `null`. */
   libraryId: number | null;
@@ -139,6 +145,8 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
     );
     // Le logo est un ornement : il n'attend pas plus que `TITLE_ART_WAIT_MS` — voir `titleArtWithin`.
     const artP = titleArtWithin(type, tmdbId, TITLE_ART_WAIT_MS);
+    // La note IMDb non plus : gardée une semaine, elle est là aussitôt ; sinon la réponse part sans elle.
+    const imdbP = imdbRatingsAvailable() ? getImdbRating(tmdbId, type) : null;
 
     if (type === "movie") {
       const [detail, media, libraryId, downloading, artWait] = await Promise.all([
@@ -151,6 +159,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
         artP,
       ]);
       return build({
+        ...(await imdbWithin(imdbP, isReleased(detail.release_date || null))),
         tmdbId,
         type,
         title: detail.title ?? "",
@@ -181,6 +190,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ type: str
       artP,
     ]);
     return build({
+      ...(await imdbWithin(imdbP, isReleased(detail.first_air_date || null))),
       tmdbId,
       type,
       title: detail.name ?? "",
@@ -224,6 +234,18 @@ function titleArtWithin(type: "movie" | "series", tmdbId: number, ms: number): P
   });
   const ready = titleArt(type, tmdbId).then((art) => ({ art, pending: false }));
   return Promise.race([ready, late]).finally(() => clearTimeout(timer));
+}
+
+/** Une fois le reste prêt, juste de quoi lire une note gardée sur disque : OMDb, lui, n'est pas attendu. */
+const IMDB_GRACE_MS = 50;
+
+/** Un titre pas encore sorti n'a pas de note : rien à redemander. */
+async function imdbWithin(rating: Promise<string | null> | null, released: boolean): Promise<{ imdbRating?: string | null; ratingPending: boolean }> {
+  if (!rating) return { ratingPending: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((ok) => (timer = setTimeout(() => ok(undefined), IMDB_GRACE_MS)));
+  const found = await Promise.race([rating, late]).finally(() => clearTimeout(timer));
+  return { imdbRating: found ?? null, ratingPending: found === undefined && released };
 }
 
 /**
@@ -276,6 +298,8 @@ function build(input: {
   genres: string[];
   runtime: number | null;
   rating: number;
+  imdbRating?: string | null;
+  ratingPending: boolean;
   cast: { id: number; name: string; character: string; profile_path: string | null }[];
   libraryId: number | null;
   mediaStatus: number | null;
@@ -300,6 +324,8 @@ function build(input: {
     genres: canonicalGenres(input.genres),
     runtime: input.runtime,
     rating: input.rating,
+    imdbRating: input.imdbRating,
+    ratingPending: input.ratingPending,
     cast: input.cast.slice(0, 16).map((c) => ({
       id: c.id,
       name: c.name,
