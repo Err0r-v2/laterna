@@ -57,7 +57,7 @@ vi.mock("@/lib/server-cache", () => ({
 }));
 
 import { looksLikeDescription, describeKey } from "@/lib/describeQuery";
-import { parseDescribed, pickTmdbMatch, setDescribeModelForTests, type DescribedTitle } from "@/lib/describeSearch";
+import { DESCRIBE_SYSTEM, parseDescribed, pickTmdbMatch, setDescribeModelForTests, type DescribedTitle } from "@/lib/describeSearch";
 import { AI_CALLS_PER_DAY, aiDailyTake, resetAiDailyForTests } from "@/lib/aiFeatures";
 
 const movie = (id: number, title: string, date: string, original = title) => ({
@@ -159,6 +159,46 @@ describe("pickTmdbMatch — le bon titre, ou rien", () => {
   it("un homonyme d'une autre époque n'est pas ce titre", () => {
     expect(pickTmdbMatch(wanted, [movie(9, "Groundhog Day", "2015-01-01")])).toBeNull();
     expect(pickTmdbMatch(wanted, [movie(9, "Autre chose", "2015-01-01")])).toBeNull();
+    expect(pickTmdbMatch(wanted, [movie(9, "Groundhog Day", "1996-01-01")])).toBeNull();
+  });
+
+  // 30/12/2026 : à deux ans d'écart, un titre juste était écarté — aucun sur 126 ne passait.
+  it("une année mal retenue de deux ans ; parmi les homonymes, la plus proche, pas la première", () => {
+    expect(pickTmdbMatch({ ...wanted, year: 1995 }, [movie(137, "Un jour sans fin", "1993-02-11", "Groundhog Day")])?.id).toBe(137);
+    const hits = [movie(1, "Groundhog Day", "1991-01-01"), movie(137, "Groundhog Day", "1994-02-11")];
+    expect(pickTmdbMatch(wanted, hits)?.id).toBe(137);
+  });
+
+  it("une fiche sans date ne prend pas la place du titre, et ne se vérifie pas seule", () => {
+    const undated = movie(9, "Groundhog Day", "");
+    expect(pickTmdbMatch({ ...wanted, year: 1995 }, [undated, movie(137, "Groundhog Day", "1993-02-11")])?.id).toBe(137);
+    expect(pickTmdbMatch(wanted, [undated])).toBeNull();
+    // Le modèle n'a pas su l'année : le titre seul décide, comme avant.
+    expect(pickTmdbMatch({ ...wanted, year: 0 }, [undated])?.id).toBe(9);
+  });
+
+  it("l'article de tête, oublié ou ajouté, ne perd pas le titre — l'identique passe devant", () => {
+    const bell: DescribedTitle = { type: "movie", title: "Diving Bell and the Butterfly", original: "Scaphandre et le Papillon", year: 2008 };
+    expect(pickTmdbMatch(bell, [movie(5, "Making of", "2008-01-01"), movie(6, "Le Scaphandre et le Papillon", "2007-05-23")])?.id).toBe(6);
+    const martian: DescribedTitle = { type: "movie", title: "The Martian", original: "The Martian", year: 2015 };
+    expect(pickTmdbMatch(martian, [movie(1, "Martian", "2015-01-01"), movie(2, "The Martian", "2015-09-30")])?.id).toBe(2);
+  });
+});
+
+describe("la consigne et le cache", () => {
+  it("dit au modèle qu'une phrase peut être un titre mal retenu, sans le recopier ni inventer", () => {
+    expect(DESCRIBE_SYSTEM).toMatch(/title they remember badly/);
+    expect(DESCRIBE_SYSTEM).toMatch(/Never give the viewer's wording back as a title/);
+    expect(DESCRIBE_SYSTEM).toMatch(/Never invent/);
+  });
+
+  it("une réponse vide gardée sous l'ancienne consigne n'est plus lue", async () => {
+    persist.on = true;
+    const q = "le film où un type revit la même journée";
+    persist.kept.set(`describe:v1:${describeKey(q)}`, []);
+    model.mockResolvedValue([]);
+    await call(q);
+    expect(model).toHaveBeenCalledTimes(1);
   });
 });
 
