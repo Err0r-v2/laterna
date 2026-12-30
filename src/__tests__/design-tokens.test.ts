@@ -89,6 +89,18 @@ describe("les surfaces sont neutres", () => {
   });
 });
 
+describe("les blocs d'attente sont neutres", () => {
+  // Deux gris « slate » écrits en `rgb()` échappaient au relevé des classes : l'app s'ouvrait en
+  // bleu marine (30/12/2026). Du blanc translucide, donc la teinte du fond.
+  it("`skeleton` n'a pas de teinte", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const block = css.slice(css.indexOf("@utility skeleton {"));
+    const colors = [...block.slice(0, block.indexOf("\n}")).matchAll(/rgb\((\d+) (\d+) (\d+)/g)].map((m) => m.slice(1, 4));
+    expect(colors.length).toBeGreaterThan(0);
+    for (const [r, g, b] of colors) expect([r, g, b]).toEqual([r, r, r]);
+  });
+});
+
 describe("les arrondis ont un rôle chacun", () => {
   // Pilule : `rounded-full`. Pastille sur une image : `rounded`. Affiche, vignette, bouton,
   // ligne de liste : `rounded-lg`. Bloc et champ : `rounded-xl`. Fiche, panneau, fenêtre :

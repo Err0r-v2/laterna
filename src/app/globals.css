@@ -678,12 +678,14 @@
   }
 }
 
+/* Le voile blanc des autres blocs vides (`CinemaSkeletonCards`), en mouvement. C'étaient deux gris
+   « slate » : des blocs bleu marine sur le noir neutre de l'app, au lancement surtout (30/12/2026). */
 @utility skeleton {
   background: linear-gradient(
     90deg,
-    rgb(30 41 59) 0%,
-    rgb(51 65 85) 50%,
-    rgb(30 41 59) 100%
+    rgb(255 255 255 / 0.05) 0%,
+    rgb(255 255 255 / 0.1) 50%,
+    rgb(255 255 255 / 0.05) 100%
   );
   background-size: 200% 100%;
   animation: var(--animate-shimmer);
