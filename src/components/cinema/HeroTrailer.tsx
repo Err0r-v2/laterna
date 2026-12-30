@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { Volume2, VolumeX } from "lucide-react";
+import { SubtitleLayer } from "@/components/player/SubtitleLayer";
 import { useT } from "@/components/TranslationProvider";
 import { restoreRememberedVolume } from "@/lib/rememberedVolume";
+import { subtitleStyleStore } from "@/lib/subtitleStyle";
 import { requestTrailer, type ReadyTrailer } from "@/lib/trailers/ready";
+import { loadTrailerSubtitles, useTrailerLine, useTrailerSubtitles } from "@/lib/trailers/useTrailerSubtitles";
 import { usePageVisible } from "@/lib/usePageVisible";
 
 /** Le titre de la bannière dont la bande-annonce doit se jouer ; `key` est la clé de la bannière (`f12`, `s3`). */
@@ -13,6 +16,8 @@ export interface HeroTrailerTarget {
   itemId: string;
   /** Au plus tôt, après ce délai : le visuel a le temps d'être vu, et une affiche traversée ne lance rien. */
   delayMs: number;
+  /** Les demander avec elle, pour qu'ils soient là quand les rangées descendent. */
+  subtitles: boolean;
 }
 
 /** Une affiche qu'on traverse ne demande rien au serveur. */
@@ -121,7 +126,7 @@ function TrailerClip({ title, leaving, muted, wide, videoRef, onSilenced, onStar
   onStart: () => void;
   onStop: () => void;
 }) {
-  const { itemId, delayMs } = title;
+  const { itemId, delayMs, subtitles } = title;
   const video = useRef<HTMLVideoElement>(null);
   const ambient = useRef<HTMLCanvasElement>(null);
   const [trailer, setTrailer] = useState<ReadyTrailer | null>(null);
@@ -134,7 +139,9 @@ function TrailerClip({ title, leaving, muted, wide, videoRef, onSilenced, onStar
     const abandoned = new AbortController();
     const prepare = setTimeout(() => {
       void requestTrailer(itemId, abandoned.signal).then((ready) => {
-        if (!abandoned.signal.aborted && ready.state === "ready") setTrailer(ready);
+        if (abandoned.signal.aborted || ready.state !== "ready") return;
+        setTrailer(ready);
+        if (subtitles) void loadTrailerSubtitles(itemId);
       });
     }, PREPARE_MS);
     // Rien ne se joue derrière un écran d'accueil ou une annonce, qui couvrent la page sans changer d'adresse.
@@ -148,7 +155,7 @@ function TrailerClip({ title, leaving, muted, wide, videoRef, onSilenced, onStar
       clearTimeout(show);
       abandoned.abort();
     };
-  }, [itemId, delayMs]);
+  }, [itemId, delayMs, subtitles]);
 
   // Lue tant qu'elle est à l'écran, en pause quand la page est cachée ou qu'elle s'en va.
   const run = trailer !== null && due && !leaving && pageVisible;
@@ -248,6 +255,20 @@ export function HeroTrailerControls({ muted, onMute }: { muted: boolean; onMute:
       <button type="button" data-trailer-sound className={BUTTON} aria-label={t("player.mute")} aria-pressed={muted} onClick={onMute}>
         {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
       </button>
+    </div>
+  );
+}
+
+/**
+ * Les sous-titres du plan, une fois les rangées descendues : avant, il n'y a pas la place. Dessinés comme ceux
+ * des films, au centre, juste au-dessus des rangées — le volet de la bannière descend avec elles.
+ */
+export function HeroTrailerSubtitles({ itemId, videoRef }: { itemId: string; videoRef: RefObject<HTMLVideoElement | null> }) {
+  const line = useTrailerLine(videoRef, useTrailerSubtitles(itemId));
+  const style = useSyncExternalStore(subtitleStyleStore.subscribe, subtitleStyleStore.snapshot, subtitleStyleStore.serverSnapshot);
+  return (
+    <div data-trailer-subtitles="" className="pointer-events-none absolute inset-x-0 bottom-0 h-dvh">
+      <SubtitleLayer primary={line} style={style} chromeEdges={null} />
     </div>
   );
 }

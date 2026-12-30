@@ -58,7 +58,7 @@ export function failureReason(stderr: string): FailureReason {
   return "failed";
 }
 
-class TrailerFailure extends Error {
+export class TrailerFailure extends Error {
   constructor(readonly reason: FailureReason) {
     super(reason);
   }
@@ -74,21 +74,20 @@ export function trailerFormat(height: number): string {
   ].join("/");
 }
 
-async function fetchVideo(key: string, work: string): Promise<string> {
+/**
+ * Lance yt-dlp dans `work`, un dossier à lui, sans configuration ni secrets du serveur dans son environnement.
+ * Rend sa sortie d'erreur s'il échoue, `null` sinon. Sert aux vidéos et aux sous-titres (`captions.ts`).
+ */
+export async function runYtDlp(work: string, args: string[], timeoutMs = TIMEOUT_MS): Promise<string | null> {
   const tool = await currentTool();
   if (!tool) throw new TrailerFailure("tool-missing");
-  const output = join(work, "video.mp4");
-  // Un dossier à lui, sans configuration ni secrets du serveur dans son environnement.
   const child = spawn(
     tool.command,
     [
       ...tool.args,
       "--ignore-config", "--no-playlist", "--cache-dir", TOOL_CACHE, "--no-progress", "--no-mtime", "--no-warnings",
-      "--js-runtimes", "deno",
-      "--retries", "2", "--fragment-retries", "3", "--socket-timeout", "10", "--concurrent-fragments", "8",
-      "--match-filter", "!is_live & duration <= 900", "--max-filesize", MAX_FILE,
-      "--format", trailerFormat(config.trailers.height), "--merge-output-format", "mp4",
-      "--output", output, "--", `https://youtu.be/${key}`,
+      "--js-runtimes", "deno", "--retries", "2", "--socket-timeout", "10",
+      ...args,
     ],
     {
       cwd: work,
@@ -110,15 +109,26 @@ async function fetchVideo(key: string, work: string): Promise<string> {
     } catch {
       child.kill("SIGKILL");
     }
-  }, TIMEOUT_MS);
+  }, timeoutMs);
   const code = await new Promise<number | null>((resolve) => {
     child.once("error", () => resolve(null));
     child.once("close", resolve);
   });
   clearTimeout(timer);
   if (late) throw new TrailerFailure("timeout");
+  return code === 0 ? null : stderr;
+}
+
+async function fetchVideo(key: string, work: string): Promise<string> {
+  const output = join(work, "video.mp4");
+  const failed = await runYtDlp(work, [
+    "--fragment-retries", "3", "--concurrent-fragments", "8",
+    "--match-filter", "!is_live & duration <= 900", "--max-filesize", MAX_FILE,
+    "--format", trailerFormat(config.trailers.height), "--merge-output-format", "mp4",
+    "--output", output, "--", `https://youtu.be/${key}`,
+  ]);
   // Écartée par le filtre (un direct, une vidéo trop longue), yt-dlp finit bien, sans fichier.
-  if (code !== 0 || !(await stat(output).catch(() => null))?.size) throw new TrailerFailure(failureReason(stderr));
+  if (failed !== null || !(await stat(output).catch(() => null))?.size) throw new TrailerFailure(failureReason(failed ?? ""));
   return output;
 }
 

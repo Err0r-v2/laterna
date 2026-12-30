@@ -72,6 +72,7 @@
     more: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><path d="M14 5v14M18 7v10M21.5 9v6"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q8 9 0 18M12 3q-8 9 0 18"/>',
     sound: '<path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path d="M16.5 9q2.5 3 0 6M19 6.5q4.5 5.5 0 11"/>',
+    captions: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14.5h6M16 14.5h1"/>',
     out: '<path d="M10 4H4v16h6M9 12h12m-4-4l4 4-4 4"/>'
   };
 
@@ -1400,13 +1401,17 @@
 
   // Une seconde sans bouger, et elle joue à la place de l'image, une fois. La TV n'a souvent qu'un décodeur :
   // `stopClip` le rend avant toute lecture. Demandée un peu avant : la seconde couvre l'aller-retour.
-  const CLIP_ASK = 400, CLIP_START = 1000, CLIP_SOUND = "tv:trailer-sound";
+  const CLIP_ASK = 400, CLIP_START = 1000, CLIP_SOUND = "tv:trailer-sound", CLIP_TEXT = "cine:trailer-subtitles";
   let clip;
-  const clipSound = () => { try { return localStorage.getItem(CLIP_SOUND) !== "off"; } catch (_) { return true; } };
+  const clipOn = name => { try { return localStorage.getItem(name) !== "off"; } catch (_) { return true; } };
+  const clipSound = () => clipOn(CLIP_SOUND);
   const clipAllowed = () => !!library && rowIndex >= 0 && !main.hidden && !session && !busy && !mode && !detail && !document.hidden;
 
   function releaseClip(old) {
     old.card.removeAttribute("data-clip");
+    old.card.removeAttribute("data-captioned");
+    if (old.text) old.text.remove();
+    old.text = null;
     if (!old.video) return;
     old.video.onplaying = old.video.onended = old.video.onerror = old.video.ontimeupdate = old.video.onloadedmetadata = null;
     old.video.pause();
@@ -1424,7 +1429,39 @@
     clearTimeout(old.starting);
     // Affiche quittée avant son tour : le serveur ne la télécharge pas. Pas d'`AbortController` avant Chromium 66.
     if (old.request) old.request.abort();
+    if (old.captions) old.captions.abort();
     releaseClip(old);
+  }
+
+  function clipRequest(path, done) {
+    const request = new XMLHttpRequest();
+    request.open("GET", path);
+    request.onload = () => {
+      let answer;
+      try { answer = JSON.parse(request.responseText); } catch (_) { return; }
+      if (request.status === 200) done(answer);
+    };
+    request.send();
+    return request;
+  }
+
+  // Les sous-titres du compte, écrits au bas de l'affiche. Le logo monte pour toute la durée : il ne revient pas
+  // entre deux répliques. Sans sous-titres, rien ne bouge.
+  function captionClip(mine) {
+    const film = mine.video;
+    if (!film || !mine.cues || mine.text) return;
+    const text = mine.text = element(mine.card, "p"), track = film.addTextTrack("metadata");
+    track.mode = "hidden";
+    mine.cues.forEach(cue => track.addCue(new VTTCue(cue.start, cue.end, cue.text)));
+    const show = () => {
+      const now = track.activeCues && track.activeCues[0];
+      text.textContent = "";
+      if (now) element(text, "span", now.text).style.cssText = cueLook();
+    };
+    text.style.fontSize = 1.45 * cueStyle.size + "vw";
+    track.oncuechange = show;
+    show();
+    mine.card.setAttribute("data-captioned", "");
   }
 
   function clipIn(card, item) {
@@ -1440,7 +1477,7 @@
       film.setAttribute("playsinline", "");
       film.muted = !clipSound();
       film.onloadedmetadata = () => { if (mine.ready.start) film.currentTime = mine.ready.start; };
-      film.onplaying = () => card.setAttribute("data-clip", "");
+      film.onplaying = () => { card.setAttribute("data-clip", ""); captionClip(mine); };
       // Finie ou illisible : l'image revient, et rien ne repart avant une autre affiche.
       film.onended = film.onerror = over;
       film.ontimeupdate = () => { if (!clipAllowed()) stopClip(); };
@@ -1455,17 +1492,16 @@
       });
     };
     mine.asking = setTimeout(() => {
-      const request = mine.request = new XMLHttpRequest();
-      request.open("GET", "/api/cinema/trailer/" + encodeURIComponent(id) + "/ready?home=1");
-      request.onload = () => {
-        mine.request = null;
-        let answer;
-        try { answer = JSON.parse(request.responseText); } catch (_) { return; }
-        if (request.status !== 200 || answer.state !== "ready") return;
+      mine.request = clipRequest("/api/cinema/trailer/" + encodeURIComponent(id) + "/ready?home=1", answer => {
+        if (answer.state !== "ready") return;
         mine.ready = answer;
         start();
-      };
-      request.send();
+        if (clipOn(CLIP_TEXT)) mine.captions = clipRequest("/api/cinema/trailer/" + encodeURIComponent(id) + "/subtitles", found => {
+          if (mine !== clip || !found.cues.length) return;
+          mine.cues = found.cues;
+          if (card.hasAttribute("data-clip")) captionClip(mine);
+        });
+      });
     }, CLIP_ASK);
     mine.starting = setTimeout(() => { mine.due = true; start(); }, CLIP_START);
   }
@@ -1930,6 +1966,18 @@
     });
     face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
     face(button(panel, "", async () => { await api("/api/auth/logout", {}); login(); }), "out", T("Se déconnecter"));
+    // Leurs sous-titres, seulement si le serveur en prépare.
+    const here = panel.firstChild;
+    api("/api/config/public").then(({ trailers }) => {
+      if (panel.firstChild !== here || !trailers || !trailers.subtitles) return;
+      const name = () => clipOn(CLIP_TEXT) ? T("Bandes-annonces sous-titrées") : T("Bandes-annonces sans sous-titres");
+      const text = button(panel, "", () => {
+        try { localStorage.setItem(CLIP_TEXT, clipOn(CLIP_TEXT) ? "off" : "on"); } catch (_) { /* Reste activé. */ }
+        face(text, "captions", name());
+      });
+      face(text, "captions", name());
+      panel.insertBefore(text, sound.nextSibling);
+    }).catch(() => { /* Sans réponse, le choix d'avant reste. */ });
   };
   [1, 2, 3, 4].forEach(i => { nav.children[i].onclick = () => run(() => openTab(i)); });
 
@@ -2637,14 +2685,16 @@
     });
   } catch (_) { /* Stockage fermé : les valeurs par défaut. */ }
 
+  const cueLook = () => "color:" + (cueStyle.color === "yellow" ? "#f2e14c" : "#ffffff") +
+    ";background-color:" + (cueStyle.background === "box" ? "rgba(0,0,0,0.72)" : "transparent") +
+    ";text-shadow:" + (cueStyle.background === "shadow" ? "0 2px 6px rgba(0,0,0,0.9),0 0 2px #000" : "none");
+
   // Calculée ici : `min()` et `clamp()`, qu'emploie le site, sont inconnus de Chromium 63.
   function applyStyle() {
     const size = cueStyle.size;
     const px = Math.min(Math.round(48 * size), Math.max(8, Math.round(9.75 * size),
       Math.min(size * (6.45 + .028275 * innerHeight), size * (7.35 + .0171 * innerWidth))));
-    const css = "font-size:" + px.toFixed(2) + "px;color:" + (cueStyle.color === "yellow" ? "#f2e14c" : "#ffffff") +
-      ";background-color:" + (cueStyle.background === "box" ? "rgba(0,0,0,0.72)" : "transparent") +
-      ";text-shadow:" + (cueStyle.background === "shadow" ? "0 2px 6px rgba(0,0,0,0.9),0 0 2px #000" : "none");
+    const css = "font-size:" + px.toFixed(2) + "px;" + cueLook();
     sample.style.cssText = css;
     const sheet = document.styleSheets[0];
     if (!sheet) return;

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
 import { Loader2 } from "lucide-react";
@@ -99,6 +100,18 @@ export function TrailersCard() {
           </p>
         )}
       </div>
+    </ConfigCardFrame>
+  );
+}
+
+/** Les sous-titres sont une fonction d'IA : ils se règlent avec elles, et cette carte y mène. */
+export function TrailerSubtitlesCard() {
+  const t = useT();
+  return (
+    <ConfigCardFrame title={t("config.trailers.subtitlesTitle")} hint={t("config.trailers.subtitlesWhy")}>
+      <Link prefetch={false} href="/parametres/ia#trailers" className="text-sm font-medium text-accent-400 hover:underline">
+        {t("config.trailers.subtitlesLink")}
+      </Link>
     </ConfigCardFrame>
   );
 }

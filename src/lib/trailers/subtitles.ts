@@ -1,0 +1,158 @@
+import { aiBudgetReached, featureComplete, featureProviderReady } from "@/lib/aiFeatures";
+import { config } from "@/lib/config";
+import { ProviderError } from "@/lib/subtitleGen/providers";
+import { englishName } from "@/lib/subtitleGen/languages";
+import { DATA_RULE, LINE_BREAK, oneLine } from "@/lib/subtitleGen/prompts";
+import { taskError, taskLog } from "@/lib/taskLog";
+import { fetchCaptions, type Captions, type Fragment } from "@/lib/trailers/captions";
+import { TrailerFailure } from "@/lib/trailers/download";
+import { readCues, TRAILER_KEY, writeCues, type TrailerCue } from "@/lib/trailers/files";
+
+/**
+ * Les sous-titres d'une bande-annonce dans la langue d'un compte (DECISIONS.md §217) : ceux de YouTube, nettoyés
+ * et traduits par l'IA en un seul appel, gardés à côté de la vidéo.
+ *
+ * **Jamais sans l'IA**, même quand la langue est déjà la bonne : bruitages, noms de personnages, lignes coupées
+ * au milieu d'une phrase — tels quels, ils ne valent pas d'être montrés. Un résultat par vidéo et par langue,
+ * payé une fois pour tout le foyer (moins d'un centième de dollar).
+ */
+const MAX_ACTIVE = 4;
+const RETRY_MS = 10 * 60_000;
+
+interface Shared {
+  jobs: Map<string, Promise<TrailerCue[]>>;
+  failures: Map<string, number>;
+}
+const KEY = Symbol.for("cine-app.trailerSubtitles");
+const shared: Shared = ((globalThis as unknown as Record<symbol, Shared | undefined>)[KEY] ??= { jobs: new Map(), failures: new Map() });
+
+export const trailerSubtitlesOn = (): boolean => config.trailers.enabled && config.trailers.subtitles;
+
+/**
+ * Les répliques, prêtes à afficher ; `[]` s'il n'y en a pas, ou pas encore. `allowed` est demandé juste avant
+ * l'appel payant : la borne journalière du compte.
+ */
+export async function trailerSubtitles(key: string, language: string, allowed: () => boolean = () => true): Promise<TrailerCue[]> {
+  if (!trailerSubtitlesOn() || !TRAILER_KEY.test(key)) return [];
+  const known = await readCues(key, language);
+  if (known) return known;
+  const id = `${key}.${language}`;
+  const running = shared.jobs.get(id);
+  if (running) return running;
+  for (const [other, until] of shared.failures) if (until <= Date.now()) shared.failures.delete(other);
+  if (shared.failures.has(id) || shared.jobs.size >= MAX_ACTIVE || !featureProviderReady() || aiBudgetReached()) return [];
+  const job = prepare(key, language, allowed)
+    .catch((error: unknown) => {
+      shared.failures.set(id, Date.now() + RETRY_MS);
+      const reason = error instanceof TrailerFailure ? error.reason : error instanceof ProviderError ? error.kind : "failed";
+      taskError("trailers", "sous-titres impossibles", { clé: key, langue: language, raison: reason });
+      return [];
+    })
+    .finally(() => shared.jobs.delete(id));
+  shared.jobs.set(id, job);
+  return job;
+}
+
+async function prepare(key: string, language: string, allowed: () => boolean): Promise<TrailerCue[]> {
+  const started = Date.now();
+  const captions = await fetchCaptions(key, language);
+  // Rien que des bruitages : pas un mot à montrer, et rien à payer.
+  if (!captions || spokenIds(captions.fragments).length === 0) {
+    await writeCues(key, language, []);
+    return [];
+  }
+  if (!allowed()) return [];
+  const cues = await rewrite(captions, language);
+  await writeCues(key, language, cues);
+  taskLog("trailers", "sous-titres prêts", {
+    clé: key, langue: language, source: captions.automatic ? "entendus" : "écrits", répliques: cues.length, secondes: (Date.now() - started) / 1000,
+  });
+  return cues;
+}
+
+/** Deux essais : une réponse illisible l'est rarement deux fois de suite. */
+async function rewrite(captions: Captions, language: string): Promise<TrailerCue[]> {
+  const call = {
+    system: rewriteSystem(captions, language),
+    stable: [],
+    cache: false,
+    user: captions.fragments.map(({ text }, i) => `${i}|${oneLine(text)}`).join("\n"),
+    schemaName: "trailer_subtitles",
+    // La réflexion que certains modèles gardent même au plus bas compte dedans.
+    maxOutputTokens: 12_000,
+  };
+  const first = readReply((await featureComplete(call, "trailers")).text, captions.fragments);
+  const cues = first ?? readReply((await featureComplete(call, "trailers")).text, captions.fragments);
+  if (!cues) throw new ProviderError("invalid", "sous-titres illisibles");
+  return cues;
+}
+
+export function rewriteSystem({ automatic, language: source }: Captions, language: string): string {
+  const target = englishName(language);
+  const same = source === language;
+  return [
+    `You prepare the subtitles of a film or series trailer in ${target}.`,
+    DATA_RULE,
+    `The user message is the trailer's caption file${source ? `, in ${englishName(source)}` : ""}: one "id|text" line per fragment, in order of time.`,
+    automatic
+      ? "It comes from speech recognition: fragments are cut at arbitrary points, punctuation and capitals are missing, and some words are misheard. Work out the real sentences and fix obvious mishearings from context."
+      : "It was written by the publisher, but may be badly cut or meant for the hearing-impaired.",
+    `Write clean subtitles from it${same ? ", keeping the original wording" : `, translated into natural, idiomatic ${target}: concise and faithful to meaning and tone, not word for word, in the standard, region-neutral variety`}.`,
+    'Output one line per subtitle, in the form "first-last|text", where first and last are the ids of the first and last fragments it covers ("5-5|text" for a single one). Keep them in order, never overlapping.',
+    "A subtitle is one sentence or one natural part of it, said by one person. Join fragments that belong together and never end a subtitle in the middle of a phrase; a subtitle never spans a long pause or two different speakers.",
+    `At most two lines of about 42 characters, balanced, with "${LINE_BREAK}" between them. If a sentence is longer, spread it over several subtitles.`,
+    "Leave out everything that is not speech: sound descriptions, music notes, song lyrics, speaker names and labels, >> marks. Skip those fragments.",
+    "Use correct punctuation and capitals. Keep names of people, places and films as they are, unless they have an official translation.",
+    "Your whole reply is those lines and nothing else: no comments, no notes.",
+  ].join("\n");
+}
+
+/** Les morceaux où quelqu'un parle : ni crochets, ni notes de musique, ni nom de personnage seul. */
+function spokenIds(fragments: readonly Fragment[]): number[] {
+  return fragments.flatMap(({ text }, i) => (/\p{L}/u.test(text.replace(/\[[^\]]{0,200}\]|\([^)]{0,200}\)|♪[^♪]{0,300}♪?/gu, "")) ? [i] : []));
+}
+
+const LINE = /^\s*(\d{1,4})(?:\s*-\s*(\d{1,4}))?\s*\|(.*)$/;
+const MIN_SECONDS = 1;
+const MAX_SECONDS = 7;
+
+/**
+ * La réponse, remise à l'heure par les morceaux qu'elle cite ; `null` si elle ne tient pas debout. Une réplique
+ * mal placée se verrait à l'écran : des numéros en désordre, ou la moitié du texte oubliée, refusent le tout.
+ */
+export function readReply(reply: string, fragments: readonly Fragment[]): TrailerCue[] | null {
+  const cues: TrailerCue[] = [];
+  const covered = new Set<number>();
+  let previous = -1;
+  for (const raw of reply.split("\n")) {
+    const match = LINE.exec(raw);
+    if (!match) continue;
+    const first = Number(match[1]);
+    const last = Number(match[2] ?? match[1]);
+    if (first <= previous || last < first || last >= fragments.length) return null;
+    previous = last;
+    for (let i = first; i <= last; i++) covered.add(i);
+    const text = twoLines(match[3]);
+    if (text) cues.push({ start: fragments[first].start, end: Math.max(...fragments.slice(first, last + 1).map((f) => f.end)), text });
+  }
+  const spoken = spokenIds(fragments);
+  if (spoken.filter((i) => covered.has(i)).length < spoken.length / 2) return null;
+  return cues.map((cue, i) => ({
+    ...cue,
+    // Le temps d'être lue, jamais par-dessus la suivante.
+    end: Math.min(Math.max(cue.end, cue.start + MIN_SECONDS), cue.start + MAX_SECONDS, cues[i + 1]?.start ?? Infinity),
+  }));
+}
+
+/** Deux lignes au plus, coupées près du milieu quand le modèle en a trop fait, ou une trop longue. */
+function twoLines(raw: string): string {
+  const lines = raw.split(/\s+\/\s+/).map((line) => line.trim()).filter(Boolean);
+  const text = lines.join(" ");
+  if (lines.length <= 2 && lines.every((line) => line.length <= 50)) return lines.join("\n");
+  if (text.length <= 42) return text;
+  const middle = text.length / 2;
+  const spaces = [...text.matchAll(/ /g)].map((m) => m.index);
+  if (spaces.length === 0) return text;
+  const cut = spaces.reduce((best, at) => (Math.abs(at - middle) < Math.abs(best - middle) ? at : best));
+  return `${text.slice(0, cut)}\n${text.slice(cut + 1)}`;
+}

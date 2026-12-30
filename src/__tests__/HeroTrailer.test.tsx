@@ -27,7 +27,7 @@ const { useHeroTrailer, useHeroTrailerTarget } = await import("@/lib/trailers/us
 
 const play = vi.fn(async () => {});
 const pause = vi.fn();
-const target = (n: number, delayMs = 950) => ({ key: `f${n}`, itemId: `film${n}`, delayMs });
+const target = (n: number, delayMs = 950) => ({ key: `f${n}`, itemId: `film${n}`, delayMs, subtitles: false });
 const onShown = vi.fn();
 const onSilenced = vi.fn();
 const onEnded = vi.fn();

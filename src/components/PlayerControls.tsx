@@ -1616,7 +1616,7 @@ export function PlayerControls({
             {/* Audio · sous-titres · ⋮ — et le plein écran au bout, là où il existe : à
                 côté du temps restant, il aurait cassé la symétrie de la ligne du temps. Les menus
                 s'ouvrent vers le haut depuis cette pilule. */}
-            <div ref={settingsPillRef} hidden={trailer && !fullscreenSupported} data-player-navgroup="bottombar" data-settings-pill data-liquid className="player-fade player-pill flex shrink-0 items-center gap-1 p-1 max-[379px]:gap-0.5 [&[hidden]]:hidden">
+            <div ref={settingsPillRef} hidden={trailer && !fullscreenSupported && subtitleTracks.length === 0} data-player-navgroup="bottombar" data-settings-pill data-liquid className="player-fade player-pill flex shrink-0 items-center gap-1 p-1 max-[379px]:gap-0.5 [&[hidden]]:hidden">
               {/* Une seule piste n'a rien à choisir — sauf le réglage des dialogues, qui vit là. */}
               {(audioTracks.length > 1 || dialogue) && (
                 <button

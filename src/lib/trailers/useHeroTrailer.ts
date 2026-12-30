@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { HeroTrailerTarget } from "@/components/cinema/HeroTrailer";
 import { usePrefersReducedMotion } from "@/lib/reducedMotion";
 import { useTrailerSettings } from "@/lib/trailers/useTrailerSettings";
+import { useTrailerSubtitlesWanted } from "@/lib/trailers/useTrailerSubtitles";
 
 /** Une affiche survolée ou choisie aux flèches : au plus tôt, puis dès que le début est prêt. 950 ms : jugé trop pressé (30/12/2026). */
 const PREVIEW_DELAY_MS = 2000;
@@ -94,10 +95,11 @@ export function useHeroTrailerTarget(
 ): HeroTrailerTarget | null {
   const settings = useTrailerSettings();
   const reducedMotion = usePrefersReducedMotion();
+  const subtitles = useTrailerSubtitlesWanted() && settings?.subtitles === true;
   useEffect(() => {
     if (key !== null) noteTitle(key);
   }, [key, noteTitle]);
   if (!settings?.banner || reducedMotion || !onScreen || savingData()) return null;
   if (key === null || itemId === null || doneHere === key || (spotlight && seen.has(key))) return null;
-  return { key, itemId, delayMs: spotlight ? SPOTLIGHT_DELAY_MS : PREVIEW_DELAY_MS };
+  return { key, itemId, delayMs: spotlight ? SPOTLIGHT_DELAY_MS : PREVIEW_DELAY_MS, subtitles };
 }

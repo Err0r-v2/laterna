@@ -26,6 +26,8 @@ import { setHomeLayoutChoice, useHomeLayoutChoice } from "@/lib/useHomeLayout";
 import { setTrendingTop10, useTrendingTop10Choice } from "@/lib/homeTop10";
 import { setShowBooks, useShowBooksSetting } from "@/lib/books/showBooks";
 import { setShowRecap, useShowRecapSetting } from "@/lib/useShowRecap";
+import { useTrailerSettings } from "@/lib/trailers/useTrailerSettings";
+import { trailerSubtitlesWanted, useTrailerSubtitlesWanted } from "@/lib/trailers/useTrailerSubtitles";
 import type { PlayerPreferences } from "@/app/api/player/account/preferences/route";
 import type { OtherSession } from "@/app/api/auth/sessions/route";
 import { MAINTENANCE_KEY, type MaintenanceState } from "@/lib/useMaintenance";
@@ -346,6 +348,9 @@ function DisplayRows() {
   const books = useShowBooksSetting();
   // « Précédemment » (DECISIONS.md §137) : seulement quand l'installation le propose.
   const recap = useShowRecapSetting();
+  // Les sous-titres des bandes-annonces (DECISIONS.md §217) : seulement quand l'installation en prépare.
+  const trailerSubtitles = useTrailerSettings()?.subtitles === true;
+  const trailersSubtitled = useTrailerSubtitlesWanted();
   return (
     <>
       {choosable && <InterfaceRow />}
@@ -372,6 +377,11 @@ function DisplayRows() {
       {recap.available && (
         <Row icon={History} title={t("player.account.showRecap")} hint={t("player.account.showRecapHint")}>
           <Toggle checked={recap.on} ariaLabel={t("player.account.showRecap")} onChange={(next) => void setShowRecap(next).catch(fail)} />
+        </Row>
+      )}
+      {trailerSubtitles && (
+        <Row icon={Subtitles} title={t("player.account.trailerSubtitles")} hint={t("player.account.trailerSubtitlesHint")}>
+          <Toggle checked={trailersSubtitled} ariaLabel={t("player.account.trailerSubtitles")} onChange={trailerSubtitlesWanted.set} />
         </Row>
       )}
     </>

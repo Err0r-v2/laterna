@@ -8,8 +8,9 @@ import { asJellyfinWitness } from "@/lib/jellyfinBreaker";
 import { logError } from "@/lib/logger";
 import { taskLog } from "@/lib/taskLog";
 import { ensureTrailer, trailerGone } from "@/lib/trailers/download";
-import { TRAILERS_DIR } from "@/lib/trailers/files";
+import { cueLanguages, TRAILERS_DIR } from "@/lib/trailers/files";
 import { trailerKeyOf } from "@/lib/trailers/resolve";
+import { trailerSubtitles } from "@/lib/trailers/subtitles";
 
 /**
  * La bande-annonce d'un film ou d'une série qui vient d'arriver, prise tout de suite (DECISIONS.md §217) :
@@ -72,6 +73,8 @@ async function fetchTitle({ type, tmdbId }: Pending): Promise<boolean> {
   for (const key of keys) {
     const ready = await ensureTrailer(key, new AbortController().signal);
     if (!ready && !trailerGone(key)) settled = false;
+    // Et ses sous-titres, dans les langues que quelqu'un a déjà regardées ici.
+    if (ready) for (const language of await cueLanguages()) await trailerSubtitles(key, language);
   }
   return settled;
 }

@@ -1,8 +1,15 @@
 import type { TrailerFacts } from "@/lib/trailers/analyse";
+import type { TrailerCue } from "@/lib/trailers/files";
 
 export type ReadyTrailer = { state: "ready"; src: string } & TrailerFacts;
 /** `gone` : la vidéo n'existe plus chez YouTube, dont le lecteur ne ferait pas mieux. */
 export type TrailerReady = ReadyTrailer | { state: "unavailable"; gone: boolean };
+
+/** Les sous-titres d'une bande-annonce, dans la langue de sous-titres du compte ; vide : il n'y en a pas. */
+export interface TrailerSubtitles {
+  language: string | null;
+  cues: TrailerCue[];
+}
 
 const UNAVAILABLE: TrailerReady = { state: "unavailable", gone: false };
 

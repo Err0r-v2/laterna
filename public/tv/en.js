@@ -53,6 +53,7 @@ window.LaternaEnglish = {
   "Cette piste est indisponible.": "This track is unavailable.", "Fermer": "Close", "Désactivés": "Off", "Piste ": "Track ",
   "Qualité": "Quality", "Automatique": "Automatic", "S’adapte si la connexion est trop lente": "Adapts if the connection is too slow",
   "Bandes-annonces avec le son": "Trailers with sound", "Bandes-annonces sans le son": "Trailers without sound",
+  "Bandes-annonces sous-titrées": "Trailers with subtitles", "Bandes-annonces sans sous-titres": "Trailers without subtitles",
   "Originale": "Original", "Toujours le fichier d’origine": "Always the original file",
   "Version originale": "Original", "Audiodescription": "Audio description", "Commentaire": "Commentary", "Stéréo": "Stereo",
   "Forcés": "Forced", "Malentendants": "SDH", " (Amérique latine)": " (Latin America)",

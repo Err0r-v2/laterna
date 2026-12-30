@@ -10,6 +10,8 @@ export interface TrailerSettings {
   banner: boolean;
   /** Un échec ouvre le lecteur de YouTube. */
   fallback: boolean;
+  /** Des sous-titres, nettoyés et traduits par l'IA. Absent d'une réponse gardée sur l'appareil : non. */
+  subtitles?: boolean;
 }
 
 /**

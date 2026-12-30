@@ -8,7 +8,7 @@ import type { TrailerFacts } from "@/lib/trailers/analyse";
 
 /**
  * Les bandes-annonces gardées sur le serveur (DECISIONS.md §217) : `data/trailers/<clé YouTube>.mp4`,
- * et à côté ce que l'analyse en a lu (`.json`).
+ * et à côté ce que l'analyse en a lu (`.json`) et ses sous-titres prêts, un par langue (`.fr.json`).
  *
  * Réglées « gardées », elles le sont pour toujours : rien ne les efface que la page de gestion, ou le tri
  * quand il supprime leur titre. Sinon, les moins récemment vues s'effacent au-delà de `TEMPORARY_BYTES`.
@@ -53,6 +53,40 @@ export async function adoptTrailer(key: string, from: string, facts: TrailerFact
   await rename(from, videoPath(key));
 }
 
+/** Une réplique, en secondes depuis le début du fichier. */
+export interface TrailerCue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const cuesPath = (key: string, language: string) => join(TRAILERS_DIR, `${key}.${language}.json`);
+/** « Aucun sous-titre chez YouTube » se revérifie : l'éditeur en ajoute parfois plus tard. */
+const EMPTY_FOR_MS = 30 * 86_400_000;
+
+/** Les sous-titres prêts d'une vidéo dans une langue ; `[]` : il n'y en a pas ; `null` : jamais cherchés. */
+export async function readCues(key: string, language: string): Promise<TrailerCue[] | null> {
+  try {
+    const { cues, at } = JSON.parse(await readFile(cuesPath(key, language), "utf8")) as { cues: TrailerCue[]; at: number };
+    return Array.isArray(cues) && (cues.length > 0 || Date.now() - at < EMPTY_FOR_MS) ? cues : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCues(key: string, language: string, cues: readonly TrailerCue[]): Promise<void> {
+  await mkdir(TRAILERS_DIR, { recursive: true });
+  const path = cuesPath(key, language);
+  await writeFile(`${path}.new`, JSON.stringify({ at: Date.now(), cues }));
+  await rename(`${path}.new`, path);
+}
+
+/** Les langues déjà préparées pour quelqu'un : celles à prévoir pour une bande-annonce qui arrive. */
+export async function cueLanguages(): Promise<string[]> {
+  const names = await readdir(TRAILERS_DIR).catch(() => [] as string[]);
+  return [...new Set(names.flatMap((name) => /^[\w-]{11}\.([a-z]{2})\.json$/.exec(name)?.[1] ?? []))];
+}
+
 interface StoredFile {
   key: string;
   bytes: number;
@@ -74,8 +108,11 @@ async function storedTrailers(): Promise<StoredFile[]> {
 
 export async function removeTrailer(key: string): Promise<void> {
   if (!TRAILER_KEY.test(key)) return;
-  await rm(videoPath(key), { force: true });
-  await rm(factsPath(key), { force: true });
+  await removeFiles((name) => name.startsWith(`${key}.`));
+}
+
+async function removeFiles(which: (name: string) => boolean): Promise<void> {
+  for (const name of (await readdir(TRAILERS_DIR).catch(() => [] as string[])).filter(which)) await rm(join(TRAILERS_DIR, name), { force: true });
 }
 
 /**
@@ -104,7 +141,7 @@ export async function trailerStorage(): Promise<{ count: number; bytes: number; 
 
 export async function clearTrailers(): Promise<number> {
   const files = await storedTrailers();
-  for (const file of files) await removeTrailer(file.key);
+  await removeFiles((name) => /^[\w-]{11}\./.test(name));
   return files.length;
 }
 

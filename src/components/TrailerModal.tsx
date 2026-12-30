@@ -1,14 +1,18 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { useT } from "@/components/TranslationProvider";
+import { SubtitleLayer } from "@/components/player/SubtitleLayer";
+import { useLocale, useT } from "@/components/TranslationProvider";
 import { liquidButtonRef } from "@/lib/liquidGlass/liquid";
 import { restoreRememberedVolume } from "@/lib/rememberedVolume";
+import { subtitleStyleStore, type ChromeEdges } from "@/lib/subtitleStyle";
+import { languageName } from "@/lib/trackLabel";
 import { requestTrailer, type ReadyTrailer } from "@/lib/trailers/ready";
 import { useTrailerSettings } from "@/lib/trailers/useTrailerSettings";
+import { trailerSubtitlesWanted, useTrailerLine, useTrailerSubtitles, useTrailerSubtitlesWanted } from "@/lib/trailers/useTrailerSubtitles";
 import { useDelayedClose } from "@/lib/useDelayedClose";
 import { usePlayerFocus } from "@/lib/usePlayerFocus";
 
@@ -25,6 +29,9 @@ const FRAME =
   "relative aspect-video w-[min(64rem,100%,calc((100dvh_-_4rem)*16/9))] overflow-hidden rounded-xl bg-black shadow-2xl ring-1 ring-white/10 " +
   "max-sm:absolute max-sm:inset-0 max-sm:aspect-auto max-sm:w-full max-sm:rounded-none max-sm:bg-black/70 max-sm:ring-0 " +
   "[@media(max-height:30rem)]:absolute [@media(max-height:30rem)]:inset-0 [@media(max-height:30rem)]:aspect-auto [@media(max-height:30rem)]:w-full [@media(max-height:30rem)]:rounded-none";
+
+/** La seule piste du menu. */
+const SUBTITLES = 1;
 
 type Screen = "waiting" | "playing" | "youtube" | "failed";
 
@@ -55,6 +62,17 @@ export function TrailerModal({ itemId, youtubeKey, title, onClose }: {
   const [expanded, setExpanded] = useState(false);
   const screen: Screen = !own ? "youtube" : failed ? (fallback ? failed : "failed") : shown ? "playing" : "waiting";
   usePlayerFocus(frameRef, screen === "playing");
+  const { locale } = useLocale();
+  const subtitled = useTrailerSubtitlesWanted();
+  // Demandés même coupés : leur bouton n'existe que s'il y en a.
+  const subtitles = useTrailerSubtitles(trailer && settings?.subtitles && itemId ? itemId : null);
+  const line = useTrailerLine(videoRef, subtitled ? subtitles : null);
+  const subtitleStyle = useSyncExternalStore(subtitleStyleStore.subscribe, subtitleStyleStore.snapshot, subtitleStyleStore.serverSnapshot);
+  const [chromeEdges, setChromeEdges] = useState<ChromeEdges | null>(null);
+  const subtitleTracks = useMemo(
+    () => (subtitles?.language ? [{ id: SUBTITLES, label: languageName(subtitles.language, locale) ?? subtitles.language }] : []),
+    [subtitles, locale],
+  );
 
   useLayoutEffect(() => {
     const video = videoRef.current;
@@ -193,6 +211,7 @@ export function TrailerModal({ itemId, youtubeKey, title, onClose }: {
               </button>
             </>
           )}
+          {shown && <SubtitleLayer primary={line} style={subtitleStyle} chromeEdges={chromeEdges} />}
           {shown && itemId && (
             <div className="absolute inset-0 z-10">
               <PlayerControls
@@ -207,9 +226,10 @@ export function TrailerModal({ itemId, youtubeKey, title, onClose }: {
                 audioTracks={[]}
                 currentAudioId={null}
                 onChangeAudio={noop}
-                subtitleTracks={[]}
-                currentSubtitleId={null}
-                onChangeSubtitle={noop}
+                subtitleTracks={subtitleTracks}
+                currentSubtitleId={subtitled && subtitles ? SUBTITLES : null}
+                onChangeSubtitle={(id) => trailerSubtitlesWanted.set(id !== null)}
+                onChromeEdges={setChromeEdges}
                 hidden={closing}
                 loading={false}
                 introSkip={null}

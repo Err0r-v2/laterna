@@ -178,6 +178,10 @@ export const config = {
     get autoUpdate() {
       return optional("TRAILERS_AUTO_UPDATE", "true") === "true";
     },
+    /** Par l'IA, jamais sans elle : allumé, il ne se passe rien tant qu'aucune clé n'est réglée. */
+    get subtitles() {
+      return optional("TRAILERS_SUBTITLES", "true") === "true";
+    },
   },
   home: {
     // La bannière du haut montre d'abord Reprendre / À suivre, complétée par « À la une » s'il y en a
@@ -274,7 +278,7 @@ export const config = {
     },
   },
   // « Précédemment » (DECISIONS.md §137) : même fournisseur et même clé que la recherche par
-  // description (les trois fournisseurs depuis le 09/11/2026, §140). Coupé par défaut — chaque texte
+  // description (tous les fournisseurs depuis le 09/11/2026, §140). Coupé par défaut — chaque texte
   // préparé est un appel payant, compté dans le plafond mensuel commun.
   recap: {
     get enabled() {

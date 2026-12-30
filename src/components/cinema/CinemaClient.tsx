@@ -6,7 +6,7 @@ import { BooksBrowseAllButton, BooksHomeLazy, useBooksMode } from "@/components/
 import { SlowLaunchDownloads } from "@/components/offline/SlowLaunchDownloads";
 import { onRealHover } from "@/lib/pointerHover";
 import { HeroBackdrop } from "@/components/cinema/HeroBackdrop";
-import { HeroTrailer, HeroTrailerControls } from "@/components/cinema/HeroTrailer";
+import { HeroTrailer, HeroTrailerControls, HeroTrailerSubtitles } from "@/components/cinema/HeroTrailer";
 import { useHeroTrailer, useHeroTrailerTarget } from "@/lib/trailers/useHeroTrailer";
 import { useWideBanner } from "@/lib/trailers/useWideBanner";
 import { ActionSheet } from "@/components/ActionSheet";
@@ -1442,6 +1442,9 @@ export function CinemaClient() {
             if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setBannerEngaged(false);
           }}
         >
+          {bannerShift > 0 && heroTrailerTarget?.subtitles && heroTrailer.playing === heroTrailerTarget.key && (
+            <HeroTrailerSubtitles itemId={heroTrailerTarget.itemId} videoRef={heroTrailer.videoRef} />
+          )}
           {heroTrailer.playing !== null && heroTrailer.playing === activeHeroKey && (
             <HeroTrailerControls
               muted={heroTrailer.muted}

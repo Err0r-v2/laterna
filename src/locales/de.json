@@ -2569,6 +2569,8 @@
       "showBooksHint": "Eine dritte Kategorie neben Filmen und Serien sowie Bücher in der Suche. Auf allen Ihren Geräten.",
       "showRecap": "Bisher",
       "showRecapHint": "Auf der Seite einer laufenden Serie die zuletzt gesehenen Ereignisse in Erinnerung rufen. Von KI erstellt.",
+      "trailerSubtitles": "Trailer-Untertitel",
+      "trailerSubtitlesHint": "Auf diesem Gerät, in Ihrer Untertitelsprache.",
       "home": {
         "continueHero": "Laufende Titel im Startseiten-Banner zeigen",
         "continueHeroHint": "Was Sie gerade schauen, steht oben auf der Startseite; ist es wenig, ergänzen Titel aus „Im Fokus“."
@@ -3521,7 +3523,7 @@
       },
       "subtitles": {
         "title": "KI-Funktionen",
-        "why": "Ein Online-KI-Anbieter (Claude, OpenAI oder Google), ein Schlüssel und ein Monatslimit dienen allen kostenpflichtigen Funktionen: generierte Untertitel, Suche per Beschreibung, „Bisher“, Fragen und „Bis jetzt“. Ohne Schlüssel erscheint keine davon.",
+        "why": "Ein Online-KI-Anbieter (Claude, OpenAI, Google oder OpenRouter), ein Schlüssel und ein Monatslimit dienen allen kostenpflichtigen Funktionen: generierte Untertitel, Trailer-Untertitel, Suche per Beschreibung, „Bisher“, Fragen und „Bis jetzt“. Ohne Schlüssel erscheint keine davon.",
         "help": "Der Schlüssel bleibt auf dem Server: Er wird nie an Geräte gesendet und nie in die Protokolle geschrieben."
       },
       "dialogue": {
@@ -3583,6 +3585,7 @@
       "RADARR_QUALITY_PROFILE": "Qualitätsprofil für Hinzufügungen",
       "SONARR_QUALITY_PROFILE": "Qualitätsprofil für Hinzufügungen",
       "SUBTITLE_GEN_ENABLED": "Generierte Untertitel: während des Films einen vollständigen Untertitel in die gewählte Sprache übersetzen",
+      "TRAILERS_SUBTITLES": "Trailer untertiteln",
       "DESCRIBE_SEARCH_ENABLED": "Suche per Beschreibung: einen in einem Satz beschriebenen Film oder eine Serie finden",
       "RECAP_ENABLED": "„Bisher“: auf der Seite einer laufenden Serie an die zuletzt gesehenen Ereignisse erinnern",
       "ASK_ENABLED": "Fragen zu einem Titel: auf einer Titelseite oder bei angehaltenem Film anhand des bereits Gesehenen antworten",
@@ -3811,6 +3814,7 @@
       "xrayOn": "eingeschaltete Darsteller im Bild",
       "booksOn": "eingeschaltete Bücher",
       "playerOn": "den integrierten Player",
+      "trailersOn": "Trailer in der Anwendung",
       "missing": "Inaktiv: braucht {need}.",
       "ready": "Braucht {list}: bereit.",
       "fix": {
@@ -3818,7 +3822,8 @@
         "xrayService": "Dienst anbinden (Verbindungen)",
         "xrayOn": "Darsteller im Bild einschalten",
         "booksOn": "Bücher einschalten",
-        "playerOn": "Player einschalten"
+        "playerOn": "Player einschalten",
+        "trailersOn": "Trailer einschalten"
       }
     },
     "sceneRestart": {
@@ -3834,6 +3839,9 @@
       "bannerNote": "Im Banner am Computer, zunächst ohne Ton; im gewählten Poster auf dem Fernseher. Aus, wenn weniger Bewegung gewünscht ist.",
       "serverTitle": "Auf dem Server",
       "serverWhy": "YouTube ändert sich oft, und yt-dlp muss Schritt halten, um es weiter lesen zu können.",
+      "subtitlesTitle": "Untertitel für Ihre Trailer?",
+      "subtitlesWhy": "Die KI bereinigt die von YouTube und übersetzt sie in die Sprache jedes Kontos.",
+      "subtitlesLink": "In Künstliche Intelligenz einrichten",
       "status": {
         "title": "Status",
         "version": "yt-dlp",
@@ -4519,16 +4527,18 @@
   },
   "aiFeatures": {
     "title": "Was jede Funktion je nach Anbieter leistet",
-    "intro": "Alle laufen über den Anbieter und den Schlüssel oben. Die Schutzmechanismen der Anwendung – nichts über das vom Konto Gesehene hinaus, Namensprüfung, Limits pro Konto, Monatslimit – sind bei allen drei gleich.",
-    "quality": "Nur Claude (Haiku 5.5) wurde für diese Funktionen auf einem Prüfstand gemessen. Mit OpenAI oder Google funktionieren sie auf demselben Weg, aber für die Qualität der Antworten ist die Administration verantwortlich.",
+    "intro": "Alle laufen über den Anbieter und den Schlüssel oben. Die Schutzmechanismen der Anwendung – nichts über das vom Konto Gesehene hinaus, Namensprüfung, Limits pro Konto, Monatslimit – sind bei allen gleich.",
+    "quality": "Nur Claude (Haiku 5.5) wurde für diese Funktionen auf einem Prüfstand gemessen. Mit den anderen funktionieren sie auf demselben Weg, aber für die Qualität der Antworten ist die Administration verantwortlich.",
     "feature": "Funktion",
     "providers": {
       "anthropic": "Claude (Anthropic)",
       "openai": "OpenAI",
-      "google": "Google Gemini"
+      "google": "Google Gemini",
+      "openrouter": "OpenRouter"
     },
     "names": {
       "subtitles": "Generierte Untertitel",
+      "trailers": "Trailer-Untertitel",
       "describe": "Suche per Beschreibung",
       "recap": "„Bisher“",
       "askTitle": "Fragen zu einem Titel",
@@ -4538,6 +4548,7 @@
     },
     "what": {
       "subtitles": "Übersetzt einen vollständigen Untertitel während des Films.",
+      "trailers": "Bereinigt die von YouTube und übersetzt sie in die Untertitelsprache jedes Kontos.",
       "describe": "Findet einen in einem Satz beschriebenen Titel.",
       "recap": "Erinnert an die letzten Ereignisse einer Serie, im Hintergrund vorbereitet.",
       "askTitle": "Beantwortet eine Frage zu einem Film oder einer Serie.",

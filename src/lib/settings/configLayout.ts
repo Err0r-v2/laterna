@@ -22,7 +22,7 @@ import type { SettingGroup, SettingView } from "@/lib/settings/schema";
  */
 
 /** Ce dont une fonction a besoin pour marcher, vérifiable d'après les réglages enregistrés. */
-export type ConfigNeed = "aiKey" | "xrayService" | "xrayOn" | "booksOn" | "playerOn";
+export type ConfigNeed = "aiKey" | "xrayService" | "xrayOn" | "booksOn" | "playerOn" | "trailersOn";
 
 /** Où se règle ce qui manque. */
 export const NEED_HREF: Record<ConfigNeed, string> = {
@@ -31,6 +31,7 @@ export const NEED_HREF: Record<ConfigNeed, string> = {
   xrayOn: "/parametres/acteurs",
   booksOn: "/parametres/livres",
   playerOn: "/parametres/lecture",
+  trailersOn: "/parametres/bandes-annonces",
 };
 
 export interface ConfigCard {
@@ -146,6 +147,7 @@ export const CONFIG_LAYOUT = {
   aiProvider: [{ group: "subtitles", keys: AI_PROVIDER_KEYS, titleKey: "config.ai.providerTitle", anchor: "fournisseur", special: "aiProvider" }],
   aiFeatures: [
     { ...aiFeature("subtitles", "SUBTITLE_GEN_ENABLED", ["aiKey"]), after: "subtitleJobs" },
+    aiFeature("trailers", "TRAILERS_SUBTITLES", ["aiKey", "trailersOn"]),
     aiFeature("describe", "DESCRIBE_SEARCH_ENABLED", ["aiKey"]),
     aiFeature("recap", "RECAP_ENABLED", ["aiKey"]),
     aiFeature("askTitle", "ASK_ENABLED", ["aiKey"]),
@@ -212,6 +214,8 @@ export function missingNeeds(needs: readonly ConfigNeed[] | undefined, views: Re
         return views.get("BOOKS_ENABLED")?.value !== "true";
       case "playerOn":
         return views.get("PLAYER_ENABLED")?.value !== "true";
+      case "trailersOn":
+        return views.get("TRAILERS_ENABLED")?.value !== "true";
     }
   });
 }

@@ -92,9 +92,12 @@ export const SETTINGS: readonly SettingDef[] = [
   // Le modèle vide vaut celui du fournisseur (`DEFAULT_MODELS`, subtitleGen/pricing.ts) ; les prix
   // vides valent la table officielle — remplis, ils la remplacent (un modèle qu'elle ne connaît pas).
   // Depuis le 09/11/2026 (§140), le fournisseur, la clé et le plafond servent à **toutes** les
-  // fonctions payantes ci-dessous, chez les trois fournisseurs ; le budget est un plafond mensuel commun.
+  // fonctions payantes ci-dessous, chez tous les fournisseurs ; le budget est un plafond mensuel commun.
   { key: "SUBTITLE_GEN_ENABLED", group: "subtitles", kind: "boolean", need: "optional", fallback: "true", inApp: true },
-  { key: "SUBTITLE_GEN_PROVIDER", group: "subtitles", kind: "select", need: "optional", fallback: "anthropic", inApp: true, options: ["anthropic", "openai", "google"] },
+  // Les sous-titres des bandes-annonces (§217) : ceux de YouTube, nettoyés et traduits. Une fonction d'IA, donc
+  // réglée avec elles ; la page des bandes-annonces y renvoie.
+  { key: "TRAILERS_SUBTITLES", group: "subtitles", kind: "boolean", need: "optional", fallback: "true", inApp: true },
+  { key: "SUBTITLE_GEN_PROVIDER", group: "subtitles", kind: "select", need: "optional", fallback: "anthropic", inApp: true, options: ["anthropic", "openai", "google", "openrouter"] },
   { key: "SUBTITLE_GEN_API_KEY", group: "subtitles", kind: "secret", need: "optional", fallback: "", inApp: true },
   { key: "SUBTITLE_GEN_MODEL", group: "subtitles", kind: "text", need: "optional", fallback: "", inApp: true },
   { key: "SUBTITLE_GEN_BUDGET_USD", group: "subtitles", kind: "number", need: "optional", fallback: "5", inApp: true, placeholder: "5" },
