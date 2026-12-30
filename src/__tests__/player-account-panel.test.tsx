@@ -321,6 +321,9 @@ describe("PlayerAccountPanel — l'ordre de la page", () => {
     // Signaler et « Mes signalements » sur la même ligne (13/10/2026).
     expect(text.at(-1)).toContain("player.account.reportNew");
     expect(text.at(-1)).toContain("player.account.reportMine");
+    // Deux boutons à droite ne laissaient au texte qu'une colonne d'un mot sur un téléphone : cette
+    // ligne, et elle seule, les met dessous (30/12/2026).
+    expect(rows.map((r) => r.classList.contains("flex-col"))).toEqual(rows.map((_, i) => i === rows.length - 1));
   });
 
   it("rassemble l'outillage de l'administrateur à la fin, dans l'ordre voulu, et la déconnexion après tout le reste", () => {
