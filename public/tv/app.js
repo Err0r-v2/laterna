@@ -1856,11 +1856,15 @@
   // Demandé au moteur, jamais déduit du modèle. Le HEVC 10 bits porte toute la 4K et le HDR.
   const hevc = decodes("hvc1.1.6.L153.B0") || decodes("hev1.1.6.L153.B0");
   const main10 = decodes("hvc1.2.4.L153.B0") || decodes("hev1.2.4.L153.B0");
-  const dolby = { ac3: decodes("ac-3"), eac3: decodes("ec-3") };
+  // Les Samsung annoncent le Dolby, mais leur décodeur rend le 5.1 après l'image, haut-parleurs intégrés compris
+  // (Q90R). Aucune mesure de ce retard n'est offerte à une page : le son part en AAC 5.1, au même instant près.
+  const lateDolby = /Tizen/.test(navigator.userAgent);
+  const announced = { ac3: decodes("ac-3"), eac3: decodes("ec-3") };
+  const dolby = lateDolby ? { ac3: false, eac3: false } : Object.assign({}, announced);
   // Le Dolby Vision passe par sa couche HDR10 sur une TV qui ne le lit pas : la pastille dit « HDR ».
   const vision = decodes("dvh1.08.06");
   const ORIGINAL = 100000000, CONVERTED = { targetBps: 20000000, tier: 0 };
-  // `how` : { step } une version plus légère, { plain } H.264 seul, { aac } sans Dolby. Vide : le fichier d'origine.
+  // `how` : { step } une version plus légère, { plain } H.264 seul, { aac } sans Dolby, { dolby } avec, même en retard. Vide : le fichier d'origine.
   // `refused` : ce que le décodeur a refusé, par titre. `carried` : le réseau faible de la lecture d'avant.
   // Le réglage « Qualité » du site, sous la même clé (`playbackQuality.ts`). « Originale » ne bascule jamais.
   let originalOnly = false, qualityKey = "";
@@ -1873,10 +1877,41 @@
     if (only) { carried = null; if (flow) flow.due = flow.early = false; dropWarm(); }
     try { only ? localStorage.setItem(qualityKey, "original") : localStorage.removeItem(qualityKey); } catch (_) { /* Vaut pour cette séance. */ }
     // Demander l'original pendant une version plus légère, c'est le vouloir maintenant.
-    if (only && flow && flow.how.step && flow.how.step.tier) relaunch({ aac: flow.how.aac });
+    if (only && flow && flow.how.step && flow.how.step.tier) relaunch({ aac: flow.how.aac, dolby: flow.how.dolby });
   }
   let flow, warming, linkTimer, engine, carried, lastBreak = 0;
   const refused = new Map();
+  // Une TV peut annoncer un son Dolby puis le refuser avec l'image. Retenu par format, une fois l'AAC vu
+  // à l'écran, et oublié si le moteur de la TV change.
+  const DOLBY_KEY = "tv:dolby-refuse";
+  let suspect = null, denied = [];
+  try {
+    const known = JSON.parse(localStorage.getItem(DOLBY_KEY) || "null");
+    if (known && known.agent === navigator.userAgent) denied = known.codecs.filter(codec => codec in dolby);
+  } catch (_) { /* Rien de retenu. */ }
+  denied.forEach(codec => { dolby[codec] = false; });
+  const soundOf = () => {
+    const track = audio.find(track => track.index === audioIndex);
+    return track && String(track.codec || "").toLowerCase().replace(/[^a-z0-9]/g, "") || "";
+  };
+  function confirmRefusal() {
+    if (!suspect || !session || suspect.itemId !== session.itemId || !flow.how.aac) return;
+    dolby[suspect.codec] = false;
+    denied.push(suspect.codec);
+    suspect = null;
+    try { localStorage.setItem(DOLBY_KEY, JSON.stringify({ agent: navigator.userAgent, codecs: denied })); } catch (_) { /* Vaut pour cette séance. */ }
+  }
+
+  // Ce que la TV refuse part au journal du lecteur : personne n'a de console devant une TV.
+  function note(kind, fields) {
+    if (!session || !flow) return;
+    const spans = video.buffered, held = [];
+    for (let i = 0; i < spans.length; i++) held.push(spans.start(i).toFixed(2) + "-" + spans.end(i).toFixed(2));
+    api("/api/player/log", { kind, fields: Object.assign({
+      player: "tv", itemId: session.itemId, at: Math.round(video.currentTime * 1000) / 1000, track: soundOf(), sound: flow.how.aac || flow.how.plain || !(flow.how.dolby ? announced : dolby)[soundOf()] ? "aac" : soundOf(),
+      shown: !!flow.shown, ready: video.readyState, buffered: held.join(" "), agent: navigator.userAgent
+    }, fields) }).catch(() => {});
+  }
 
   // hls.js et la mesure du réseau. Demandés dès qu'une fiche s'ouvre : la première lecture n'attend pas.
   function loadEngine() {
@@ -1891,7 +1926,7 @@
   function negotiate(itemId, index, how, warm) {
     const step = how.step;
     const pictures = how.plain ? { "mp4/h264": true } : { "mp4/h264": !how.recode, "mp4/hevc": hevc || main10, "mp4/hevc10": main10 };
-    const sounds = how.aac || how.plain ? { aac: true } : { aac: true, ac3: dolby.ac3, eac3: dolby.eac3 };
+    const sounds = how.aac || how.plain ? { aac: true } : Object.assign({ aac: true }, how.dolby ? announced : dolby);
     return api(playback + "start", Object.assign({
       itemId, audioStreamIndex: index, nativeHls: !window.MediaSource, codecSupport: { video: pictures, audio: sounds },
       maxBitrate: step ? step.targetBps : how.plain || how.recode ? CONVERTED.targetBps : ORIGINAL
@@ -2053,17 +2088,21 @@
   }
 
   // Le décodeur refuse l'image. Une fois en cours de film, le même flux est rouvert ; sinon on descend d'un cran.
-  function broken(message) {
+  function broken(message, cause) {
     if (!session) return;
     const how = flow.how, now = Date.now();
+    note("error", { cause: cause || (video.error ? "video " + video.error.code + " " + (video.error.message || "") : "decodeur muet") });
     if (flow.shown && now - lastBreak > 300000) {
       lastBreak = now;
       if (relaunch(how)) return;
     }
     if (how.plain) return stop(message);
-    const down = (dolby.ac3 || dolby.eac3) && !how.aac ? { aac: true } : { plain: true };
+    // Sur une Samsung, un Dolby en retard vaut mieux que de perdre la 4K.
+    const down = (dolby.ac3 || dolby.eac3) && !how.aac ? { aac: true } : lateDolby && !how.dolby && announced[soundOf()] && denied.indexOf(soundOf()) < 0 ? { dolby: true } : { plain: true };
     refused.set(session.itemId, down);
-    if (!relaunch(down.aac ? Object.assign({ step: how.step }, down) : down)) stop(message);
+    const codec = soundOf();
+    suspect = down.aac && !flow.shown && dolby[codec] ? { itemId: session.itemId, codec } : null;
+    if (!relaunch(down.plain ? down : Object.assign({ step: how.step }, down))) stop(message);
   }
 
   function descend(step) {
@@ -2078,6 +2117,26 @@
     if (link && !flow.meter) Object.assign(flow, { meter: link.meter(), stutter: link.stutter(), recovery: link.recovery() });
   }
 
+  // Un film figé sans erreur : noté une fois par arrêt, avec ce que la TV avait en réserve. Vrai si le film est rouvert.
+  function watchFreeze(now) {
+    const at = video.currentTime;
+    if (!flow.shown || video.paused || video.seeking || video.ended || at !== flow.stillAt) {
+      flow.stillAt = at;
+      flow.stillFrom = now;
+      flow.stillTold = false;
+    } else if (!flow.stillTold && now - flow.stillFrom >= 8000) {
+      flow.stillTold = true;
+      const stuck = ahead() > 1;
+      note("stall", { cause: stuck ? "fige avec reserve" : "reserve vide", waitedMs: now - flow.stillFrom });
+      // Le décodeur s'est arrêté sans le dire, le réseau n'y est pour rien : même suite qu'un refus.
+      if (stuck && !flow.how.plain) {
+        broken(T("Lecture impossible : la TV ne décode pas cette vidéo."), "fige avec reserve");
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Une lecture par seconde. Un débit seul ne déclenche jamais rien : il qualifie un blocage que l'on voit.
   function watchLink() {
     if (!session || !flow || busy || turning || document.hidden) return;
@@ -2085,6 +2144,7 @@
     if (!flow.meter) return;
     const link = window.LaternaLink, now = Date.now(), how = flow.how, need = flow.need;
     if (!hls) watchBuffer();
+    if (watchFreeze(now)) return;
     if (!flow.shown || flow.seekAt) {
       const elapsed = now - (flow.shown ? flow.seekAt : flow.openedAt);
       if (flow.shown && (elapsed < 10000 || video.paused)) return;
@@ -2094,7 +2154,7 @@
       if (step) {
         if (advice.switchNow && warming && (warming.ready || warming.failed)) descend(step);
         else if (elapsed >= 35000 && link.proven(measure, need)) descend(step);
-        else if (advice.prewarm && !warming) prepare({ step, aac: how.aac });
+        else if (advice.prewarm && !warming) prepare({ step, aac: how.aac, dolby: how.dolby });
       } else if (elapsed >= 35000 && !flow.cut) {
         if (link.proven(measure, need)) stop(T("Lecture impossible : la connexion est trop lente."));
         // Les octets sont là, l'image non : le décodeur se tait au lieu de refuser.
@@ -2108,7 +2168,7 @@
       const step = link.next(link.rate(recent), need, how.step && how.step.tier ? how.step : null);
       if (!step) flow.due = flow.early = false;
       else if (flow.due && warming && (warming.ready || warming.failed)) { if (!video.paused) descend(step); }
-      else if (!warming) prepare({ step, aac: how.aac });
+      else if (!warming) prepare({ step, aac: how.aac, dolby: how.dolby });
       else if (!flow.due && now - flow.early > 60000) { flow.early = false; dropWarm(); }
       return;
     }
@@ -2119,7 +2179,7 @@
   function climb(now, recent) {
     if (!flow.how.step || !flow.how.step.tier || !flow.source || video.paused || now < flow.climbAt) return;
     if (!warming) {
-      if (flow.recovery.check(now, recent, flow.source)) prepare({ aac: flow.how.aac }, 12000000);
+      if (flow.recovery.check(now, recent, flow.source)) prepare({ aac: flow.how.aac, dolby: flow.how.dolby }, 12000000);
       return;
     }
     if (warming.ready && !betterWay(warming.info, warming.how) && (warming.info.isDirectPlay || warming.rate >= 1.3 * flow.source)) return relaunch(warming.how, warming);
@@ -2793,6 +2853,8 @@
       });
       let tries = 0, parsed = false, mended = false;
       const player = hls, current = session;
+      // Le Dolby va dans sa propre piste : la TV peut le refuser mêlé à l'image.
+      hls.on(window.Hls.Events.MEDIA_ATTACHED, (_, data) => { if (data.mediaSource) link.apart(data.mediaSource); });
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         parsed = true;
         player.startLoad(start);
@@ -2820,7 +2882,8 @@
           return player.startLoad(at);
         }
         if (data.details === "manifestIncompatibleCodecsError" && !how.step && !how.plain && relaunch(Object.assign({}, how, { step: CONVERTED }))) return;
-        broken(T("Lecture impossible : la TV ne décode pas cette vidéo."));
+        broken(T("Lecture impossible : la TV ne décode pas cette vidéo."),
+          [data.details, data.mimeType, data.error && data.error.message].filter(Boolean).join(" | "));
       });
       hls.loadSource(info.manifestUrl);
       hls.attachMedia(video);
@@ -2913,6 +2976,7 @@
     served();
     const quiet = flow && flow.quiet;
     if (!video.paused) {
+      confirmRefusal();
       // Deux images plus tard, la nouvelle est vraiment à l'écran.
       if (!lastImage.hidden) requestAnimationFrame(() => requestAnimationFrame(thaw));
       if (flow) flow.quiet = false;

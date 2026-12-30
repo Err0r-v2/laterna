@@ -70,7 +70,7 @@ La TV reçoit d'abord **le fichier d'origine**, 4K et HDR compris : l'image est 
 - Dolby Vision : la Q90R ne le lit pas. Elle joue sa couche HDR10 : la fiche dit « Dolby Vision », le lecteur « HDR ». Un fichier Dolby Vision sans cette couche (profil 5) est converti en 1080p.
 - Connexion trop lente : les règles sont celles du site (§78). Quand l'image se bloque, une version plus légère se prépare puis prend la suite au même endroit. Sous 1,5 Mbit/s, trois paliers de secours : 480p à 1 Mbit/s, 360p à 600 kbit/s, 240p à 350 kbit/s, son stéréo compris. La TV remonte ensuite d'elle-même à l'original quand un vrai morceau de celui-ci arrive assez vite (§210). Chaque passage coupe l'image un instant.
 - **Options › Qualité** : « Automatique » ou « Originale », le réglage du site, gardé par compte sur la TV.
-- Si la TV refuse un fichier, le lecteur essaie sans Dolby, puis en H.264 1080p.
+- Si la TV refuse un fichier ou se fige plus de 8 s avec de la réserve, le lecteur rouvre le même flux, puis essaie sans Dolby (sur Samsung, avec), puis en H.264 1080p.
 
 Les sous-titres en images ne sont pas pris en charge.
 
@@ -78,13 +78,15 @@ Les sous-titres en images ne sont pas pris en charge.
 
 | Format | Q90R |
 |---|---|
-| Dolby Digital, Dolby Digital Plus (son) | Lus par la télé, et annoncés par son navigateur. Voir le défaut ci-dessous. |
+| Dolby Digital, Dolby Digital Plus (son) | Lus par la télé, mais signalés en retard sur l'image. L'app demande donc de l'AAC 5.1 sur Samsung. Voir ci-dessous. |
 | Dolby Vision (image) | Non. La couche HDR10 ou HDR10+ est jouée à la place. |
 | DTS, DTS-HD (son) | Non. Le serveur convertit en AAC 5.1 à 640 kbit/s. |
 
 - Un film 4K HDR10+ à 3840×1608, HEVC copié tel quel, son DTS-HD converti : aucune image perdue, environ 60 s d'avance.
-- **Défaut ouvert, son Dolby Digital Plus.** Un épisode en HEVC 4K et E-AC3 5.1, copiés tous les deux, a été relancé deux secondes après en AAC 5.1 : le repli de `broken()`. La cause est déduite des journaux de Jellyfin, le message de la télé n'a pas été vu. Avec les haut-parleurs, seul le démarrage en souffre ; avec une barre de son ou un ampli, l'AAC peut arriver en stéréo. À faire : relever l'erreur sur la télé, corriger l'envoi du son.
-- **L'app TV n'écrit pas dans `player.log`.** Une lecture se retrouve côté Jellyfin (activité, journaux FFmpeg), où la télé s'appelle « Safari ». `progress` part toutes les dix secondes hors pause, et à chaque pause ou reprise : c'est ce qui permet de dater une pause. À faire : y envoyer au moins les erreurs du lecteur.
+- **Son Dolby Digital Plus refusé (Harry Potter S01E01, 27/12/2026).** Relancé deux secondes après en AAC 5.1. Rejoué dans Chrome avec les vrais morceaux et un refus simulé : même enchaînement, au premier morceau reçu. Le fichier et les morceaux sont valides. L'app demande à la TV si elle lit l'E-AC3 seul, puis le lui envoie dans un tampon commun avec l'image. La raison exacte du refus par la TV reste inconnue. L'app donne donc maintenant le Dolby dans sa propre piste (`apart`, link.js), son intact : lu sans erreur dans WebKit avec de vrais morceaux E-AC3, et dans Chrome avec de l'AAC. Confirmé sur la Q90R le 29/12/2026 : 1 min 43 en E-AC3 d'origine, sans repli. Si elle refuse encore, l'app retient le format refusé une fois l'AAC à l'écran (`tv:dolby-refuse`, par moteur) et envoie l'AAC d'emblée. Avec une barre de son ou un ampli, l'AAC peut arriver en stéréo.
+- **Dolby en retard sur l'image (Harry Potter S01E01 en VO, 29/12/2026).** Signalé à l'oreille, haut-parleurs de la TV. Rien avant la TV ne l'explique : pistes alignées dans le fichier, morceaux et `apart` à 0 ms d'écart. Des propriétaires de Q90R décrivent le même retard en Dolby 5.1 hors de Laterna, absent en stéréo. Cause probable, non prouvée : le décodeur Dolby de la TV. Aucune interface web de Tizen 5.0 ne donne ce retard, donc aucune valeur n'est devinée : sur Tizen, l'app demande de l'AAC 5.1 à 640 kbit/s, calé à 0,00 ms sur le Dolby (mesuré sur deux morceaux). L'image reste copiée. L'Atmos est perdu, et une barre de son peut recevoir de la stéréo. Le Dolby reste en secours. À confirmer sur la Q90R.
+- **Arrêt à 7,715 s le même soir**, soit la fin du premier morceau (7,716 s). Gel probable, non reproduit, cause inconnue. C'était en AAC, qui a pourtant tenu 3 min sur un autre film : d'où la réouverture automatique après un gel.
+- **Journal** : l'app TV écrit ses refus (`error`) et ses gels de plus de 8 s (`stall`) dans `player.log`, avec `player: "tv"`, la cause donnée par le moteur et la réserve. Le reste se retrouve côté Jellyfin, où la télé s'appelle « Safari ».
 
 ## Performances
 

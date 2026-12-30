@@ -205,5 +205,158 @@
     return bytes * 8000 / Math.max(1, Date.now() - started);
   }
 
-  root.LaternaLink = { meter, rate, next, opening, proven, slow, starved, stutter, recovery, segmentAt, tidy, warm };
+  // ── Son Dolby dans sa propre piste ──
+  // Jellyfin mêle le son et l'image. Une TV qui lit l'E-AC3 dans sa piste (`audio/mp4`) peut le refuser dans
+  // un tampon commun : chaque morceau est coupé en deux, sans toucher au son ni à l'image.
+  const tag = (b, at) => String.fromCharCode(b[at + 4], b[at + 5], b[at + 6], b[at + 7]);
+  const u32 = (b, at) => ((b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]) >>> 0;
+  function put32(b, at, value) { b[at] = value >>> 24; b[at + 1] = value >>> 16; b[at + 2] = value >>> 8; b[at + 3] = value; }
+  function boxes(b, from, to) {
+    const found = [];
+    for (let at = from; at + 8 <= to;) {
+      let size = u32(b, at), head = 8;
+      if (size === 1) { size = u32(b, at + 8) * 4294967296 + u32(b, at + 12); head = 16; }
+      else if (size === 0) size = to - at;
+      if (size < head || at + size > to) throw new Error("mp4 incomplet");
+      found.push({ type: tag(b, at), at, body: at + head, end: at + size });
+      at += size;
+    }
+    return found;
+  }
+  const inside = (b, box, type) => boxes(b, box.body, box.end).filter(child => child.type === type);
+  function join(parts) {
+    const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+    let at = 0;
+    for (const part of parts) { out.set(part, at); at += part.length; }
+    return out;
+  }
+  function wrap(type, parts) {
+    const head = new Uint8Array(8);
+    put32(head, 0, 8 + parts.reduce((sum, part) => sum + part.length, 0));
+    for (let i = 0; i < 4; i++) head[4 + i] = type.charCodeAt(i);
+    return join([head].concat(parts));
+  }
+  const cut = (b, box) => b.subarray(box.at, box.end);
+
+  // Les pistes de l'en-tête : { id, sound, size } où `size` est la taille d'échantillon par défaut.
+  function tracksOf(b, moov) {
+    const sizes = {};
+    inside(b, moov, "mvex").forEach(mvex => inside(b, mvex, "trex").forEach(trex => { sizes[u32(b, trex.body + 4)] = u32(b, trex.body + 16); }));
+    return inside(b, moov, "trak").map(trak => {
+      const tkhd = inside(b, trak, "tkhd")[0], id = u32(b, tkhd.body + (b[tkhd.body] ? 20 : 12));
+      const hdlr = inside(b, inside(b, trak, "mdia")[0], "hdlr")[0];
+      return { id, sound: tag(b, hdlr.body + 4) === "soun", size: sizes[id] || 0 };
+    });
+  }
+  function headerFor(b, moov, id) {
+    return wrap("moov", boxes(b, moov.body, moov.end).filter(box => box.type !== "trak" || u32(b, inside(b, box, "tkhd")[0].body + (b[inside(b, box, "tkhd")[0].body] ? 20 : 12)) === id)
+      .map(box => box.type !== "mvex" ? cut(b, box) : wrap("mvex", boxes(b, box.body, box.end)
+        .filter(child => child.type !== "trex" || u32(b, child.body + 4) === id).map(child => cut(b, child)))));
+  }
+  // Un fragment d'une seule piste. Les adresses des données comptent depuis le début du `moof`.
+  function fragmentFor(b, moof, track) {
+    const traf = inside(b, moof, "traf").filter(box => u32(b, inside(b, box, "tfhd")[0].body + 4) === track.id)[0];
+    if (!traf) return null;
+    const tfhd = inside(b, traf, "tfhd")[0], flags = u32(b, tfhd.body) & 0xffffff;
+    if (flags & 1) throw new Error("adresse absolue");
+    let field = tfhd.body + 8;
+    if (flags & 2) field += 4;
+    if (flags & 8) field += 4;
+    const usual = flags & 16 ? u32(b, field) : track.size;
+    const data = [], offsets = [];
+    let written = 0, follow = null;
+    const parts = boxes(b, traf.body, traf.end).map(box => {
+      const copy = cut(b, box).slice();
+      if (box.type !== "trun") return copy;
+      const options = u32(b, box.body) & 0xffffff, count = u32(b, box.body + 4);
+      if (!(options & 1) && follow === null) throw new Error("adresse absente");
+      const from = options & 1 ? moof.at + (u32(b, box.body + 8) | 0) : follow;
+      let entry = box.body + 8 + (options & 1 ? 4 : 0) + (options & 4 ? 4 : 0), total = count * usual;
+      if (options & 0x200) {
+        total = 0;
+        const before = options & 0x100 ? 4 : 0, stride = before + 4 + (options & 0x400 ? 4 : 0) + (options & 0x800 ? 4 : 0);
+        for (let i = 0; i < count; i++, entry += stride) total += u32(b, entry + before);
+      }
+      if (from < 0 || from + total > b.length) throw new Error("données hors du morceau");
+      data.push(b.subarray(from, from + total));
+      if (options & 1) offsets.push({ copy, at: box.body - box.at + 8, value: written });
+      written += total;
+      follow = from + total;
+      return copy;
+    });
+    const head = boxes(b, moof.body, moof.end).filter(box => box.type === "mfhd").map(box => cut(b, box));
+    const size = 8 + head.reduce((sum, part) => sum + part.length, 0) + 8 + parts.reduce((sum, part) => sum + part.length, 0);
+    offsets.forEach(offset => put32(offset.copy, offset.at, size + 8 + offset.value));
+    return [wrap("moof", head.concat([wrap("traf", parts)])), wrap("mdat", data)];
+  }
+  function splitter() {
+    let tracks = [];
+    return bytes => {
+      const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), sound = [], picture = [];
+      for (const box of boxes(b, 0, b.length)) {
+        if (box.type === "moov") {
+          tracks = tracksOf(b, box);
+          tracks.forEach(track => (track.sound ? sound : picture).push(headerFor(b, box, track.id)));
+        } else if (box.type === "moof") {
+          tracks.forEach(track => (track.sound ? sound : picture).push.apply(track.sound ? sound : picture, fragmentFor(b, box, track) || []));
+        } else if (box.type === "ftyp" || box.type === "styp") { sound.push(cut(b, box)); picture.push(cut(b, box)); }
+      }
+      return { sound: join(sound), picture: join(picture) };
+    };
+  }
+
+  // Un tampon commun pour hls.js, deux pour la TV.
+  function twin(source, add, picture, sound) {
+    const pair = [add(picture)], divide = splitter(), heard = {};
+    try { pair.push(add(sound)); } catch (error) { source.removeSourceBuffer(pair[0]); throw error; }
+    let pending = 0;
+    const tell = (type, event) => (heard[type] || []).slice().forEach(listener => listener.call(face, event || { type }));
+    const finish = () => { if (pending && !--pending) tell("updateend"); };
+    pair.forEach(buffer => {
+      buffer.addEventListener("error", event => tell("error", event));
+      buffer.addEventListener("updateend", finish);
+    });
+    const face = {
+      pair,
+      get updating() { return pending > 0 || pair.some(buffer => buffer.updating); },
+      get buffered() {
+        const [a, b] = pair.map(buffer => buffer.buffered), spans = [];
+        for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) {
+          const from = Math.max(a.start(i), b.start(j)), to = Math.min(a.end(i), b.end(j));
+          if (to > from) spans.push([from, to]);
+        }
+        return { length: spans.length, start: i => spans[i][0], end: i => spans[i][1] };
+      },
+      get timestampOffset() { return pair[0].timestampOffset; },
+      set timestampOffset(value) { pair.forEach(buffer => { buffer.timestampOffset = value; }); },
+      appendBuffer(bytes) {
+        const parts = divide(bytes), jobs = [[pair[0], parts.picture], [pair[1], parts.sound]].filter(job => job[1].length);
+        // L'image d'abord : trop lourde, elle est refusée avant que rien n'ait commencé.
+        jobs.forEach(([buffer, part], i) => {
+          try { buffer.appendBuffer(part); pending++; } catch (error) { if (!i) throw error; tell("error", { type: "error", error }); }
+        });
+        if (pending) tell("updatestart");
+        else setTimeout(() => { tell("updatestart"); tell("updateend"); }, 0);
+      },
+      remove(from, to) {
+        pair.forEach(buffer => { buffer.remove(from, to); pending++; });
+        tell("updatestart");
+      },
+      abort() { pair.forEach(buffer => buffer.abort()); },
+      addEventListener(type, listener) { (heard[type] = heard[type] || []).push(listener); },
+      removeEventListener(type, listener) { heard[type] = (heard[type] || []).filter(known => known !== listener); }
+    };
+    return face;
+  }
+  function apart(source) {
+    const add = source.addSourceBuffer.bind(source), remove = source.removeSourceBuffer.bind(source);
+    source.addSourceBuffer = type => {
+      const codecs = (/codecs="?([^"]+)"?/.exec(type) || ["", ""])[1].split(",").map(codec => codec.trim());
+      const dolby = codecs.filter(codec => /^(ac|ec)-3$/.test(codec))[0], picture = codecs.filter(codec => /^(hvc1|hev1|avc1|dvh1)/.test(codec))[0];
+      return dolby && picture ? twin(source, add, 'video/mp4; codecs="' + picture + '"', 'audio/mp4; codecs="' + dolby + '"') : add(type);
+    };
+    source.removeSourceBuffer = buffer => buffer.pair ? buffer.pair.forEach(remove) : remove(buffer);
+  }
+
+  root.LaternaLink = { apart, splitter, meter, rate, next, opening, proven, slow, starved, stutter, recovery, segmentAt, tidy, warm };
 })(typeof window === "undefined" ? globalThis : window);
