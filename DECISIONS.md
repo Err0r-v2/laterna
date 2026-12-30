@@ -12580,7 +12580,8 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
   séparées par un silence, dont la fin s'affichait six secondes trop tôt. Bruits et noms s'ôtent donc avant, les silences lui sont marqués, et
   une réplique qui en enjambe un quand même est coupée par le serveur, à la fin de phrase la plus proche (`atSilences`). Au-delà de 90 caractères, elle se montre en deux temps. `CUES_VERSION` refait les anciens.
 - *Payés une fois par vidéo et par langue*, gardés à côté d'elle (`<clé>.<langue>.json`), effacés avec elle. Une vidéo sans sous-titres le
-  note trente jours. À l'arrivée d'un titre, ils se préparent dans les langues déjà servies ici.
+  note trente jours. À l'arrivée d'un titre (`TRAILERS_ON_ARRIVAL`), ils se préparent aussitôt après elle, dans la langue
+  de sous-titres de chaque compte (`trailerSubtitleLanguage`, la même qu'à la lecture).
 - *La vidéo ne les attend pas* : route à part (`/subtitles`), toujours 200.
 - *Dessinés comme ceux des films.* Dans la bannière, seulement les rangées descendues, et à droite du titre. Sur la TV, le logo
   glisse en petit en haut à gauche dès qu'elle se lance, sans attendre la première réplique (`raiseName`), et y reste jusqu'à la

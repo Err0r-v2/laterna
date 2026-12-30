@@ -17,7 +17,7 @@ vi.mock("node:fs/promises", async (original) => {
   return { ...real, statfs: async () => ({ bavail: dir.free, bsize: 1 }) };
 });
 
-const { MIN_FREE_BYTES, TRAILERS_DIR, clearTrailers, cueLanguages, makeRoom, readCues, readFacts, removeTrailer, serveTrailer, trailerStorage, trailerStored, writeCues, writeFacts } =
+const { MIN_FREE_BYTES, TRAILERS_DIR, clearTrailers, makeRoom, readCues, readFacts, removeTrailer, serveTrailer, trailerStorage, trailerStored, writeCues, writeFacts } =
   await import("@/lib/trailers/files");
 
 const put = async (key: string, bytes: number, seenAt: number) => {
@@ -44,7 +44,6 @@ describe("leurs sous-titres", () => {
     expect(await readCues(A, "fr")).toEqual(cues);
     expect(await readCues(A, "en")).toEqual([]);
     expect(await readCues(A, "de")).toBeNull();
-    expect([...(await cueLanguages())].sort()).toEqual(["en", "fr"]);
     await removeTrailer(A);
     expect(await readdir(TRAILERS_DIR)).toEqual([]);
   });

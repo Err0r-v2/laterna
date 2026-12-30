@@ -6,9 +6,8 @@ import { aiAudienceAllows } from "@/lib/featureAudience";
 import { localeOf } from "@/lib/i18n";
 import { withCache } from "@/lib/server-cache";
 import { verifySessionFull } from "@/lib/session";
-import { isTargetLanguage } from "@/lib/subtitleGen/languages";
-import { normaliseLanguage } from "@/lib/trackPreferences";
 import { trailerKeyFor } from "@/lib/trailers/resolve";
+import { trailerSubtitleLanguage, type SubtitlePreferences } from "@/lib/trailers/subtitleLanguage";
 import { trailerSubtitles, trailerSubtitlesOn } from "@/lib/trailers/subtitles";
 import type { TrailerSubtitles } from "@/lib/trailers/ready";
 
@@ -17,16 +16,14 @@ export const dynamic = "force-dynamic";
 const answer = (body: TrailerSubtitles) => NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 const NONE: TrailerSubtitles = { language: null, cues: [] };
 
-/** La langue des sous-titres du compte Jellyfin, celle de l'application sans préférence ; `null` : il n'en veut jamais. */
 async function subtitleLanguage(req: NextRequest, session: { jfId?: string; jfToken?: string }): Promise<string | null> {
   const { jfId, jfToken } = session;
   if (!jfId || !jfToken) return localeOf(req);
   const preferences = await withCache(`trailer:subtitle-language:${jfId}`, 60_000, async () => {
     const { Configuration } = await jellyfin.getUserConfiguration(jfId, jfToken);
-    return { language: normaliseLanguage(Configuration?.SubtitleLanguagePreference), never: Configuration?.SubtitleMode === "None" };
+    return { SubtitleLanguagePreference: Configuration?.SubtitleLanguagePreference, SubtitleMode: Configuration?.SubtitleMode } satisfies SubtitlePreferences;
   });
-  if (preferences.never) return null;
-  return isTargetLanguage(preferences.language) ? preferences.language : localeOf(req);
+  return trailerSubtitleLanguage(preferences, localeOf(req));
 }
 
 /**

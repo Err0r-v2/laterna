@@ -84,12 +84,6 @@ export async function writeCues(key: string, language: string, cues: readonly Tr
   await rename(`${path}.new`, path);
 }
 
-/** Les langues déjà préparées pour quelqu'un : celles à prévoir pour une bande-annonce qui arrive. */
-export async function cueLanguages(): Promise<string[]> {
-  const names = await readdir(TRAILERS_DIR).catch(() => [] as string[]);
-  return [...new Set(names.flatMap((name) => /^[\w-]{11}\.([a-z]{2})\.json$/.exec(name)?.[1] ?? []))];
-}
-
 interface StoredFile {
   key: string;
   bytes: number;

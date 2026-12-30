@@ -1,6 +1,7 @@
 import { readFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { catalogueMembers } from "@/lib/catalogueMembers";
+import { jellyfin } from "@/lib/clients/jellyfin";
 import { config } from "@/lib/config";
 import { userPrefsDb } from "@/lib/db";
 import { LOCALES, type Locale } from "@/lib/i18n";
@@ -8,9 +9,10 @@ import { asJellyfinWitness } from "@/lib/jellyfinBreaker";
 import { logError } from "@/lib/logger";
 import { taskLog } from "@/lib/taskLog";
 import { ensureTrailer, trailerGone } from "@/lib/trailers/download";
-import { cueLanguages, TRAILERS_DIR } from "@/lib/trailers/files";
+import { TRAILERS_DIR } from "@/lib/trailers/files";
 import { trailerKeyOf } from "@/lib/trailers/resolve";
-import { trailerSubtitles } from "@/lib/trailers/subtitles";
+import { trailerSubtitleLanguage } from "@/lib/trailers/subtitleLanguage";
+import { trailerSubtitles, trailerSubtitlesOn } from "@/lib/trailers/subtitles";
 
 /**
  * La bande-annonce d'un film ou d'une série qui vient d'arriver, prise tout de suite (DECISIONS.md §217) :
@@ -64,6 +66,13 @@ function householdLocales(): Locale[] {
   return LOCALES.filter((locale) => used.has(locale));
 }
 
+/** Les langues où quelqu'un, dans le foyer, lirait ses sous-titres. */
+async function subtitleLanguages(): Promise<string[]> {
+  const users = (await jellyfin.getUsers()).filter((user) => !user.Policy?.IsDisabled);
+  const languages = users.map((user) => trailerSubtitleLanguage(user.Configuration, userPrefsDb.getLang(user.Id, config.app.language)));
+  return [...new Set(languages)].filter((language): language is string => language !== null);
+}
+
 /** Vrai quand il n'y a plus rien à attendre pour ce titre. */
 async function fetchTitle({ type, tmdbId }: Pending): Promise<boolean> {
   const found = await Promise.all(householdLocales().map((locale) => trailerKeyOf(tmdbId, type, locale)));
@@ -73,8 +82,8 @@ async function fetchTitle({ type, tmdbId }: Pending): Promise<boolean> {
   for (const key of keys) {
     const ready = await ensureTrailer(key, new AbortController().signal);
     if (!ready && !trailerGone(key)) settled = false;
-    // Et ses sous-titres, dans les langues que quelqu'un a déjà regardées ici.
-    if (ready) for (const language of await cueLanguages()) await trailerSubtitles(key, language);
+    // Et ses sous-titres par l'IA, tout de suite aussi. Leur échec ne redemande pas la vidéo : ils se refont à l'ouverture.
+    if (ready && trailerSubtitlesOn()) for (const language of await subtitleLanguages().catch(() => [])) await trailerSubtitles(key, language);
   }
   return settled;
 }

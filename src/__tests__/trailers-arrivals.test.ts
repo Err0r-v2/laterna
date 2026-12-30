@@ -8,18 +8,23 @@ const m = vi.hoisted(() => ({
   key: vi.fn(),
   fetch: vi.fn(),
   gone: false,
+  subtitles: vi.fn(),
+  on: true,
+  users: [] as object[],
 }));
 vi.mock("@/lib/dataDir", async () => {
   const [fs, os, path] = [await import("node:fs"), await import("node:os"), await import("node:path")];
   return { DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "arrivees-")) };
 });
 vi.mock("@/lib/config", () => ({ config: { trailers: m.trailers, app: { language: "fr" } } }));
-vi.mock("@/lib/db", () => ({ userPrefsDb: { langsInUse: () => ["en", "xx"] } }));
+vi.mock("@/lib/db", () => ({ userPrefsDb: { langsInUse: () => ["en", "xx"], getLang: (id: string, other: string) => (id === "anglais" ? "en" : other) } }));
 vi.mock("@/lib/catalogueMembers", () => ({
   catalogueMembers: async () => ({ complete: m.complete, byJellyfinId: new Map(m.titles.map((t, i) => [String(i), t])) }),
 }));
 vi.mock("@/lib/trailers/resolve", () => ({ trailerKeyOf: m.key }));
 vi.mock("@/lib/trailers/download", () => ({ ensureTrailer: m.fetch, trailerGone: () => m.gone }));
+vi.mock("@/lib/clients/jellyfin", () => ({ jellyfin: { getUsers: async () => m.users } }));
+vi.mock("@/lib/trailers/subtitles", () => ({ trailerSubtitles: m.subtitles, trailerSubtitlesOn: () => m.on }));
 vi.mock("@/lib/taskLog", () => ({ taskLog: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logError: vi.fn() }));
 
@@ -31,7 +36,8 @@ const HOUR = 3_600_000;
 beforeEach(async () => {
   m.trailers.enabled = false;
   await checkArrivals(0);
-  Object.assign(m, { titles: [film(1), film(2)], complete: true, gone: false });
+  Object.assign(m, { titles: [film(1), film(2)], complete: true, gone: false, on: true, users: [] });
+  m.subtitles.mockReset().mockResolvedValue([]);
   Object.assign(m.trailers, { enabled: true, onArrival: true });
   m.key.mockReset().mockImplementation(async (id: number, type: string, locale: string) => `${type}-${id}-${locale}`);
   m.fetch.mockReset().mockResolvedValue({ start: 0, bars: 0 });
@@ -53,6 +59,27 @@ describe("la bande-annonce d'un titre qui arrive", () => {
     m.titles.push(film(3));
     await checkArrivals(1);
     expect(asked()).toEqual(["la-meme"]);
+  });
+
+  it("ses sous-titres se préparent aussitôt, une fois par langue que quelqu'un lirait", async () => {
+    m.key.mockResolvedValue("la-meme");
+    m.users = [
+      { Id: "anglais", Configuration: { SubtitleLanguagePreference: "" } },
+      { Id: "allemand", Configuration: { SubtitleLanguagePreference: "ger", SubtitleMode: "Default" } },
+      { Id: "anglais-aussi", Configuration: { SubtitleLanguagePreference: "eng" } },
+      { Id: "jamais", Configuration: { SubtitleLanguagePreference: "spa", SubtitleMode: "None" } },
+      { Id: "ferme", Configuration: { SubtitleLanguagePreference: "ita" }, Policy: { IsDisabled: true } },
+    ];
+    m.titles.push(film(3));
+    await checkArrivals(1);
+    expect(m.subtitles.mock.calls).toEqual([["la-meme", "en"], ["la-meme", "de"]]);
+    // Coupés, rien ne part ; la vidéo, elle, arrive toujours.
+    m.on = false;
+    m.titles.push(film(4));
+    m.key.mockResolvedValue("une-autre");
+    await checkArrivals(2);
+    expect(asked()).toEqual(["la-meme", "une-autre"]);
+    expect(m.subtitles).toHaveBeenCalledTimes(2);
   });
 
   it("un service en panne ne fait passer aucun titre pour parti puis arrivé", async () => {
