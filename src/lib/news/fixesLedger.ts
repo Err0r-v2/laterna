@@ -2124,7 +2124,7 @@ export const FIXES_LEDGER: FixLedgerEntry[] = [
       {
         fr: "La première ouverture de Recherche, Ma liste ou Compte ne passe plus par un écran noir.",
         en: "Opening Search, My list or Account for the first time no longer goes through a black screen.",
-        es: "Abrir por primera vez Búsqueda, Mi lista o Cuenta ya no pasa por una pantalla negra.",
+        es: "Abrir por primera vez Buscar, Mi lista o Cuenta ya no pasa por una pantalla negra.",
         de: "Das erste Öffnen von Suche, Meine Liste oder Konto führt nicht mehr über einen schwarzen Bildschirm.",
       },
       {
