@@ -9,6 +9,8 @@
  */
 interface LibraryVersionState {
   version: string | null;
+  /** Le webhook peut précéder l’indexation Jellyfin. Son signal reste distinct de l’empreinte du catalogue. */
+  importedAt?: string;
   /** Quand un écran a demandé la version pour la dernière fois : sans personne, rien n'est surveillé. */
   askedAt: number;
 }
@@ -17,6 +19,10 @@ const KEY = Symbol.for("laterna.libraryVersion");
 const state = ((globalThis as unknown as Record<symbol, LibraryVersionState | undefined>)[KEY] ??= { version: null, askedAt: 0 });
 
 export const currentLibraryVersion = (): string | null => state.version;
+
+export function noteLibraryImport(): void {
+  state.importedAt = crypto.randomUUID();
+}
 
 export function setLibraryVersion(version: string | null): void {
   state.version = version;
@@ -30,6 +36,7 @@ export function setLibraryVersion(version: string | null): void {
 export function libraryForScreen(role: string, now = Date.now()): { library?: string } {
   if (role === "share") return {};
   state.askedAt = now;
+  if (process.env.LIBRARY_HOOK_TOKEN) return { library: (state.version ?? "-") + "." + (state.importedAt ?? "-") };
   return state.version ? { library: state.version } : {};
 }
 
@@ -41,5 +48,6 @@ export function screensListening(withinMs: number, now = Date.now()): boolean {
 /** Pour les tests. */
 export function resetLibraryVersionForTests(): void {
   state.version = null;
+  state.importedAt = undefined;
   state.askedAt = 0;
 }

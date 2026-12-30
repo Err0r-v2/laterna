@@ -1,3 +1,4 @@
+import { noteLibraryImport } from "@/lib/libraryVersion";
 import {
   cachedJellyfinFirstEpisodes,
   cachedJellyfinMoviesAdmin,
@@ -9,18 +10,8 @@ import {
   invalidateLibrary,
 } from "@/lib/server-cache";
 
-/**
- * « La bibliothèque vient de changer » (27/12/2026).
- *
- * Les listes du serveur vivent jusqu'à deux minutes et un écran ouvert garde son catalogue un quart
- * d'heure : un film importé restait donc invisible bien après son arrivée. Radarr et Sonarr préviennent
- * maintenant `POST /api/hooks/library` ; les listes sont relues tout de suite, puis chaque écran ouvert
- * (`/api/library/events`) apprend qu'il y a une nouvelle version et relit le sien.
- *
- * Seule une version opaque circule, jamais un titre : chacun relit par ses routes habituelles, avec
- * ses tags bloqués. Sur `globalThis`, pour la raison dite dans `server-cache.ts` : les routes sont
- * compilées séparément.
- */
+// Le site suit la version du catalogue. Les clients encore abonnés à /api/library/events
+// reçoivent aussi un signal après la mise à jour des listes.
 interface LibraryState {
   version: string;
   listeners: Set<(version: string) => void>;
@@ -55,6 +46,7 @@ export async function refreshLibraryNow(): Promise<void> {
     cachedJellyfinSeasons(),
     cachedJellyfinFirstEpisodes(),
   ]);
+  noteLibraryImport();
   state.version = `${Date.now().toString(36)}-${++counter}`;
   for (const listener of state.listeners) listener(state.version);
 }
