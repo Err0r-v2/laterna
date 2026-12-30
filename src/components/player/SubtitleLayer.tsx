@@ -49,7 +49,7 @@ export function SubtitleLayer({
       // des commandes réellement affichées (`subtitleRowStyle`, 12/10/2026 — elle était à 96 px
       // fixes du bas, un quart d'un téléphone en paysage, commandes cachées ou non).
       <div className="pointer-events-none absolute inset-0 z-10" style={SUBTITLE_LAYER_STYLE}>
-        <div className={`subtitle-lift absolute flex ${aside ? "justify-end" : "inset-x-0 justify-center px-8"}`} style={{ ...subtitleRowStyle(placed.top, chromeEdges), ...aside }}>
+        <div className={`subtitle-lift absolute ${aside ? "flex justify-end" : "inset-x-0 flex justify-center px-8"}`} style={{ ...subtitleRowStyle(placed.top, chromeEdges), ...aside }}>
           <p
             // Un message d'état de génération (« Préparation des sous-titres… ») : même place, même
             // style qu'une réplique, marqué pour qui le cherche — jamais mêlé à une vraie ligne.
