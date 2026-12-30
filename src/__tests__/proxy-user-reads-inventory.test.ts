@@ -109,8 +109,6 @@ const OUVERTES_AUX_COMPTES: string[] = [
   "/api/jellyfin/playback",
   "/api/jellyfin/playback-state/[itemId]",
   "/api/jellyfin/resume",
-  // Une version opaque, sans titre (`libraryEvents.ts`).
-  "/api/library/events",
   "/api/jellyfin/sessions",
   "/api/jellyfin/stream/[itemId]/[...path]",
   "/api/jellyfin/stream/subtitle/[itemId]",

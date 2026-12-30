@@ -3,6 +3,7 @@ import { radarr } from "@/lib/clients/radarr";
 import { sonarr } from "@/lib/clients/sonarr";
 import { invalidateLibrary } from "@/lib/server-cache";
 import { logError } from "@/lib/logger";
+import { isSameSeries, readSonarrSeries, unfollowSeasons } from "@/lib/seriesRequest";
 
 /**
  * Annuler une demande — la règle décidée le 05/10/2026 (DECISIONS.md §49).
@@ -17,6 +18,10 @@ import { logError } from "@/lib/logger";
  *   aucun fichier, et Jellyseerr l'oublie — il pourra être redemandé plus tard.
  * - **En cours ou déjà là** : seule la demande disparaît ; Radarr, Sonarr et le téléchargement
  *   restent tels quels.
+ *
+ * Une série demandée saison par saison (§215) suit la même règle, à l'échelle de ses saisons : quand la série
+ * reste (d'autres saisons y sont, quelqu'un d'autre l'attend), les saisons de cette demande restées sans suite ne
+ * sont plus cherchées. Sinon la demande disparaissait et Sonarr les téléchargeait quand même.
  *
  * Le titre n'est retiré de Radarr ou Sonarr que s'il n'appartient qu'à cette demande : personne
  * d'autre ne l'a demandé, et il a été ajouté *par* elle (pas avant, à la main, par
@@ -53,14 +58,42 @@ async function libraryEntryToRemove(request: JellyseerrRequest): Promise<{ servi
     // La file de ce film seulement, entière : la première page de la file générale ne suffit pas
     // (voir `getQueueForSeries`).
     const [entry, queue] = await Promise.all([radarr.getMovie(serviceId), radarr.getQueueForMovie(serviceId)]);
-    if (entry.hasFile || !addedByRequest(entry.added, request)) return null;
+    if (entry.tmdbId !== tmdbId || entry.hasFile || !addedByRequest(entry.added, request)) return null;
     if (queue.length > 0) return null;
     return { service: "radarr", id: serviceId, mediaId };
   }
   const [entry, queue] = await Promise.all([sonarr.getSeriesById(serviceId), sonarr.getQueueForSeries(serviceId)]);
+  // Le numéro peut désigner un autre titre depuis une réinstallation : on n'y retire rien (`isSameSeries`).
+  if (!isSameSeries(entry, tmdbId, media.mediaInfo?.tvdbId)) return null;
   if ((entry.statistics?.episodeFileCount ?? 0) > 0 || !addedByRequest(entry.added, request)) return null;
   if (queue.length > 0) return null;
   return { service: "sonarr", id: serviceId, mediaId };
+}
+
+/** Une demande qui attend encore quelque chose : en attente, approuvée, échouée. */
+const LIVE_REQUEST = new Set([1, 2, 4]);
+
+/**
+ * Les saisons à ne plus chercher : celles de la demande, si **aucune** n'est arrivée ni n'est en route, et que
+ * personne d'autre n'attend. Une seule arrivée, et la demande a eu une suite : comme avant, elle seule disparaît —
+ * nettoyer « Mes demandes » ne doit pas arrêter une série suivie.
+ */
+async function seasonsToStop(request: JellyseerrRequest): Promise<{ seriesId: number; seasons: Set<number> } | null> {
+  const { externalServiceId: seriesId, tmdbId } = request.media;
+  const asked = (request.seasons ?? []).map((s) => s.seasonNumber);
+  if (request.type === "movie" || request.is4k || !seriesId || !tmdbId || asked.length === 0) return null;
+  const [media, view] = await Promise.all([jellyseerr.getTvMedia(tmdbId), readSonarrSeries(seriesId)]);
+  if (!view || !isSameSeries(view.series, tmdbId, media.mediaInfo?.tvdbId)) return null;
+  const mine = view.episodes.filter((e) => asked.includes(e.seasonNumber));
+  if (mine.some((e) => e.hasFile || view.queuedEpisodeIds.has(e.id))) return null;
+  const awaited = new Set(
+    (media.mediaInfo?.requests ?? [])
+      .filter((r) => r.id !== request.id && !r.is4k && LIVE_REQUEST.has(r.status ?? 0))
+      .flatMap((r) => (r.seasons ?? []).map((s) => s.seasonNumber))
+  );
+  const followed = new Set((view.series.seasons ?? []).filter((s) => s.monitored).map((s) => s.seasonNumber));
+  const seasons = new Set(asked.filter((n) => followed.has(n) && !awaited.has(n)));
+  return seasons.size > 0 ? { seriesId, seasons } : null;
 }
 
 /**
@@ -75,13 +108,23 @@ export async function cancelRequest(requestId: number, caller: { userId: number 
   // Décidé avant de retirer la demande : après, Jellyseerr ne la compte plus parmi celles du titre.
   // Une vérification qui échoue ne coûte que le ménage dans Radarr/Sonarr, jamais l'annulation.
   let entry: Awaited<ReturnType<typeof libraryEntryToRemove>> = null;
+  let stop: Awaited<ReturnType<typeof seasonsToStop>> = null;
   try {
     entry = await libraryEntryToRemove(request);
+    if (!entry) stop = await seasonsToStop(request);
   } catch (error) {
     logError("request-cancel-check", error, { requestId });
   }
 
   await jellyseerr.deleteRequest(requestId);
+  if (stop) {
+    try {
+      await unfollowSeasons(stop.seriesId, stop.seasons);
+      invalidateLibrary();
+    } catch (error) {
+      logError("request-cancel-seasons", error, { requestId, seasons: [...stop.seasons] });
+    }
+  }
   if (!entry) return { ok: true, removedFromLibrary: false };
 
   try {

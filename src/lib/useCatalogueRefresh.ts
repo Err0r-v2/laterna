@@ -4,8 +4,7 @@ import { noteReturn } from "@/lib/returnDiag";
 import { useCallback, useEffect, useRef } from "react";
 import { useSWRConfig } from "swr";
 import { readCatalogueBody } from "@/lib/cinemaPayload";
-import { catalogueRefreshDue, markCataloguesDue, refreshCatalogues, REFRESHED_CATALOGUE_KEYS } from "@/lib/catalogueRefresh";
-import { followLibrary } from "@/lib/libraryStream";
+import { catalogueRefreshDue, refreshCatalogues, REFRESHED_CATALOGUE_KEYS } from "@/lib/catalogueRefresh";
 import { isWatchingFullScreen } from "@/lib/playbackBusy";
 import { renewPersisted } from "@/lib/persistentCache";
 import { whenUiQuiet } from "@/lib/uiQuiet";
@@ -19,12 +18,9 @@ import { NEXT_UP_KEY } from "@/lib/swr";
  */
 export const ARRIVAL_RETRY_MS = [5_000, 30_000] as const;
 
-/** Où un nouvel épisode se voit, hors des catalogues. SWR ne relit que ce qu'un écran affiche. */
-const showsNewEpisode = (key: unknown) => key === NEXT_UP_KEY || (typeof key === "string" && key.startsWith("/api/cinema/series/"));
-
-/** Les réponses qui disent « demandé » ou « disponible ». SWR ne relit que celles qu'un écran affiche. */
-const AVAILABILITY_PREFIXES = ["/api/player/lists", "/api/player/title/", "/api/search?", "/api/cinema/series/", "/api/cinema/next-up"];
-const showsAvailability = (key: unknown) => typeof key === "string" && AVAILABILITY_PREFIXES.some((prefix) => key.startsWith(prefix));
+/** Où une arrivée se voit, hors des catalogues. SWR ne relit que ce qu'un écran affiche. */
+const availability = ["/api/player/lists", "/api/player/title/", "/api/search?", "/api/cinema/series/"];
+const showsAvailability = (key: unknown) => key === NEXT_UP_KEY || (typeof key === "string" && availability.some((prefix) => key.startsWith(prefix)));
 
 /**
  * Les deux catalogues relus au retour au premier plan, passé un quart d'heure — pour les deux
@@ -42,8 +38,6 @@ const showsAvailability = (key: unknown) => typeof key === "string" && AVAILABIL
  *   catalogues que l'écran tient déjà — celui des séries, différé, n'est pas demandé pour autant.
  * - **Dès que le serveur annonce un changement** (28/12/2026, DECISIONS.md §211), sans attendre ni le retour ni le
  *   quart d'heure — sous les mêmes interdits : pendant un film ou sous la grille, l'annonce attend leur fermeture.
- * - **Et dès que Radarr ou Sonarr signale un import** (27/12/2026, `libraryEvents.ts`), quand ils sont réglés pour :
- *   le signal arrive avant que §211 ne voie Jellyfin changer. Flux fermé pendant un film : la version est comparée à sa réouverture.
  */
 export function useCatalogueRefresh(blocked: boolean): void {
   const { cache, mutate } = useSWRConfig();
@@ -87,30 +81,13 @@ export function useCatalogueRefresh(blocked: boolean): void {
   }, [blocked, run]);
 
   useEffect(() => {
-    if (blocked) return;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    const unfollow = followLibrary(() => {
-      markCataloguesDue();
-      run();
-      // Une lecture était peut-être déjà en vol, partie avant l'import. Sans rien de dû, ce rappel ne demande rien.
-      clearTimeout(again);
-      again = setTimeout(run, 3000);
-      if (canApply()) void mutate(showsAvailability);
-    });
-    return () => {
-      clearTimeout(again);
-      unfollow();
-    };
-  }, [blocked, run, canApply, mutate]);
-
-  useEffect(() => {
     let timers: ReturnType<typeof setTimeout>[] = [];
     const stop = onLibraryChange(() => {
       run();
       timers.forEach(clearTimeout);
       timers = ARRIVAL_RETRY_MS.map((ms) => setTimeout(run, ms));
       // Pas pendant un film : SWR y est en pause et jetterait la demande ; sa fermeture relit déjà ces clés.
-      if (canApply()) void mutate(showsNewEpisode);
+      if (canApply()) void mutate(showsAvailability);
     });
     return () => {
       stop();

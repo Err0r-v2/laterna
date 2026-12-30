@@ -65,6 +65,7 @@ vi.mock("@/lib/usePlaybackSession", () => ({
 }));
 
 import { PlayerHost } from "@/components/PlayerHost";
+import { parseReloadIntent } from "@/lib/serverReload";
 
 const reponse = {
   playSessionId: "seance-jf",
@@ -278,6 +279,54 @@ describe("« diffusion interrompue » et sa relance", () => {
     expect(screen.getByText("player.castInterrupted")).toBeTruthy();
     await wait(1500);
     expect(negociations).toHaveLength(2);
+  });
+
+  // Le 22/12/2026, « Relancer » rejouait la même image 4K HDR que le téléviseur venait de refuser : neuf échecs sur neuf (§202).
+  describe("le téléviseur refuse l'image (code 3)", () => {
+    const subtitle = { index: 3, language: "fra", forced: false };
+    async function refused() {
+      relais.takeover = { resumeAt: 900, cast: true, castSubtitle: subtitle, owner: playback.session };
+      render(<PlayerHost />);
+      await nextNegotiation(1);
+      fire("loadeddata");
+      setWireless(true);
+      failElement(3);
+    }
+
+    it("WebKit : la page rechargée demandera l'image en H.264, avec le sous-titre du téléviseur", { timeout: 20_000 }, async () => {
+      await refused();
+      expect(negociations[0].videoH264Only).toBeUndefined();
+      fireEvent.click(screen.getByText("player.castRelaunch"));
+      const intent = parseReloadIntent(sessionStorage.getItem("reload-intent") ?? "null");
+      expect(intent?.carry).toMatchObject({ castRelaunch: true, videoH264Only: true, castSubtitle: subtitle });
+    });
+
+    it("hors WebKit : une négociation en H.264, dite au journal, et gardée par la relance suivante", { timeout: 20_000 }, async () => {
+      await refused();
+      engine.nativeHls = false;
+      fireEvent.click(screen.getByText("player.castRelaunch"));
+      await nextNegotiation(2);
+      expect(negociations[1]).toMatchObject({ videoH264Only: true, forceAudioTranscode: true, burnSubtitle: subtitle });
+      expect(lignes("start")[1]).toMatchObject({ why: "cast-relaunch", trigger: expect.stringContaining("refusée par le téléviseur") });
+      failElement(4);
+      fireEvent.click(screen.getByText("player.castRelaunch"));
+      await nextNegotiation(3);
+      expect(negociations[2]).toMatchObject({ videoH264Only: true });
+    });
+
+    it("la page rechargée négocie en H.264 et incruste encore le sous-titre", { timeout: 20_000 }, async () => {
+      playback.session = { itemId: "film", openId: 1, resumeAt: 900, title: "Film", fromReload: true, reloadCarry: { castRelaunch: true, videoH264Only: true, castSubtitle: subtitle } };
+      render(<PlayerHost />);
+      await nextNegotiation(1);
+      expect(negociations[0]).toMatchObject({ videoH264Only: true, forceAudioTranscode: true, forCast: true, burnSubtitle: subtitle, startTicks: 900 * 10_000_000 });
+      expect(lignes("start")[0]).toMatchObject({ why: "cast-reload", trigger: expect.stringContaining("refusée par le téléviseur") });
+    });
+  });
+
+  it("une autre erreur (code 4) relance la même image : rien ne dit que le téléviseur l'a refusée", { timeout: 20_000 }, async () => {
+    await interrupted();
+    fireEvent.click(screen.getByText("player.castRelaunch"));
+    expect(JSON.parse(sessionStorage.getItem("reload-intent") ?? "null").carry.videoH264Only).toBeUndefined();
   });
 
   it("« Quitter » sur cet écran ferme la séance : un `stop \"close\"`", async () => {

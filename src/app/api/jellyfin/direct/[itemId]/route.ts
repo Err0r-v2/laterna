@@ -4,7 +4,6 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { playerMarkers } from "@/lib/episodeMarkers";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
-import { audienceAllows } from "@/lib/featureAudience";
 import { shareRefusal, shareStreamRefusal } from "@/lib/share/guard";
 import { config } from "@/lib/config";
 import { cachedMovies } from "@/lib/server-cache";
@@ -106,11 +105,10 @@ export interface DirectPlayInfo {
   embeddedSubtitleIndexes?: number[];
   /**
    * La « version allégée » est-elle possible pour ce compte (§78) ? Un lecteur serveur sur cette
-   * installation et le droit de transcoder la vidéo dans la politique Jellyfin du compte.
+   * installation et le droit de transcoder la vidéo dans la politique Jellyfin du compte. La bascule
+   * fluide (§210) ne demande rien d'autre.
    */
   lighterAllowed?: boolean;
-  /** La bascule fluide est-elle ouverte à ce compte (DECISIONS.md §210) ? Absent : non. */
-  fluidSwitch?: true;
   /**
    * La langue de tournage, quand on la tient d'une source sûre — pour la mention « (VO) ».
    *
@@ -383,7 +381,6 @@ export async function GET(req: NextRequest, props: { params: Promise<{ itemId: s
       .filter((s) => s.Type === "Subtitle" && !s.IsExternal && s.IsTextSubtitleStream !== false)
       .map((s) => s.Index),
     lighterAllowed: config.player.serverFallback && transcodingAllowed,
-    ...(audienceAllows(config.player.fluidSwitch, session) ? { fluidSwitch: true as const } : {}),
     originalLanguage,
     refusedReason,
     externalSubtitles,

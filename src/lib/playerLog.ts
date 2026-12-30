@@ -140,8 +140,11 @@ const SLEEP_TIMER_VALUES = new Set(["15", "30", "60", "90", "episode"]);
  */
 const SCENE_RESTART_VALUE = /^(?:aurait-proposé|proposé:(?:utilisé|ignoré|saut|fermé)|non:[a-zà-ÿ-]{1,40}(?::\d{1,6})?)$/;
 
-/** `fluid` du bilan (§210) — `FluidSwitch.fields`. */
-const FLUID_VALUE = /^b\d{1,3} r\d{1,3} e\d{1,3} a\d{1,3} c\d{1,3} s\d{1,6} m\d{1,6}$/;
+/**
+ * `fluid` du bilan (§210) — `FluidSwitch.fields`. `p` et `k`, ajoutés le 28/12/2026, manquaient ici : le bilan entier était
+ * écarté sans bruit, et aucune séance ne disait plus ses bascules. Un test compare désormais les deux.
+ */
+export const FLUID_VALUE = /^b\d{1,3} r\d{1,3} e\d{1,3} a\d{1,3} c\d{1,3}(?: p\d{1,3} k\d{1,3})? s\d{1,6} m\d{1,6}$/;
 
 export function isPlayerEventKind(value: unknown): value is PlayerEventKind {
   return typeof value === "string" && KINDS.has(value);

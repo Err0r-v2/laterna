@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlayback } from "@/components/PlaybackProvider";
 import { useT } from "@/components/TranslationProvider";
 import { LabFilmPicker, useLabFilm } from "@/components/lab/LabFilmPicker";
@@ -11,7 +11,6 @@ import {
   holdWeakLink,
   resumeWeakLink,
   setFluidTrial,
-  subscribeWeakLink,
   WEAK_LINKS,
   weakLinkChoice,
   type WeakLinkChoice,
@@ -29,54 +28,45 @@ type Choice = WeakLinkChoice | "minuterie";
 const CHOICES: readonly Choice[] = [...WEAK_LINKS, "minuterie"];
 const keyOf = (choice: Choice) => choice.replace(".", "_");
 
-const trialMode = () => timedTrialMode() ?? fluidTrialMode();
+/** Allume l'essai choisi, ou l'éteint. */
+function light(link: Choice | null): void {
+  setTimedTrial(link === "minuterie");
+  if (!link || link === "minuterie") setFluidTrial(null);
+  else setFluidTrial("faible", link);
+}
 
 export function WeakLinkLab() {
   const t = useT();
   const film = useLabFilm();
   const { session, play } = usePlayback();
   const original = usePlaybackQuality() === "original";
-  const mode = useSyncExternalStore(subscribeWeakLink, trialMode, () => null);
   const [choice, setChoice] = useState<Choice>(() => timedTrialMode() ?? (fluidTrialMode() ? weakLinkChoice() : "0.5"));
 
+  // L'essai ne vaut que pour le film lancé d'ici : il s'éteint avec lui, ou en quittant la page. Le reste du cinéma garde la
+  // bascule de tout le monde. Un rechargement (Safari) ne passe pas par ce nettoyage : l'essai y survit.
   useEffect(() => {
     holdWeakLink(true);
-    return () => holdWeakLink(false);
+    return () => {
+      holdWeakLink(false);
+      light(null);
+    };
   }, []);
   // Un film s'ouvre : après un rechargement de la page (Safari), le lien reprend où il en était. Il se ferme : la vraie connexion.
   const playing = useRef(false);
-  /** Allumé par « Lancer le film » : éteint avec lui. Allumé pour tout le cinéma : il reste. */
-  const forThisFilm = useRef(false);
   const open = session !== null;
   const reloaded = session?.fromReload === true;
   useEffect(() => {
-    if (open && reloaded) forThisFilm.current = resumeWeakLink();
+    if (open && reloaded) resumeWeakLink();
     if (!open && playing.current) {
       endWeakLink();
-      if (forThisFilm.current) {
-        setTimedTrial(false);
-        setFluidTrial(null);
-      }
-      forThisFilm.current = false;
+      light(null);
     }
     playing.current = open;
   }, [open, reloaded]);
 
-  const light = (link: Choice | null) => {
-    // Avant l'autre, qui prévient la page.
-    setTimedTrial(link === "minuterie");
-    if (!link || link === "minuterie") setFluidTrial(null);
-    else setFluidTrial("faible", link);
-  };
-  const pick = (link: Choice) => {
-    setChoice(link);
-    // Déjà allumé pour tout le cinéma : c'est ce lien-là que le prochain film suivra.
-    if (mode) light(link);
-  };
   const launch = () => {
     if (!film.itemId) return;
     endWeakLink();
-    forThisFilm.current = mode === null;
     light(choice);
     // Un essai fini il y a moins de deux minutes ferait partir celui-ci en version allégée, au lecteur de secours.
     forgetLighterCarry();
@@ -92,7 +82,7 @@ export function WeakLinkLab() {
         <h2 className="text-sm font-semibold">{t("lab.link")}</h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label={t("lab.link")}>
           {CHOICES.map((c) => (
-            <button key={c} type="button" aria-pressed={c === choice} className={`chip py-2 ${c === choice ? "chip-on" : ""}`} onClick={() => pick(c)}>
+            <button key={c} type="button" aria-pressed={c === choice} className={`chip py-2 ${c === choice ? "chip-on" : ""}`} onClick={() => setChoice(c)}>
               {t(`lab.link_${keyOf(c)}`)}
             </button>
           ))}
@@ -121,14 +111,6 @@ export function WeakLinkLab() {
           {t("lab.launch")}
         </button>
         <p className="text-xs text-subtle">{t("lab.notRecorded")}</p>
-      </div>
-
-      {/* Une série, ou un film ouvert depuis le cinéma : le même essai, sans ce panneau pendant la lecture. */}
-      <div className="flex flex-col gap-2 border-t border-white/8 pt-4">
-        <p className="text-sm text-muted">{t(mode ? "lab.everywhereOn" : "lab.everywhere")}</p>
-        <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => light(mode ? null : choice)}>
-          {t(mode ? "lab.stopTrial" : "lab.everywhereStart")}
-        </button>
       </div>
 
       {open && <WeakLinkBar />}

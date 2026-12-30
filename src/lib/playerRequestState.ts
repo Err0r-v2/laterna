@@ -16,7 +16,7 @@
  * sortie. Sans lui, un film demandé six mois avant sa sortie reste « en cours » tout ce temps,
  * ce qui ressemble à une panne alors que tout va bien.
  */
-export type PlayerRequestState = "unreleased" | "processing" | "available" | "removed" | "failed";
+export type PlayerRequestState = "unreleased" | "processing" | "partial" | "available" | "removed" | "failed";
 
 /** Jellyseerr — statut de la demande. */
 const REQUEST_DECLINED = 3;
@@ -67,11 +67,48 @@ export function resolveRequestState(input: RequestStateInput): PlayerRequestStat
   return "processing";
 }
 
+/** Où en sont les saisons d'une demande (DECISIONS.md §215). `total` et `ready` se comptent en saisons, ou en épisodes pour une seule. */
+export interface RequestProgress {
+  unit: "seasons" | "episodes";
+  ready: number;
+  total: number;
+}
+
+/**
+ * L'état d'une demande de **série** : celui de ses saisons à elle, lues chez Sonarr, et non celui de la série.
+ *
+ * Jellyseerr dit la série « partiellement disponible » dès qu'un épisode est là : demander la saison 3 d'une série
+ * dont on a les deux premières s'affichait « Disponible » aussitôt, et 19 demandes incomplètes l'étaient déjà
+ * (29/12/2026). `null` : Sonarr n'en sait rien, l'état de Jellyseerr reste.
+ */
+export function seriesRequestState(
+  requested: number[],
+  requestStatus: number,
+  shown: { seasonNumber: number; statistics?: { episodeFileCount: number; episodeCount: number; totalEpisodeCount?: number } }[] | undefined
+): { state: PlayerRequestState; progress: RequestProgress | null } | null {
+  const seasons = (shown ?? []).filter((s) => requested.includes(s.seasonNumber));
+  if (requested.length === 0 || seasons.length === 0) return null;
+  // `episodeCount` : les épisodes diffusés que Sonarr suit, et ceux qui ont un fichier.
+  const aired = seasons.filter((s) => (s.statistics?.episodeCount ?? 0) > 0);
+  const files = seasons.reduce((n, s) => n + (s.statistics?.episodeFileCount ?? 0), 0);
+  const complete = aired.filter((s) => s.statistics!.episodeFileCount >= s.statistics!.episodeCount);
+  if (files > 0 && complete.length === aired.length) return { state: "available", progress: null };
+  if (files === 0) {
+    if (requestStatus === REQUEST_DECLINED || requestStatus === REQUEST_FAILED) return { state: "failed", progress: null };
+    return { state: aired.length === 0 ? "unreleased" : "processing", progress: null };
+  }
+  const progress: RequestProgress =
+    aired.length > 1
+      ? { unit: "seasons", ready: complete.length, total: aired.length }
+      : { unit: "episodes", ready: aired[0].statistics!.episodeFileCount, total: aired[0].statistics!.episodeCount };
+  return { state: "partial", progress };
+}
+
 /**
  * Un titre que Jellyseerr connaît encore mais que plus rien n'attend : supprimé de la bibliothèque (7), ou
  * « inconnu » (1), l'état où il remet un titre dont la demande a été retirée. Sa fiche propose « Demander »
  * (24/12/2026) : elle disait « Plus disponible » ou « En cours » à la place, et le titre n'était plus
- * demandable depuis le cinéma — la gestion, elle, le permet (`COVERED_STATUSES`, `RequestFlowModal`). Sauf s'il
+ * demandable depuis le cinéma — la gestion, elle, le permet (`seasonPlan.ts`, `RequestFlowModal`). Sauf s'il
  * est en train d'arriver : annuler une demande en plein téléchargement laisse aussi ce statut 1. La liste noire
  * (6) reste fermée, et une ancienne demande garde son « Plus disponible » dans « Mes demandes ».
  */

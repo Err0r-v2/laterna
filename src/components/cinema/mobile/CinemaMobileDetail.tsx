@@ -807,6 +807,7 @@ export function CinemaMobileDetail({
             {belowFold && (
               <CinemaMissingEpisodes
                 season={activeSeason !== null ? missing.seasonOf(activeSeason) : undefined}
+                sonarrId={(item as { sonarrId?: number }).sonarrId}
               />
             )}
           </>

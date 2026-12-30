@@ -314,6 +314,7 @@ afterEach(() => {
 // vidéo prise pour un refus du PCE. Harnais recopié de ExperimentalPlayerHost.test.tsx (1–308).
 // ----------------------------------------------------------------------------------------------
 import * as pce from "@/lib/webcodecs/aacPceProbe";
+import * as copies from "@/lib/webcodecs/copyRefusal";
 
 const REFUSED = "Le navigateur a refusé une opération sur le tampon. (MediaSource closed, élément code 4, readyState 0, réseau 3)";
 
@@ -346,6 +347,26 @@ describe("garde-fous — refus de copie d'un AAC à PCE", () => {
     pce.__testing.reset();
     serverFallback = true;
     pceOpening();
+    mount();
+    await untilSettled(() => expect(probes.length).toBeGreaterThanOrEqual(2));
+    await extraTurns(60);
+    expect(probes.length).toBe(2);
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it("un E-AC-3 copié puis refusé suit la même reprise, une seule fois", async () => {
+    pce.__testing.reset();
+    serverFallback = true;
+    const eac3 = { codecId: "A_EAC3", audio: { channels: 6, sampleRate: 48000 } };
+    let opened = 0;
+    nextProbe = () => {
+      if (++opened <= 12 && !copies.codecCopyRefused(eac3)) {
+        copies.noteCodecCopy(eac3);
+        copies.noteAudioRefused();
+        throw new Error(REFUSED);
+      }
+      return { path: "remux", start: async () => remux, discard: vi.fn() };
+    };
     mount();
     await untilSettled(() => expect(probes.length).toBeGreaterThanOrEqual(2));
     await extraTurns(60);

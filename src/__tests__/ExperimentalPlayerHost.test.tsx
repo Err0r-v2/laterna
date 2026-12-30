@@ -3571,6 +3571,17 @@ describe("une ouverture qui traîne : le lien, mesuré (§78)", () => {
     expect(slowScreen()).toBeNull();
   });
 
+  it.each([
+    ["permise au compte", { lighterAllowed: true }, false, true],
+    ["non permise", { lighterAllowed: false }, false, false],
+    ["pendant un banc d'essai", { lighterAllowed: true }, true, false],
+  ] as const)("la bascule fluide s'ouvre avec la version allégée, sans réglage : %s", async (_, over, bench, opened) => {
+    swr = { data: slowInfo(over), error: undefined };
+    mount({ bench });
+    await waitFor(() => expect(probes).toHaveLength(1));
+    expect((probes[0] as unknown as { fluid?: boolean }).fluid === true).toBe(opened);
+  });
+
   it("version allégée non permise (transcodage refusé au compte, ou pas de lecteur serveur) : comme « Originale »", async () => {
     serverFallback = true;
     swr = { data: slowInfo({ lighterAllowed: false }), error: undefined };

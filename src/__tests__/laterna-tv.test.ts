@@ -22,7 +22,9 @@ describe("Laterna TV", () => {
       title: "Film " + i, jellyfinItemId: String(i), radarrId: i,
     }));
     let delayed = false;
+    let version = "v1";
     const fetcher = vi.fn(async (url: string) => {
+      if (url === "/api/maintenance") return Response.json({ library: version });
       if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
       if (url === "/api/jellyfin/resume") return Response.json({ items: items.slice(0, 3).map((item, index) => ({ id: item.jellyfinItemId, name: item.title, type: "Movie", positionTicks: 1e7 * index })) });
       if (url === "/api/cinema/movies?view=tv") return Response.json({ items });
@@ -98,8 +100,11 @@ describe("Laterna TV", () => {
       expect(document.querySelector("#name h1")?.textContent).toBe("Film 17");
       press(10009);
       expect(document.activeElement?.textContent).toBe("Film 17");
-      // Changer de page ne redemande rien : compte, deux catalogues, reprises, suite, Ma liste, tendances. Plus la fiche.
-      expect(fetcher).toHaveBeenCalledTimes(8);
+      // Changer de page ne redemande rien : compte, deux catalogues, reprises, suite, Ma liste, tendances. Plus la fiche et la version de la bibliothèque.
+      expect(fetcher).toHaveBeenCalledTimes(9);
+      const reads = (path: string) => fetcher.mock.calls.filter(([url]) => url === path).length;
+      expect(reads("/api/maintenance")).toBe(1);
+      expect(reads("/api/cinema/movies?view=tv")).toBe(1);
       const video = document.querySelector("video")!;
       const play = vi.spyOn(video, "play").mockResolvedValue();
       vi.spyOn(video, "load").mockImplementation(() => {});
@@ -120,6 +125,7 @@ describe("Laterna TV", () => {
       expect(video).not.toHaveClass("idle");
       await vi.advanceTimersByTimeAsync(1);
       expect(video).toHaveClass("idle");
+      expect(reads("/api/maintenance")).toBe(1);
       expect(document.querySelector("#controls")).toHaveAttribute("hidden");
       press(39);
       expect(video).not.toHaveClass("idle");
@@ -174,6 +180,9 @@ describe("Laterna TV", () => {
       await vi.advanceTimersByTimeAsync(100);
       expect(document.querySelector("#now strong")).toHaveTextContent("Film 1");
       press(10009);
+      version = "v2";
+      await vi.advanceTimersByTimeAsync(31000);
+      expect(reads("/api/cinema/movies?view=tv")).toBe(2);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

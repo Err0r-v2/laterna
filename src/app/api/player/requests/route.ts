@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorBody } from "@/lib/apiErrorCodes";
 import { withRequestRefusalCode } from "@/lib/requestRefusal";
 import { requestedSeasons } from "@/lib/requestSeasons";
+import { requestSeries } from "@/lib/seriesRequest";
+import { hiddenTmdbKeysFor } from "@/lib/blockedTags";
 import { HttpError } from "@/lib/http";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { verifySessionFull } from "@/lib/session";
@@ -30,7 +32,7 @@ export async function GET(req: NextRequest) {
  * Demander un titre : un film, ou des saisons précises d'une série (DECISIONS.md §215).
  *
  * Une série sans saisons est refusée. La route les demandait toutes à la place de la personne : un appui
- * sur la TV téléchargeait neuf saisons, sans que rien ne l'annonce (29/12/2026). Et Jellyseerr, lui,
+ * téléchargeait neuf saisons, sans que rien ne l'annonce (29/12/2026). Et Jellyseerr, lui,
  * plante sans cette liste.
  */
 export async function POST(req: NextRequest) {
@@ -62,12 +64,18 @@ export async function POST(req: NextRequest) {
       throw new HttpError("Jellyseerr ne reconnaît pas encore ce compte. Réessayez dans un instant.", 503, "request_identity_pending");
     }
 
+    if (seasons) {
+      const hidden = session.role !== "admin" && (await hiddenTmdbKeysFor(session.jfId)).has(`series:${tmdbId}`);
+      const outcome = await requestSeries(tmdbId, seasons, { identity, admin: session.role === "admin", hidden });
+      if (session.u) pendingRequestDb.add(session.u, "series", tmdbId, outcome.seasons);
+      return outcome;
+    }
+
     const result = await jellyseerr.createRequest(
-      type === "movie" ? "movie" : "tv",
+      "movie",
       tmdbId,
       identity.cookie ? undefined : identity.userId ?? undefined,
-      identity.cookie,
-      seasons
+      identity.cookie
     ).catch((err: unknown) => {
       // Déjà demandé, quota, droits : un refus que l'écran doit pouvoir dire — `withRequestRefusalCode`.
       throw withRequestRefusalCode(err);
@@ -75,7 +83,7 @@ export async function POST(req: NextRequest) {
 
     // Ce qui permettra de prévenir cette personne — et elle seule — quand le fichier arrivera,
     // sans avoir à redemander à Jellyseerr de qui était la demande.
-    if (session.u) pendingRequestDb.add(session.u, type, tmdbId, seasons ?? null);
+    if (session.u) pendingRequestDb.add(session.u, "movie", tmdbId, null);
     return result;
   }, "player-request-create");
 }

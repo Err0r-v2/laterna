@@ -49,9 +49,11 @@ Du bouton Lecture à la première image, un rond tourne ; « Connexion lente… 
 
 Après vingt secondes de pause, un voile gris léger couvre l'image et le logo du titre s'affiche en grand (le titre écrit quand Jellyfin n'a pas de logo). Les commandes disparaissent. Une flèche réveille l'image sans déplacer la position. Le premier OK lève le voile, le second reprend la lecture ; la touche Lecture reprend aussitôt. Le navigateur Samsung peut réserver certaines touches au système.
 
-**Accueil** mêle films et séries : reprises, Top 10 des films, Top 10 des séries (tendances du jour, ou bibliothèque : DECISIONS §214), ajouts récents, Ma liste et genres. Seul l’accueil a un bandeau. **Films** et **Séries** commencent par toute la bibliothèque. **Mon Laterna** réunit les reprises, Ma liste et Mes demandes. Le profil, à gauche, sert à se déconnecter. La recherche a son propre clavier à l'écran (un clavier branché à la TV fonctionne aussi) et couvre les films, les séries et les titres absents. Droite passe du clavier aux résultats, Haut rejoint le menu.
+**Accueil** mêle films et séries : reprises, Top 10 des films, Top 10 des séries (tendances du jour, ou bibliothèque : DECISIONS §TV-214), ajouts récents, Ma liste et genres. Seul l’accueil a un bandeau. **Films** et **Séries** commencent par toute la bibliothèque. **Mon Laterna** réunit les reprises, Ma liste et Mes demandes. Le profil, à gauche, sert à se déconnecter. La recherche a son propre clavier à l'écran (un clavier branché à la TV fonctionne aussi) et couvre les films, les séries et les titres absents. Droite passe du clavier aux résultats, Haut rejoint le menu.
 
 ## Séries
+
+**Demandes de séries (§215).** Seules les saisons que le serveur indique comme disponibles à la demande sont cochables. OK coche ou décoche une saison. Pour envoyer la sélection, passer à gauche sur « Demander ». En cas de succès partiel, les numéros des saisons non envoyées restent affichés et ces saisons peuvent être sélectionnées à nouveau.
 
 Le premier bouton dit ce qu'il lance : « Lecture S1 E1 », « Reprendre S1 E4 ». **Épisodes** montre les saisons à gauche et les épisodes à droite. Pendant la lecture, l'intro et le récap se passent d'un appui, et l'épisode suivant part après dix secondes de générique. Après trois enchaînements sans un geste, la TV demande s'il y a encore quelqu'un (§65). La langue choisie à la main reste d'un épisode à l'autre.
 
@@ -65,7 +67,7 @@ L'engrenage règle la taille, la couleur et le fond, avec un exemple affiché su
 
 ## Qualité de l'image
 
-La TV reçoit d'abord **le fichier d'origine**, 4K et HDR compris : l'image est copiée, jamais réencodée. Le son Dolby Digital et Dolby Digital Plus est copié aussi quand le navigateur de la TV annonce qu'il le lit ; sinon il arrive en AAC 5.1. Les pastilles (« 4K », « HDR ») suivent la règle du site (§8) et disent la qualité du fichier. Celles du lecteur sont lues sur l'image décodée : ce qui est vraiment à l'écran. Radarr seul connaît la qualité : une série n'a de pastille que pendant la lecture.
+La TV reçoit d'abord **le fichier d'origine**, 4K et HDR compris : l'image est copiée, jamais réencodée. Sur Samsung Tizen, le son part en AAC 5.1 pour éviter le retard du Dolby. Sur les autres téléviseurs, le son Dolby Digital et Dolby Digital Plus est copié quand le navigateur de la TV annonce qu'il le lit ; sinon il arrive en AAC 5.1. Les pastilles (« 4K », « HDR ») suivent la règle du site (§8) et disent la qualité du fichier. Celles du lecteur sont lues sur l'image décodée : ce qui est vraiment à l'écran. Radarr seul connaît la qualité : une série n'a de pastille que pendant la lecture.
 
 - Dolby Vision : la Q90R ne le lit pas. Elle joue sa couche HDR10 : la fiche dit « Dolby Vision », le lecteur « HDR ». Un fichier Dolby Vision sans cette couche (profil 5) est converti en 1080p.
 - Connexion trop lente : les règles sont celles du site (§78). Quand l'image se bloque, une version plus légère se prépare puis prend la suite au même endroit. Sous 1,5 Mbit/s, trois paliers de secours : 480p à 1 Mbit/s, 360p à 600 kbit/s, 240p à 350 kbit/s, son stéréo compris. La TV remonte ensuite d'elle-même à l'original quand un vrai morceau de celui-ci arrive assez vite (§210). Chaque passage coupe l'image un instant.

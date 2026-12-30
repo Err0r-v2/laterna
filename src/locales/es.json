@@ -1968,11 +1968,16 @@
       "pickSeasons": "Elige las temporadas a solicitar",
       "alreadyRequested": "Ya solicitada",
       "episodeCount": "{n} ep.",
-      "manySeasons": "{n} temporadas es mucho para descargar",
-      "manySeasonsHint": "Elige las que quieras ver ahora, podrás pedir el resto más tarde.",
-      "requestAnyway": "Solicitar de todos modos",
-      "changeSeasons": "Cambiar mi selección",
-      "sentToast": "Solicitud enviada"
+      "sentToast": "Solicitud enviada",
+      "partlyHere": "{n} ep. de {total}",
+      "arriving": "Descargando",
+      "searching": "En búsqueda",
+      "airsOn": "El {date}",
+      "upcoming": "Próximamente",
+      "missingCount": "Faltan {n} ep.",
+      "allSeasons": "Todas las temporadas",
+      "chosen": "Temporadas elegidas: {n} · {episodes} ep.",
+      "partlySent": "No enviada para la temporada {seasons}. Inténtalo de nuevo en un momento."
     }
   },
   "api": {
@@ -2061,7 +2066,8 @@
       "share-streams": "Este enlace ya se está reproduciendo en el número máximo de dispositivos. Inténtalo de nuevo cuando termine una reproducción.",
       "offline-limit": "Ya tienes 50 descargas en curso. Deja que terminen algunas e inténtalo de nuevo.",
       "offline-unfetched": "Recupera primero tus descargas listas: deja la aplicación abierta y conectada hasta que lleguen a tu dispositivo y vuelve a intentarlo.",
-      "transcode-limit": "Hay demasiadas reproducciones en curso en esta cuenta. Detén una e inténtalo de nuevo."
+      "transcode-limit": "Hay demasiadas reproducciones en curso en esta cuenta. Detén una e inténtalo de nuevo.",
+      "request_needs_admin": "El administrador debe reactivar esta temporada."
     }
   },
   "sse": {
@@ -2381,14 +2387,20 @@
         "processing": "En camino",
         "available": "Disponible",
         "failed": "No salió bien",
-        "removed": "Ya no está disponible"
+        "removed": "Ya no está disponible",
+        "partial": "Disponible en parte"
       },
       "cancel": "Cancelar la petición de {title}",
       "cancelHint": "Quita la petición de tu lista.",
       "confirmTitle": "¿Cancelar la solicitud de «{title}»?",
       "confirmQuestion": "¿Cancelar esta solicitud?",
       "confirmYes": "Cancelar la solicitud",
-      "confirmNo": "Mantener"
+      "confirmNo": "Mantener",
+      "progress": {
+        "seasons": "{n}/{total} temporadas",
+        "episodes": "{n}/{total} episodios"
+      },
+      "seasons": "Temporadas {n}"
     },
     "actions": {
       "removedFromList": "Quitado de «Mi lista»",
@@ -2402,6 +2414,7 @@
       "open": "Abrir la ficha",
       "request": "Pedir",
       "confirmRequestMovie": "¿Pedir esta película?",
+      "confirmRequestSeries": "¿Pedir esta serie?",
       "addToList": "Añadir a mi lista",
       "inList": "En mi lista",
       "watched": "Visto",
@@ -2888,7 +2901,10 @@
     "missing": {
       "count": "{n} episodio que falta|{n} episodios que faltan",
       "airsOn": "el {date}",
-      "upcoming": "{n} episodio por estrenar|{n} episodios por estrenar"
+      "upcoming": "{n} episodio por estrenar|{n} episodios por estrenar",
+      "search": "Volver a buscar",
+      "searching": "Búsqueda iniciada",
+      "searchLaunched": "Búsqueda iniciada. Si se encuentra una versión, aparecerá aquí."
     },
     "reload": "Recargar la página",
     "upNext": "A continuación",
@@ -3542,7 +3558,6 @@
       "COOKIE_SECURE": "Servida en HTTPS (cookies seguras)",
       "PLAYER_ENABLED": "Reproductor integrado",
       "PLAYER_SERVER_FALLBACK": "Pasar a Jellyfin los archivos que el navegador no reproduce",
-      "FLUID_SWITCH": "Conexión lenta: pasar a una versión ligera, y volver, sin detener la película (beta)",
       "OFFLINE_DOWNLOADS": "Descargas sin conexión en la app",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Descargas sin conexión abiertas a todas las cuentas (si no, solo administradores)",
       "BOOKS_ENABLED": "Libros: los EPUB de Jellyfin y un lector en la app (beta)",
@@ -3801,7 +3816,8 @@
       "title": "Volver al inicio de la escena",
       "why": "Al reanudar un título tras unas horas, propondría durante unos segundos volver al inicio de la escena actual. Experimental: los inicios de escena aún no son lo bastante fiables, déjelo desactivado."
     },
-    "labBeta": "Lab beta"
+    "labBeta": "Lab beta",
+    "adaptiveQuality": "La adaptación de la calidad a la conexión depende de esto. Jellyfin también debe permitir a la cuenta convertir vídeo."
   },
   "xrayScan": {
     "nav": "Actores en pantalla",
@@ -4676,6 +4692,8 @@
       "planTitle": "Todo lo que se irá con «{title}»",
       "freed": "Espacio liberado (estimado)",
       "files": "Archivos de la biblioteca",
+      "fileSize": "Tamaño de los archivos",
+      "retained": "Otros enlaces a estos archivos mantendrán {size} en el disco.",
       "torrents": "Torrents, cross-seeds incluidos",
       "step": {
         "qbit": "qBittorrent: {n} torrent eliminado con sus archivos|qBittorrent: {n} torrents eliminados con sus archivos",
@@ -4722,78 +4740,11 @@
       "requestedBy": "pedido por {who}"
     }
   },
-  "mseLab": {
-    "intro": "La película pasa a un vídeo más ligero, luego a otro aún más ligero y después vuelve al original, sin que la página se recargue. Se prueban tres formas seguidas. No se guarda nada en su cuenta.",
-    "how": "Menos de 3 minutos, con sonido. Mantenga la pantalla encendida y la página delante; las medidas se guardan solas.",
-    "run": "Iniciar la prueba",
-    "opening": "Reproducción normal antes del cambio…",
-    "m_fresh": "1 · Corte breve",
-    "m_picture": "2 · Sin corte, solo cambia la imagen",
-    "m_sound": "3 · Sin corte, cambian la imagen y el sonido",
-    "to_high": "Al vídeo ligero",
-    "to_low": "Al más ligero",
-    "to_original": "Vuelta al original",
-    "cut": ": {n} s sin imagen nueva",
-    "skipped": "No probada: se agotó el tiempo previsto.",
-    "e_timeout": "sin imagen a tiempo",
-    "e_direct": "esta película no necesita una versión ligera",
-    "e_hidden": "la página no permaneció en pantalla",
-    "e_stop": "detenido",
-    "stop": "Detener",
-    "failed": "Error: {why}"
-  },
-  "switchLab": {
-    "intro": "Cuando la conexión es demasiado lenta, el iPhone pasa a un vídeo aligerado y la página se recarga. Este laboratorio repite ese paso de cuatro maneras, con una película real, y mide la espera. No se anota nada en su cuenta: ni posición ni película vista.",
-    "notSafari": "Estas pruebas solo valen en un iPhone, un iPad o Safari en Mac. Aquí, el vídeo aligerado sigue otro camino.",
-    "how1": "Elija una película y un punto lejos del principio.",
-    "how2": "Toque «Comparar las cuatro». Calcule unos 3 minutos; la página se recarga sola varias veces, sin sonido.",
-    "how3": "Mantenga la pantalla encendida y la página a la vista. Repita dos o tres veces: el orden cambia en cada serie.",
-    "quality": "Vídeo aligerado",
-    "prewarm": "Preparar el vídeo aligerado por adelantado",
-    "prewarmHint": "Como hace la aplicación cuando tiene tiempo. Conviene probar también sin ello.",
-    "runAll": "Comparar las cuatro",
-    "runOne": "Una sola prueba",
-    "stop": "Detener",
-    "clear": "Borrar los resultados",
-    "storage": "El almacenamiento de esta página está bloqueado (¿navegación privada?): la prueba no puede superar la recarga.",
-    "v_now": "Hoy",
-    "v_a": "A · Inicio indicado en la lista",
-    "v_b": "B · Sin la espera de 3 s",
-    "v_ab": "A + B · Las dos",
-    "s_native": "Reproducción normal antes del paso…",
-    "s_server": "Pasando al vídeo aligerado…",
-    "s_rest": "Pausa antes de la siguiente prueba…",
-    "left": "{n} prueba restante|{n} pruebas restantes",
-    "tap": "Toque el vídeo para iniciarlo",
-    "summary": "Comparación",
-    "summaryHint": "Valor central de las pruebas logradas, desde la decisión de cambiar.",
-    "exact": "En el punto correcto",
-    "first": "Primera imagen",
-    "landing": "Desvío al llegar",
-    "tries": "Pruebas",
-    "details": "Cada prueba",
-    "seconds": "{n} s",
-    "segments": "Fragmentos pedidos",
-    "fromZero": "Cargó primero el principio de la película",
-    "backs": "{n} paso atrás|{n} pasos atrás",
-    "straight": "Fue directo",
-    "redoHidden": "Para repetir: la página no permaneció en pantalla.",
-    "redoTap": "Para repetir: hubo que tocar el vídeo.",
-    "redoNative": "Esta película no se reprodujo normalmente antes del paso: la prueba no dice nada de B.",
-    "prewarmMissed": "La preparación no estuvo lista a tiempo.",
-    "failed": "Error: {why}",
-    "e_timeout": "sin imagen tras 45 segundos",
-    "e_frozen": "la imagen llegó, pero la película no continuó",
-    "e_media": "Safari rechazó el vídeo ({code})",
-    "e_direct": "esta película no necesita versión aligerada"
-  },
   "lab": {
     "open": "Abrir el laboratorio",
     "title": "Laboratorio",
     "tests": "Pruebas",
     "tab_faible": "Conexión débil",
-    "tab_source": "Sin recargar",
-    "tab_bascule": "Con recarga",
     "tab_autres": "Otras pruebas",
     "weakIntro": "Una película real, en el reproductor real, con una conexión ralentizada. Durante la reproducción, un panel muestra la conexión y la calidad en pantalla, con un botón para restablecerla.",
     "link": "Conexión",
@@ -4811,9 +4762,6 @@
     "notRecorded": "No se guarda nada en su cuenta durante los diez primeros minutos. Al cerrar la película vuelve la conexión normal.",
     "originalQuality": "Su calidad está en «Original»: el reproductor nunca aligera el vídeo, la prueba no mostraría nada.",
     "setAuto": "Pasar a «Automática»",
-    "everywhere": "Para una serie, o una película abierta desde el cine: la misma prueba, activada dos horas en esta pestaña.",
-    "everywhereStart": "Activar para todo el cine",
-    "everywhereOn": "Prueba activada en esta pestaña, dos horas como máximo: la sigue cada película o episodio que abra.",
     "picture": "Imagen",
     "realLink": "normal",
     "goodLink": "buena, va a bajar",
@@ -4826,7 +4774,6 @@
     "film": "Película",
     "position": "Punto de la película: {time}",
     "mbps": "{n} Mb/s",
-    "stopTrial": "Desactivar",
     "original": "calidad original",
     "light": "vídeo ligero",
     "soon": "En 3 segundos: {to}",

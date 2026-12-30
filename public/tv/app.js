@@ -164,6 +164,10 @@
   }
 
   function login() {
+    clearInterval(libraryTimer);
+    clearTimeout(catchTimer);
+    libraryTimer = libraryVersion = null;
+    libraryGeneration++;
     clear();
     document.body.className = "login";
     form.hidden = false;
@@ -515,7 +519,7 @@
       byJellyfin.set(item.jellyfinItemId, item);
     }));
     ranks = new Map();
-    // Les tendances du jour, qu'on ait le titre ou non (§214) : celui qu'on a garde sa fiche. Le compte ne
+    // Les tendances du jour, qu'on ait le titre ou non (§TV-214) : celui qu'on a garde sa fiche. Le compte ne
     // les a pas choisies (Compte → Interface, sur le site), ou introuvables : le classement de la bibliothèque.
     trending = !!(discover && discover.top10);
     shelves = [movies, series].map((data, index) => {
@@ -533,23 +537,29 @@
     watchLibrary();
   }
 
-  // Le serveur annonce chaque import (`/api/library/events`). Relu hors d'un film, sans rien bloquer.
-  let libraryEvents, libraryVersion, catchTimer;
-  function watchLibrary() {
-    if (libraryEvents || !window.EventSource) return;
-    libraryEvents = new EventSource("/api/library/events");
-    libraryEvents.addEventListener("library", event => {
-      const changed = libraryVersion && libraryVersion !== event.data;
-      libraryVersion = event.data;
+  // Même version que le site (§211). Un seul contrôle en vol, jamais pendant la lecture ni en veille.
+  let libraryTimer, libraryVersion, catchTimer, checkingLibrary = false, libraryGeneration = 0;
+  async function checkLibrary() {
+    if (checkingLibrary || session || document.hidden || !libraryTimer) return;
+    const generation = libraryGeneration;
+    checkingLibrary = true;
+    try {
+      const data = await api("/api/maintenance");
+      if (generation !== libraryGeneration || !data.library) return;
+      const changed = libraryVersion && libraryVersion !== data.library;
+      libraryVersion = data.library;
       if (changed) catchUp();
-    });
-    libraryEvents.onerror = () => {
-      // Une coupure se répare seule ; un refus (séance finie) ferme le flux, rouvert au prochain chargement.
-      if (libraryEvents && libraryEvents.readyState === 2) libraryEvents = null;
-    };
+    } catch { /* Le prochain contrôle réessaiera. */ }
+    finally { checkingLibrary = false; }
+  }
+  function watchLibrary() {
+    if (libraryTimer) return;
+    libraryTimer = setInterval(checkLibrary, 15000);
+    checkLibrary();
   }
   function catchUp() {
     clearTimeout(catchTimer);
+    if (!libraryTimer) return;
     if (!library || session || busy || mode || detail || document.hidden) { catchTimer = setTimeout(catchUp, 3000); return; }
     load().then(() => { settle(); if (page === 4) refreshRequests(); }).catch(() => {});
   }
@@ -1032,10 +1042,21 @@
     if (!item.requestState) item.requestState = "processing";
   }
 
-  // Le seuil du conseil, celui de `requestSeasons.ts`.
   const MANY_SEASONS = 3;
-  // Ni demandée ni là : la règle de `seasonCovered` (`requestSeasons.ts`).
-  const seasonLeft = season => !(season.status >= 2 && season.status <= 5);
+  // Le serveur arbitre entre Sonarr et Jellyseerr (§215). Un état inconnu ne permet jamais une demande.
+  const seasonLeft = season => season.state === "requestable";
+  function seasonLabel(season) {
+    switch (season.state) {
+      case "requestable": return season.episodeCount ? plural(season.episodeCount, T("épisode")) : "";
+      case "available": return T("Disponible");
+      case "partial": return T("En partie disponible");
+      case "requested": return T("Déjà demandée");
+      case "downloading": return T("Téléchargement en cours");
+      case "searching": return T("Recherche en cours");
+      case "upcoming": return T("À venir");
+      default: return T("État inconnu");
+    }
+  }
 
   async function loadSeasons(item) {
     const data = await api("/api/jellyseerr/media?type=series&tmdbId=" + item.tmdbId);
@@ -1070,20 +1091,20 @@
     many.setAttribute("role", "status");
     const send = button(about, "", async () => {
       const wanted = Array.from(chosen).sort((a, b) => a - b);
-      await api("/api/player/requests", { type: "series", tmdbId: item.tmdbId, seasons: wanted });
-      found.forEach(season => { if (chosen.has(season.seasonNumber)) season.status = 3; });
+      const outcome = await api("/api/player/requests", { type: "series", tmdbId: item.tmdbId, seasons: wanted });
+      found.forEach(season => { if (outcome.seasons.includes(season.seasonNumber)) season.state = "requested"; });
       chosen.clear();
       item.seasonsLeft = found.some(seasonLeft);
       if (item.absent) await refreshAsked(item);
       if (mode !== "request" || detail !== item) return;
       draw();
-      hint.textContent = T("Demande envoyée");
+      hint.textContent = outcome.missed.length ? T("Saisons non envoyées : {}").replace("{}", outcome.missed.join(", ")) : T("Demande envoyée");
       leave.focus();
     });
     const leave = button(about, "", leaveSeasons);
     send.className = "primary";
     function update() {
-      hint.textContent = found.some(seasonLeft) ? T("Choisissez les saisons à demander") : T("Tout est déjà demandé ou disponible");
+      hint.textContent = found.some(seasonLeft) ? T("Choisissez les saisons à demander") : T("Aucune saison à demander");
       send.hidden = !chosen.size;
       many.hidden = chosen.size < MANY_SEASONS;
       send.textContent = T("Demander") + " " + plural(chosen.size, T("saison"));
@@ -1095,7 +1116,7 @@
         const left = seasonLeft(season), row = element(side, left ? "button" : "div");
         const box = element(row, "i");
         element(row, "strong", T("Saison ") + season.seasonNumber);
-        element(row, "small", left ? season.episodeCount ? plural(season.episodeCount, T("épisode")) : "" : season.status === 5 ? T("Disponible") : season.status === 4 ? T("En partie disponible") : T("Déjà demandée"));
+        element(row, "small", seasonLabel(season));
         if (!left) return;
         row.setAttribute("role", "checkbox");
         const paint = () => {

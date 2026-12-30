@@ -9,7 +9,6 @@ import { CATALOGUE_REFRESH_AFTER_MS, resetCatalogueRefreshForTests } from "@/lib
 import { MOVIES_CATALOGUE_KEY } from "@/lib/catalogueKeys";
 import { setWatchingFullScreen } from "@/lib/playbackBusy";
 import { uiQuietForTests } from "@/lib/uiQuiet";
-import { resetLibraryStreamForTests } from "@/lib/libraryStream";
 
 /**
  * Le crochet des deux accueils, avec le vrai SWR et le vrai récupérateur du catalogue (§96) : au
@@ -283,48 +282,5 @@ describe("un titre annoncé par le serveur (§211)", () => {
     say("v2");
     await new Promise((r) => setTimeout(r, 20));
     expect(requests).toHaveLength(1);
-  });
-});
-
-describe("un import annoncé par le serveur", () => {
-  class FakeEventSource {
-    static open: FakeEventSource[] = [];
-    listener: ((e: { data: string }) => void) | null = null;
-    onerror: (() => void) | null = null;
-    constructor() { FakeEventSource.open.push(this); }
-    addEventListener(_: string, fn: (e: { data: string }) => void) { this.listener = fn; }
-    close() { FakeEventSource.open = FakeEventSource.open.filter((s) => s !== this); }
-  }
-  const say = (data: string) => act(() => FakeEventSource.open[0].listener!({ data }));
-  const arrive = () => {
-    answer = () => new Response(JSON.stringify(wire([1, 2, 3])), { status: 200, headers: { etag: 'W/"b"' } });
-  };
-  beforeEach(() => {
-    FakeEventSource.open = [];
-    resetLibraryStreamForTests();
-    vi.stubGlobal("EventSource", FakeEventSource);
-  });
-
-  it("affiche le film sans attendre le quart d'heure", async () => {
-    app();
-    await waitFor(() => expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2"));
-    say("v1");
-    expect(requests).toHaveLength(1);
-    arrive();
-    say("v2");
-    await waitFor(() => expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2,Film 3"));
-    expect(requests).toHaveLength(2);
-  });
-
-  it("ferme le flux pendant un film et rattrape l'import à sa fermeture", async () => {
-    const { setBlocked } = app();
-    await waitFor(() => expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2"));
-    say("v1");
-    setBlocked(true);
-    expect(FakeEventSource.open).toHaveLength(0);
-    arrive();
-    setBlocked(false);
-    say("v2");
-    await waitFor(() => expect(screen.getByTestId("titres").textContent).toBe("Film 1,Film 2,Film 3"));
   });
 });

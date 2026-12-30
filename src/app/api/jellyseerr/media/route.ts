@@ -1,22 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jellyseerr } from "@/lib/clients/jellyseerr";
-import { seasonCovered } from "@/lib/requestSeasons";
+import type { PlannedSeason } from "@/lib/seasonPlan";
+import { readSeriesPlan } from "@/lib/seriesRequest";
 import { hiddenTmdbKeysFor, requestSession } from "@/lib/blockedTags";
 
 export const dynamic = "force-dynamic";
 
-export interface SeasonInfo {
-  seasonNumber: number;
-  name: string;
-  episodeCount: number;
-  /** Jellyseerr's own MediaStatus for this season specifically (1=unknown/missing, 2=pending,
-   *  3=processing, 4=partially available, 5=available) — null when Jellyseerr has no record for
-   *  it yet (never requested), same meaning as 1/unknown. */
-  status: number | null;
-}
-
-/** `MediaRequestStatus` de Jellyseerr → l'état de la saison : 1 en attente → 2, 2 approuvée → 3. Refusée, échouée ou finie : rien. */
-const REQUESTED: Record<number, number> = { 1: 2, 2: 3 };
+/** Une saison pour l'écran : son état (DECISIONS.md §215), sans le chemin que prendrait sa demande. */
+export type SeasonInfo = Omit<PlannedSeason, "route">;
 
 export async function GET(req: NextRequest) {
   const tmdbId = req.nextUrl.searchParams.get("tmdbId");
@@ -44,30 +35,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ status: data.mediaInfo?.status ?? 1 });
     }
 
-    const data = await jellyseerr.getTvMedia(Number(tmdbId));
     // Les saisons restent (elles sont celles de TMDB, publiques) ; leur état, non.
-    const statusBySeason = new Map<number, number>(hidden ? [] : (data.mediaInfo?.seasons ?? []).map((s) => [s.seasonNumber, s.status]));
-    // Une saison demandée n'est d'abord que dans la demande : `mediaInfo.seasons` reste vide jusqu'au passage
-    // suivant de Jellyseerr, et la saison se proposait encore (Suits, 29/12/2026).
-    for (const request of hidden ? [] : (data.mediaInfo?.requests ?? [])) {
-      const status = REQUESTED[request.status ?? 0];
-      if (!status) continue;
-      for (const { seasonNumber } of request.seasons ?? []) {
-        if (!seasonCovered(statusBySeason.get(seasonNumber))) statusBySeason.set(seasonNumber, status);
-      }
-    }
-    const seasons: SeasonInfo[] = (data.seasons ?? [])
-      // Jellyseerr's own request modal excludes season 0 (specials) from "all" by convention —
-      // matched here too rather than offering something Jellyseerr itself treats as edge-case.
-      .filter((s) => s.seasonNumber > 0)
-      .map((s) => ({
-        seasonNumber: s.seasonNumber,
-        name: s.name ?? `Saison ${s.seasonNumber}`,
-        episodeCount: s.episodeCount ?? 0,
-        status: statusBySeason.get(s.seasonNumber) ?? null,
-      }));
-
-    return NextResponse.json({ status: hidden ? 1 : (data.mediaInfo?.status ?? 1), seasons });
+    const plan = await readSeriesPlan(Number(tmdbId), { hidden: !!hidden });
+    return NextResponse.json({ status: plan.status, seasons: plan.seasons.map(({ route: _route, ...season }) => season) });
   } catch {
     // `unavailable` : la fenêtre de demande dit alors « impossible de charger les saisons », et non « aucune
     // saison trouvée » (24/12/2026). Le reste ne change pas : les fiches de gestion ne lisent que `status`.

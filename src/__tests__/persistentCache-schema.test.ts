@@ -59,8 +59,10 @@ const FINGERPRINTS: Record<number, string> = {
   17: "a3471430027b13ff",
   // 27/12/2026 : `seriesId` sur « Reprendre », pour l'interface TV (un épisode retrouve sa série).
   18: "8e638acf3e189911",
-  // 28/12/2026 : le Top 10 des tendances du jour (`top10`) dans la découverte (§214).
+  // 28/12/2026 : le Top 10 des tendances du jour (`top10`) dans la découverte (§TV-214).
   19: "c935fd8f8d3a5793",
+  // 10.84.0 : demandes par saison, reprise TV et Top 10.
+  20: "836ef8c20e0bedad",
 };
 
 /** Les déclarations qui décrivent ce qui est gardé, par fichier. */

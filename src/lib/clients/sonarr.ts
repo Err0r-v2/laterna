@@ -127,6 +127,13 @@ export const sonarr = {
       headers,
       body: JSON.stringify(payload),
     }),
+  /** Suivre des épisodes un par un — ce que Sonarr ne fait pas quand leur saison l'est déjà (§215). */
+  monitorEpisodes: (episodeIds: number[]) =>
+    fetchJson<void>(`${cfg.url}/api/v3/episode/monitor`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ episodeIds, monitored: true }),
+    }),
   getQueue: () =>
     fetchJson<{ records: any[]; totalRecords: number }>(
       `${cfg.url}/api/v3/queue?pageSize=50&includeSeries=true`,

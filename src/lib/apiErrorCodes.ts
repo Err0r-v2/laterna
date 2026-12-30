@@ -29,6 +29,8 @@ export const API_ERROR_CODES = [
   "request_duplicate",
   "request_quota",
   "request_refused",
+  // Une saison à relancer dans Sonarr, pour un compte dont les demandes attendent une approbation (§215).
+  "request_needs_admin",
   "request_not_found",
   "title_not_found",
   "not_in_list",

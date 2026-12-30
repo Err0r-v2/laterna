@@ -1968,11 +1968,16 @@
       "pickSeasons": "Pick the seasons to request",
       "alreadyRequested": "Already requested",
       "episodeCount": "{n} ep.",
-      "manySeasons": "{n} seasons is a lot to download",
-      "manySeasonsHint": "Pick the ones you want to watch now, you can request the rest later.",
-      "requestAnyway": "Request anyway",
-      "changeSeasons": "Change my selection",
-      "sentToast": "Request sent"
+      "sentToast": "Request sent",
+      "partlyHere": "{n} of {total} ep.",
+      "arriving": "Downloading",
+      "searching": "Being searched",
+      "airsOn": "On {date}",
+      "upcoming": "Coming later",
+      "missingCount": "{n} ep. missing",
+      "allSeasons": "All seasons",
+      "chosen": "Seasons chosen: {n} · {episodes} ep.",
+      "partlySent": "Not sent for season {seasons}. Try again in a moment."
     }
   },
   "api": {
@@ -2061,7 +2066,8 @@
       "share-streams": "This link is already playing on the maximum number of devices. Try again once a playback has finished.",
       "offline-limit": "You already have 50 downloads in progress. Let a few finish, then try again.",
       "offline-unfetched": "Collect your ready downloads first: keep the app open and online until they reach your device, then try again.",
-      "transcode-limit": "Too many playbacks are running on this account. Stop one and try again."
+      "transcode-limit": "Too many playbacks are running on this account. Stop one and try again.",
+      "request_needs_admin": "This season has to be restarted by the administrator."
     }
   },
   "sse": {
@@ -2381,14 +2387,20 @@
         "processing": "On the way",
         "available": "Available",
         "failed": "Didn’t work out",
-        "removed": "No longer available"
+        "removed": "No longer available",
+        "partial": "Partly available"
       },
       "cancel": "Cancel the request for {title}",
       "cancelHint": "Removes the request from your list.",
       "confirmTitle": "Cancel the request for “{title}”?",
       "confirmQuestion": "Cancel this request?",
       "confirmYes": "Cancel request",
-      "confirmNo": "Keep"
+      "confirmNo": "Keep",
+      "progress": {
+        "seasons": "{n}/{total} seasons",
+        "episodes": "{n}/{total} episodes"
+      },
+      "seasons": "Seasons {n}"
     },
     "actions": {
       "removedFromList": "Removed from My list",
@@ -2402,6 +2414,7 @@
       "open": "Open the page",
       "request": "Request",
       "confirmRequestMovie": "Request this movie?",
+      "confirmRequestSeries": "Request this series?",
       "addToList": "Add to my list",
       "inList": "In my list",
       "watched": "Watched",
@@ -2888,7 +2901,10 @@
     "missing": {
       "count": "{n} episode missing|{n} episodes missing",
       "airsOn": "on {date}",
-      "upcoming": "{n} upcoming episode|{n} upcoming episodes"
+      "upcoming": "{n} upcoming episode|{n} upcoming episodes",
+      "search": "Search again",
+      "searching": "Search started",
+      "searchLaunched": "Search started. If a version is found, it will show up here."
     },
     "reload": "Reload the page",
     "upNext": "Up next",
@@ -3542,7 +3558,6 @@
       "COOKIE_SECURE": "Served over HTTPS (secure cookies)",
       "PLAYER_ENABLED": "Built-in player",
       "PLAYER_SERVER_FALLBACK": "Hand files the browser can't play over to Jellyfin",
-      "FLUID_SWITCH": "Slow connection: move to a lighter version, and back, without stopping the film (beta)",
       "OFFLINE_DOWNLOADS": "Offline downloads in the app",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Offline downloads open to every account (otherwise administrators only)",
       "BOOKS_ENABLED": "Books: Jellyfin's EPUB files and an in-app reader (beta)",
@@ -3801,7 +3816,8 @@
       "title": "Back to the start of the scene",
       "why": "When resuming a title after a few hours, would offer for a few seconds to go back to the start of the current scene. Experimental: scene starts are not reliable enough yet, keep it off."
     },
-    "labBeta": "Lab beta"
+    "labBeta": "Lab beta",
+    "adaptiveQuality": "Adapting the quality to the connection depends on it. Jellyfin must also allow the account to convert video."
   },
   "xrayScan": {
     "nav": "On-screen cast",
@@ -4676,6 +4692,8 @@
       "planTitle": "Everything that will go with “{title}”",
       "freed": "Space freed (estimate)",
       "files": "Library files",
+      "fileSize": "File size",
+      "retained": "Other links to these files will keep {size} on disk.",
       "torrents": "Torrents, cross-seeds included",
       "step": {
         "qbit": "qBittorrent: {n} torrent removed with its files|qBittorrent: {n} torrents removed with their files",
@@ -4722,78 +4740,11 @@
       "requestedBy": "requested by {who}"
     }
   },
-  "mseLab": {
-    "intro": "The film switches to a lighter video, then an even lighter one, then back to the original, without the page reloading. Three ways are tried in a row. Nothing is recorded on your account.",
-    "how": "Under 3 minutes, with sound. Keep the screen on and the page in front of you; the measurements save themselves.",
-    "run": "Start the test",
-    "opening": "Normal playback before the switch…",
-    "m_fresh": "1 · Short cut",
-    "m_picture": "2 · No cut, only the picture changes",
-    "m_sound": "3 · No cut, picture and sound change",
-    "to_high": "To the lighter video",
-    "to_low": "To the lightest",
-    "to_original": "Back to the original",
-    "cut": ": {n} s without a new picture",
-    "skipped": "Not tried: the planned time was up.",
-    "e_timeout": "no picture in time",
-    "e_direct": "this film does not need a lighter version",
-    "e_hidden": "the page did not stay on screen",
-    "e_stop": "stopped",
-    "stop": "Stop",
-    "failed": "Failed: {why}"
-  },
-  "switchLab": {
-    "intro": "When the connection is too slow, the iPhone switches to a lighter video and the page reloads. This lab repeats that switch in four ways, with a real film, and measures the wait. Nothing is recorded on your account: no position, no watched mark.",
-    "notSafari": "These trials only mean something on an iPhone, an iPad or Safari on a Mac. Here, the lighter video takes another path.",
-    "how1": "Pick a film and a spot far from the beginning.",
-    "how2": "Tap “Compare all four”. Allow about 3 minutes; the page reloads by itself several times, without sound.",
-    "how3": "Keep the screen on and the page in front of you. Repeat two or three times: the order changes with each series.",
-    "quality": "Lighter video",
-    "prewarm": "Prepare the lighter video in advance",
-    "prewarmHint": "As the app does when it has the time. Worth trying without it too.",
-    "runAll": "Compare all four",
-    "runOne": "A single trial",
-    "stop": "Stop",
-    "clear": "Clear the results",
-    "storage": "This page's storage is blocked (private browsing?): the trial cannot survive the reload.",
-    "v_now": "Today",
-    "v_a": "A · Start given in the playlist",
-    "v_b": "B · Without the 3 s wait",
-    "v_ab": "A + B · Both",
-    "s_native": "Normal playback before the switch…",
-    "s_server": "Switching to the lighter video…",
-    "s_rest": "Pause before the next trial…",
-    "left": "{n} trial left|{n} trials left",
-    "tap": "Tap the video to start it",
-    "summary": "Comparison",
-    "summaryHint": "Middle value of the successful trials, counted from the decision to switch.",
-    "exact": "At the right spot",
-    "first": "First picture",
-    "landing": "Landing gap",
-    "tries": "Trials",
-    "details": "Each trial",
-    "seconds": "{n} s",
-    "segments": "Pieces requested",
-    "fromZero": "Loaded the start of the film first",
-    "backs": "{n} step back|{n} steps back",
-    "straight": "Went straight there",
-    "redoHidden": "To redo: the page did not stay on screen.",
-    "redoTap": "To redo: the video had to be tapped.",
-    "redoNative": "This film did not play normally before the switch: the trial says nothing about B.",
-    "prewarmMissed": "The preparation was not ready in time.",
-    "failed": "Failed: {why}",
-    "e_timeout": "no picture after 45 seconds",
-    "e_frozen": "the picture came but the film did not resume",
-    "e_media": "Safari refused the video ({code})",
-    "e_direct": "this film does not need a lighter version"
-  },
   "lab": {
     "open": "Open the lab",
     "title": "Lab",
     "tests": "Tests",
     "tab_faible": "Weak connection",
-    "tab_source": "No reload",
-    "tab_bascule": "With reload",
     "tab_autres": "Other tests",
     "weakIntro": "A real film, in the real player, on a slowed connection. During playback, a panel shows the connection and the quality on screen, with a button to restore it.",
     "link": "Connection",
@@ -4811,9 +4762,6 @@
     "notRecorded": "Nothing is recorded on your account for the first ten minutes. Closing the film brings the normal connection back.",
     "originalQuality": "Your quality is set to “Original”: the player never lightens the video, so this test would show nothing.",
     "setAuto": "Switch to “Automatic”",
-    "everywhere": "For a series, or a film opened from the cinema: the same test, on for two hours in this tab.",
-    "everywhereStart": "Turn on for the whole cinema",
-    "everywhereOn": "Test on in this tab, for two hours at most: every film or episode you open follows it.",
     "picture": "Picture",
     "realLink": "normal",
     "goodLink": "good, about to drop",
@@ -4826,7 +4774,6 @@
     "film": "Film",
     "position": "Spot in the film: {time}",
     "mbps": "{n} Mb/s",
-    "stopTrial": "Turn off",
     "original": "original quality",
     "light": "lighter video",
     "soon": "In 3 seconds: {to}",

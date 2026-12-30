@@ -651,11 +651,16 @@ de vérité.
 ## 16. Au nom de qui cine-app parle à Jellyseerr
 
 **Règle.** Une action faite pour quelqu'un — demander, lister ses demandes, en annuler une — part :
-avec le cookie Jellyseerr de sa session, s'il est encore accepté ; sinon avec la clé d'API **en
-nommant son compte** (`userId`), retrouvé par son identifiant Jellyfin ; sinon après avoir importé
+avec le cookie Jellyseerr de sa session, s'il est encore accepté ; sinon avec la clé d'API **agissant à
+la place de son compte** (`X-API-User`), retrouvé par son identifiant Jellyfin ; sinon après avoir importé
 ce compte depuis Jellyfin ; sinon au nom du propriétaire de la clé. Ce dernier recours est voulu :
 l'attribution sert au suivi, et une demande mal signée vaut mieux qu'une demande refusée. À la
 connexion, un compte que Jellyseerr ne connaît pas est importé et la connexion réessayée une fois.
+
+**Signer ne suffit pas** (29/12/2026). Une demande faite avec la clé portait l'identifiant de la personne dans son
+corps (`userId`) : Jellyseerr la signait bien d'elle, mais jugeait l'approbation et le quota sur le propriétaire de
+la clé. Un compte qui doit attendre une approbation l'obtenait d'office dès que son cookie avait expiré (mesuré sur
+Jellyseerr 3.5.2). `X-API-User` fait juger la demande sur ses propres droits, comme avec son cookie.
 
 **Les gestes et lectures de l'administrateur** (compteur, activité, liste, approuver, refuser, nettoyage après
 une suppression) passent par la clé d'API, jamais par le cookie de sa session, qui peut être périmé ou sans
@@ -1878,6 +1883,9 @@ alors en plein téléchargement, l'a retirée de Sonarr en laissant ses torrents
 Depuis le 24/12/2026, la progression affichée au cinéma et les fiches de la gestion lisent la même file :
 une seule définition, `radarrQueue` / `sonarrQueue` (`src/lib/downloadProgress.ts`), que
 `titleInfoCache.ts` réexporte. Test : `downloadProgress.test.ts`.
+
+**Des saisons d'une série qui reste (29/12/2026, §215).** Si aucune saison de la demande n'a de fichier ni rien dans la file, Sonarr cesse
+de les suivre, sauf celles qu'une autre demande attend (`seasonsToStop`). Une seule arrivée, et rien ne change.
 
 **Redemander (24/12/2026).** `requestableAgain` (`playerRequestState.ts`) rend « Demander » à un titre au
 statut 1 ou 7 chez Jellyseerr quand rien n'est en téléchargement ; « Mes demandes » garde « Plus disponible ».
@@ -3405,7 +3413,7 @@ jusqu'à 3.0 partout, et le 5.1 sur Firefox seulement. Mesuré dans de vrais nav
 (`tools/channel-order-bench`) : Chromium 153 rend un Opus 5.1 **désordonné** (L Rs C R Ls LFE), et
 Firefox 155 dans l'ordre standard ; un 3.0 sort L R C sur les deux, un AAC 5.1 dans l'ordre standard
 sur les deux. Restent copiés : un AAC 7.1 (« 7.1 larges avant » non mesuré), un AAC à PCE (§62), un
-Opus 5.1 sur Chromium et un MP3. Pour eux, le menu dit « Sans effet sur cette piste audio ».
+Opus 5.1 sur Chromium. Un MP3, toujours ré-encodé depuis le 29/12/2026 (§197), y passe. Pour les pistes copiées, le menu dit « Sans effet sur cette piste audio ».
 
 **Désactivé, rien ne change, à l'octet près.** Aucun processeur n'est instancié, et `audioDelivery`
 rend la décision d'avant (`fileAudioDelivery`). Prouvé avant le déploiement par
@@ -4464,6 +4472,12 @@ qu'une attente de décodeur était rangée « réseau » et pouvait basculer. Le
 quand il en est un (`transcodeTargetBps`, `slowLink.ts` : une somme à 95 % du plafond envoyé, hors version
 allégée et sans source plus lourde, rend `null` — le besoin retombe sur la source) ; le panneau ne dit plus
 « Diffusé 100 Mb/s » pour un fichier de 2,5.
+
+**Le débit réel d'un transcodage (PR 4 d'Err0r-v2, 29/12/2026).** Jellyfin livre parfois bien plus que la source (1,6 Mb/s annoncés, 7,2 livrés) :
+le besoin était sous-estimé et la bascule ne venait jamais. Avec hls.js, `TranscodeRate` (`transcodeRate.ts`) mesure les segments reçus,
+taille sur durée, dix-huit secondes au plus ; `streamNeedRef` prend le plus grand de la mesure et de l'estimation d'ouverture, une scène calme ne
+l'abaisse pas. Voulu : rien pour le HLS natif de Safari, qui ne montre pas ses segments, ni pour une lecture directe. Banc à 3 Mb/s : 54 s
+figées sur 100 avant, 18 après. Tests : `transcodeRate.test.ts`, `PlayerHost-connexion-lente.test.tsx`.
 
 *Ce qui décide d'une action, et ce qui la déclenche* (relu dans les deux hôtes le 15/10/2026) :
 - ouverture, chaque seconde tant qu'aucune image (`decideOpening` ; natif : intervalle arrêté à `ready` ;
@@ -11244,6 +11258,27 @@ identiques à celles de 10.62.2, d'avant Lumen.
 décodeurs AC-3, E-AC3 et DTS sont les mêmes à l'octet entre les deux versions, et `audio-ref-bench` redonne la
 référence du 19/11/2026 sur ses 143 pistes, plus 82 autres (DTS-HD, DTS:X, Atmos, FLAC) avant et après.
 
+**Le MP3 se lit** (29/12/2026). `ownAudio.ts` savait l'ouvrir depuis le 19/11/2026, pour couvrir ce que mediabunny décodait,
+mais `transcodableAudio` ne le nommait pas : la piste partait au lecteur serveur. Elle est maintenant décodée par
+l'AudioDecoder du navigateur puis ré-encodée partout, jamais copiée (Chromium refuse le MP3 dans un MP4 ; un seul
+chemin à tenir). Sans AudioDecoder, elle reste refusée, et ne passe pas devant une piste lisible. Mesuré sur un bip calé
+sur un éclair, Chromium, Firefox et WebKit de Playwright : le `CodecDelay` du Matroska est retranché (`encoderDelayUs`,
+sinon 23 à 25 ms de retard) et aucun instant négatif ne va au décodeur
+(défaut du WebKit de Linux). Le MP2 reste refusé. Tests : `webcodecs-mp3`.
+
+**Le PCM est lu (29/12/2026).** `pcmOpener` le convertissait depuis l'essai ; `transcodableAudio` ne le proposait pas, et la piste
+partait au lecteur serveur. `pcmAudio.ts` dit lesquelles sont prises : 1, 2, 6 et 8 canaux, dans l'ordre standard (comparé à ffmpeg
+échantillon par échantillon) ; 3, 4, 5 et 7 sont refusés, le nombre ne disant pas la disposition, comme un 5.1 de MOV ou de MP4 dont
+`chan` ou `chnl` ne dit pas cet ordre. Le son part à l'encodeur en blocs de 1 024 échantillons quelle que soit la taille de ceux du
+fichier (`pcmBlocks`), et un MOV se lit par morceaux d'un dixième de seconde (`pcmChunkTable`) : une trame y vaut un échantillon, et
+trois minutes épuisaient `MAX_SAMPLES`. Livré piste par piste, il ne compte pas dans `unifiedAudioChannels` : les autres pistes du
+fichier sortent comme avant. Tests : `webcodecs-pcmAudio`.
+
+**Le Vorbis se lit là où le navigateur le décode (29/12/2026).** Jamais copié (MediaSource ne le prend que dans un WebM, et nous
+écrivons du MP4), aucun décodeur livré. Tout ce qu'il a de particulier est dans `vorbisAudio.ts`, le décodeur commun n'en sait rien :
+la question posée au navigateur avant le classement des pistes (`askVorbis`), l'avance de 0,2 s, le premier paquet retenu, un décodeur
+neuf après un trou. Mono et stéréo partout ; 3.0 et 5.1 sauf sur WebKit, où l'ordre des canaux n'est pas mesuré. Tests : `vorbisAudio`.
+
 ## 198. Le tri de la bibliothèque : ce qui n'a jamais été ouvert, qui l'a demandé, et la suppression complète (19/11/2026)
 
 **La règle.** Infrastructure → Tri (`/tri`, administrateur seul : `ADMIN_ONLY_PAGES`, `ADMIN_ONLY_READS`, et
@@ -11273,12 +11308,15 @@ qBittorrent partage, cross-seeds compris : supprimer dans Radarr/Sonarr ne libè
 plan retrouve les torrents **par inode** (un fichier du torrent est le même fichier qu'un fichier du titre), par
 l'historique de Radarr/Sonarr (`downloadId`), et par même nom et même taille. Garde-fous : un torrent dont un fichier
 est lié dans la bibliothèque sous un **autre** titre est gardé et nommé ; un `content_path` vide, racine ou dossier
-de catégorie ne vaut aucun fichier. L'espace attendu compte les inodes dont tous les liens partent. Puis, dans
+de catégorie ne vaut aucun fichier (à la racine des partages, seul un fichier est accepté, jamais un dossier). L'espace attendu compte les inodes dont tous les liens partent. Puis, dans
 l'ordre, chaque étape dans sa garde : qBittorrent (torrents **avec leurs fichiers**), Radarr ou Sonarr
 (`deleteFiles=true`, sans exclusion), Jellyseerr (`DELETE /media/{id}`, les demandes avec), Jellyfin (actualisation),
 les caches ; l'espace rendu est mesuré au disque (`df`, jusqu'à 30 s). Le serveur recalcule le plan sur un disque
 relu et refuse (409) si son empreinte diffère de l'aperçu. Une suppression à la fois. Journal : table
 `tri_removals` et une ligne `[tâche] tri`. Laterna n'efface rien lui-même (le disque est monté en lecture seule).
+Le média Jellyseerr vient des demandes ; pour un titre sans demande (ajouté directement dans Radarr ou Sonarr),
+`planRemoval` le cherche par l'identifiant TMDB (29/12/2026). Avant, l'étape était sautée sans rien dire et le titre
+restait « disponible » dans Jellyseerr. Un échec de cette recherche est journalisé et n'empêche pas la suppression.
 
 **Ce qui coûte.** Le parcours du disque (bibliothèque + partages, tous fichiers) prend 15 à 25 s : gardé dix
 minutes, préparé après la collecte, jamais en même temps que les appels aux services — huit `stat` à la fois au plus :
@@ -11287,7 +11325,7 @@ leurs 5 s (mesuré le 19/11/2026). La collecte (≈ 15 s) est gardée dix minute
 commencée avant une suppression n'est jamais gardée (24/12/2026).
 
 Tests : `tri-collecte.test.ts` ; `tri.test.ts` (scores, appareils, plan sur un faux disque : cross-seeds, fichier partagé, historique,
-empreinte, dossier de catégorie).
+empreinte, dossier de catégorie) ; `tri-plan-jellyseerr.test.ts`.
 
 ## 199. L'image de fond des écrans de connexion : une image que l'administrateur envoie, jamais la bibliothèque (20/11/2026)
 
@@ -11414,7 +11452,18 @@ page rechargée rouvre le lecteur serveur pile à la position et le dit : `start
 chaque relance est un geste du spectateur, jamais une boucle, et elle ne consomme pas le rechargement de l'échelle ou
 du relais natif. Stockage refusé, ou hors WebKit : la relance dans la page d'avant (`cast-relaunch`).
 
-**Tests :** `PlayerHost-cycle-diffusion.test.tsx` (« Relancer » sur WebKit et hors WebKit, `cast-reload`),
+**Un téléviseur qui refuse l'image reçoit plus simple (29/12/2026).** « Relancer » redemandait l'image que le téléviseur
+venait de refuser : *I Play Rocky* (4K HDR10+), neuf diffusions, neuf échecs le 22/12. Au journal du proxy, le récepteur lit
+`master.m3u8` (200) et ne demande ni la liste ni un segment, avec le maître HDR comme avec le maître SDR à sous-titre incrusté ;
+l'iPhone lit le même flux. Le même récepteur prenait la 4K HDR jusqu'au 02/12, avec une version antérieure de son logiciel : cause
+probable, non prouvée. Un ancien récepteur webOS échoue autrement (le 19/12) : maître, liste et premier segment lus, puis code 3.
+Après un **code 3** (`MEDIA_ERR_DECODE`), « Relancer » prend donc la marche H.264 (§67, `videoH264Only`) : 1080p SDR, son AAC, gardée
+par les relances suivantes. Un autre code relance la même image, comme avant. Cette marche est plafonnée à 20 Mb/s
+(`H264_ONLY_MAX_BPS`, route de démarrage), partout où elle sert. Le sous-titre incrusté passe aussi le rechargement
+(`carry.castSubtitle`) : la page rechargée ne sait plus qu'elle diffuse, et le téléviseur le perdait. Au journal : `start`
+`why: "cast-reload"`, `trigger` « image refusée par le téléviseur ».
+
+**Tests :** `PlayerHost-cycle-diffusion.test.tsx` (« Relancer » sur WebKit et hors WebKit, `cast-reload`, code 3),
 `PlayerHost-gardes.test.tsx` (stockage refusé : relance dans la page, sélecteur rouvert), `sceneMode.test.tsx` (relecture de la marque).
 
 **Pas fait :** empêcher la route de tomber. Les quinze pertes de route de ce compte depuis octobre sont toutes arrivées
@@ -11818,8 +11867,11 @@ bloqué, le navigateur dit ce qu'il refuserait.
 - **Les styles en ligne restent permis** : React en écrit partout, et le risque n'est pas le même.
 - **Preuve** : `tools/csp-pages/` ouvre toutes les pages dans Chromium, Firefox et WebKit, en observation puis avec la
   politique réellement appliquée (la réponse réécrite par le banc), témoin compris.
-- **Avant de bloquer** : plusieurs jours sans ligne `csp` venue de notre code, et l'écran d'erreur général
-  (`_global-error`), la seule page rendue au build, donc sans jeton.
+- **L'écran d'erreur général a son jeton** (29/12/2026) : quand le layout racine tombe, Next rend la page à la demande, jeton
+  compris ; vérifié en faisant tomber le layout dans une copie, trois navigateurs, politique appliquée. L'essai a montré un
+  autre défaut : « Réessayer » appelait `reset()`, qui ne redemande rien au serveur. Il recharge (`global-error.test.tsx`).
+- **Relevé du 22 au 29/12/2026** : 313 ouvertures observées sur 317, aucun refus.
+- **Avant de bloquer** : une vraie diffusion Chromecast et une vraie diffusion AirPlay, puis `tools/csp-pages` rejoué.
 
 ## 205. La connexion administrateur, cachée tant que Jellyfin répond (22/12/2026)
 
@@ -11866,7 +11918,7 @@ simulations du lab dans WebKit.
 ## 207. Le labo de bascule : partir au bon endroit, et ne pas attendre (27/12/2026)
 
 **Règle.** Deux idées pour raccourcir le passage en version allégée sur iPhone (§78) ne se jugent que dans le labo
-(`/labo?essai=bascule`, administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
+(administrateur) tant qu'un iPhone ne les a pas départagées. Départagées le 27/12/2026 : voir §209.
 - **A** : `EXT-X-START:TIME-OFFSET=…,PRECISE=YES` dans la liste maître (`withStartTag`) au lieu de `#t=`. Le saut exact au
   `loadeddata` **reste** : une reprise atterrit à la seconde.
 - **B** : pas d'attente de 3 s dans la page rechargée. Cette attente a été écrite pour une page qui quittait un **HLS
@@ -11883,18 +11935,14 @@ visait la cible pendant que Jellyfin démarrait au début du film, ce ffmpeg ét
   préparation partie plus tôt (huit segments avant au lieu de quatre) l'évite. Sans préparation, A est alors **plus lent**
   qu'aujourd'hui, et un segment redemandé pendant sa réécriture a été coupé en route une fois.
 
-**Le labo.** `labStore.ts` (déroulé à travers les rechargements), `phases.ts` (les deux moitiés, avec les pièces de production),
-`plan.ts` (lecture des relevés), `relay.ts` : le relais de flux ne pose la balise et ne note les demandes que pour une séance
-inscrite par `/api/lab/switch`. La négociation y est toujours marquée `prewarm` : ni position, ni « vu ». Résultats dans `bench.log`
-(`facts.essai: "bascule"`).
+**Retiré le 29/12/2026.** La question tranchée (§209), l'essai ne servait plus : `switchLab/`, sa route `/api/lab/switch` et sa branche
+dans le relais de flux sont supprimés, comme `mseLab/` (« même lecteur, autre source »), dont la réponse est §210. L'historique git les garde.
 
 **Ce que le banc ne peut pas dire.** Le WebKit de Playwright ne lit pas le HLS natif : les segments que Safari redemande après
 le saut exact, et la tenue de B, se lisent seulement sur l'appareil.
 
-**À l'écart de la lecture.** Le relais de flux, la porte et la bascule fluide ne connaissent les labos que par les lignes marquées
-« Labo (§207) » ; `TrialPolicy` et `FluidHost.trial` (§210) en sont aussi.
-
-**Tests.** `switchLab.test.ts`, `switchLab-phases.test.ts`, `switch-lab-routes.test.ts`.
+**À l'écart de la lecture.** La bascule fluide ne connaît le labo que par les lignes marquées « Labo (§207) », `TrialPolicy` et
+`FluidHost.trial` (§210).
 
 ## 208. Les sous-titres en images des Blu-ray et des DVD (27/12/2026, pour tous le 28/12/2026)
 
@@ -12175,11 +12223,23 @@ Qui fait quoi, et rien d'autre ne décide :
     l'original jouait encore, la reconstruction ordinaire.
   - Choisie juste après un passage pas encore posé, la suspension de ce qui joue est refusée : elle est redemandée jusqu'à être prise.
     Sans cela, les deux versions se partageaient le lien, et la piste arrivait en 25 s (3 Mb/s, 29/12/2026).
+  - L'ancienne piste s'entend encore quelques secondes : le fil du haut et l'anneau du bouton lecture disent que le choix est pris
+    (`trackChanging`), sans roue ni commandes retirées. En portrait sur un téléphone, l'anneau seul (29/12/2026).
   - Jamais une autre piste que celle du menu : `negotiateLight` refuse ce que Jellyfin sert d'autre, et un fichier dont il ne compte pas
     les mêmes pistes audio (un son à côté du film) garde le lecteur serveur, qui montre ce qu'il a reçu.
 
-**À qui.** `FLUID_SWITCH` (`off`, `admins`, `tous`), par défaut les administrateurs, dit à la page par `fluidSwitch` de la
-description. Absent, le lecteur est celui d'avant, octet pour octet (empreintes inchangées). Ni banc, ni extrait de test.
+**À qui.** Tout compte pour qui une version allégée est possible : `lighterAllowed` de la description, soit `PLAYER_SERVER_FALLBACK`
+et le transcodage vidéo permis par Jellyfin. Aucun réglage propre : `FLUID_SWITCH`, qui l'ouvrait par public, n'est plus lu, et une
+valeur restée en base ou dans `.env` ne fait rien. `lighterAllowed` faux, le lecteur est celui d'avant, octet pour octet. Ni banc,
+ni extrait de test. Ce que le relais vers Jellyfin commande est écrit sous son réglage (`notes`, `configLayout.ts`).
+
+**Ce que la bascule d'avant (§78, §209) fait encore**, dans le lecteur natif :
+- *L'ouverture* : avant la première image, il n'y a pas encore de lecteur à deux sources. Préparation, bascule et renoncement.
+- *Les blocages et les sauts*, quand `FluidSwitch.urgent()` rend faux : deux échecs, une version que le navigateur ne prend pas
+  (`LightUnfit`), un fichier sans index (`FluidPort` absent), ou un débit nécessaire inconnu.
+- *Un changement de piste audio* que la bascule fluide n'a pas pu faire (trente secondes sans réponse, un refus).
+- *Les écrans* « connexion trop lente » et l'indice, à l'ouverture et après un saut.
+Le lecteur serveur garde les siennes : il n'a pas de seconde source. Rien n'en est donc devenu inatteignable.
 
 **Mesuré** (Chromium et Firefox sur une adresse HTTP/2 bridée, douze films, 28/12/2026). Les chiffres sont dans
 `docs/agents/player.md`. Le raccord prend 2 à 250 ms, aucune image figée.
@@ -12248,6 +12308,8 @@ Autres liens au choix (28/12/2026), pour les paliers sous 1,5 : 0,8, 0,5 ou 0,3 
 Tous commencent bons : ouvert sur un lien déjà faible, le film partirait au lecteur serveur avant sa première image. Lancé depuis
 `/labo`, le film s'ouvre par-dessus la page, qui tient le lien d'un lecteur à l'autre et montre le palier à l'écran.
 Ce qu'il ne reproduit pas : les retransmissions d'un vrai réseau mobile, et le HLS natif de Safari, que rien ne bride dans la page. Au journal, `trial` vaut `minuterie` ou `faible`.
+Un essai ne vaut que pour le film lancé de `/labo` : il s'éteint avec lui, ou en quittant la page (`WeakLinkLab`). Le labo n'agit
+plus sur la bascule du reste du cinéma : son bouton « Allumer pour tout le cinéma » a été retiré le 29/12/2026.
 
 **Ailleurs.** La négociation est la seule partie propre à Laterna (`fluidNegotiation.ts`, `FluidHost.negotiate`) : le plugin Lumen
 reprend le reste tel quel. Son `negotiate` lève `SoundTooHeavy` quand le son d'origine ne tient pas : sinon l'AAC n'est jamais demandé. Une correction de la politique ou du raccord va des deux côtés.
@@ -12307,9 +12369,160 @@ n'y paraître qu'à la relecture suivante. Avec `CINE_BACKGROUND_JOBS=off`, rien
 
 **Origine.** D'après une proposition d'Err0r-v2 : l'idée, la version opaque et l'annonce reprise par `catalogueRefresh` viennent de là.
 
-**Tests.** `bascule-fluide-210`, `mseLab-lib`, `webcodecs-mseSource` ; simulateur : `tools/bascule-fluide/`.
+## 212. Un sous-titre du conteneur se lit dans le fichier, pas par Jellyfin (29/12/2026)
 
-## 212. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
+**Règle.** La route des sous-titres (`stream/subtitle/[itemId]`) lit elle-même une piste de texte d'un Matroska, réplique par
+réplique, d'après l'index du fichier. Jellyfin ne sert plus que de repli : fichier hors de portée, autre conteneur, piste sans
+index, ou moindre doute sur la piste.
+
+**Pourquoi.** Sur *Mission : Impossible* (79 Go), les quatre sous-titres demandés pendant une version allégée ont reçu 404 : aucun
+texte choisi n'arrivait. Jellyfin 12.4 extrait toutes les pistes d'un coup en relisant tout le fichier, et compte les pistes sans
+celles en images, qu'il ne liste pas : il désignait une PGS à la place du français complet, et l'extraction échouait entière. 65
+titres ont ce décalage ; et sur tout gros fichier, relire l'ensemble dépasse de toute façon le délai de la route. La même piste
+(1 729 répliques) se lit par l'index en une quinzaine de secondes, disque froid, sans lecture d'avance.
+
+- **Une seule fonction** : `containerSubtitleVtt` (`src/lib/containerSubtitles.ts`). Appelante : la route, donc le lecteur natif en
+  version allégée, le lecteur serveur, AirPlay, Chromecast et le hors-ligne.
+- **La bonne piste** (`textTrackFor`) : même rang parmi les pistes de texte ; un nombre différent ou deux langues qui se
+  contredisent rendent `null`, jamais une voisine.
+- **Le bon fichier** (`localFileOf`) : la fin du chemin de Jellyfin sous nos racines, à la même taille à l'octet près.
+- **Mémoire** : les pistes de douze fichiers ; après la première demandée, les autres sont lues d'avance (6 000 répliques au plus).
+- **La position en haut** voyage en réglage WebVTT (`TOP_CUE_SETTING`), que `parseSubtitles` rend à sa forme d'origine.
+
+**Voulu.** Le montage des médias reste facultatif (validé le 29/12/2026) : sans lui, Jellyfin extrait comme avant, avec ses
+lenteurs et ses échecs. La génération de sous-titres, le récapitulatif et l'analyse des pistes présentes demandent encore à Jellyfin. Un
+sous-titre posé à côté du film aussi : il le convertit bien.
+
+**Tests.** `container-subtitles.test.ts`, `repliques-index.test.ts`.
+
+## 213. Chaque erreur du moteur porte un code, à côté de sa phrase (29/12/2026)
+
+**Règle.** Toute erreur que le moteur rend à son hôte (refus à l'ouverture, `onError` en lecture) porte un code stable, posé là où
+elle naît. La phrase française reste la même au caractère près : l'Activité et le journal groupent par elle.
+
+**Pourquoi.** Le moteur est publié (`@lk59/lumen-core`) : un hôte qui n'est pas Laterna devait comparer des phrases en français pour
+décider quoi faire.
+
+- **Une seule liste** : `ErrorCode` (`src/lib/webcodecs/errorCode.ts`), le même fichier dans Lumen. Un code peut s'ajouter, jamais
+  changer de nom ni de sens.
+- **`withCode`** le pose, non énumérable ; **`errorCode`** le lit, et rend `unknown` (ou le repli donné) pour une erreur du navigateur.
+- **En lecture** : quatrième argument de `onError`. `kind` et `facts` disent ce qu'ils disaient.
+- **Appelants** : `ExperimentalPlayerHost.tsx` l'écrit dans le journal (`code` sur `rebuild` et `fallback`) ; le plugin en tire une
+  phrase anglaise (`plugin/web/src/reasons.ts`).
+
+**Voulu.** Laterna ne décide rien d'après le code : ses reprises suivent `kind` et `facts`, comme avant. Une exception, `image-not-kept` (§216).
+
+**Tests.** `webcodecs-errorCode.test.ts` : phrases inchangées, code de chaque refus, et chaque appel à `onError` en porte un.
+
+## 214. Le navigateur a menti sur le son : le plan suivant, ou la piste décodée ici (29/12/2026)
+
+**Règle.** Une réponse « oui » du navigateur sur le son, démentie à l'usage, coûte un essai et non le film. Tout ce qui suit ne
+s'exécute qu'après un échec réel : quand rien n'échoue, le chemin et les octets sont ceux d'avant.
+
+- **L'encodeur** (`AudioTranscoder.open`) : le plan suivant est essayé pour de vrai, et l'échec retenu pour la page (`failedPlans`).
+  Au plus deux encodeurs muets, seize secondes. Si rien ne marche, l'erreur est celle du premier plan et les échecs sont oubliés.
+- **La copie** d'un AC-3, d'un E-AC-3 ou d'un FLAC refusée avant la première image : une reprise, décodée, par le même mécanisme que le PCE
+  (§62). Seulement si la panne désigne le son : tampon audio refusé (`noteAudioRefused`), ou message du décodeur audio.
+  Retenu par codec, canaux et fréquence, pour ce build.
+- **Un seul mécanisme** : `copyRefusal.ts` (`takeCopyRefusal`, `noteCopyWorked`). Chaque copie y dit sa clé et ce qui l'accuse ; le PCE
+  s'y inscrit depuis `aacPceProbe.ts`. Les anciens noms, `takePceCopyRefusal` et `notePceCopyWorked`, restent exportés et l'hôte les
+  appelle encore. La clé de stockage garde son nom : la changer oublierait les refus déjà constatés.
+
+**Pourquoi.** WebKit sous Linux annonce l'AAC 5.1 et répond « Encoding failed » : un DTS partait au lecteur serveur alors que la stéréo
+marchait.
+
+**Voulu.** Un Opus multicanal de remplacement est écarté s'il ne décrit pas sa disposition (famille 255 : WebKit n'en joue que l'avant
+gauche et l'avant droit, sans les voix), et toujours sur un système Apple, où son ordre n'est pas mesuré. Le « Media failed to
+decode » de Safari ne désigne personne : rien n'en est conclu, l'hôte garde ses reprises.
+
+**Tests.** `audioPlanFallback.test.ts`, `audioCopyRefusal.test.ts`, `webcodecs-mseSource.test.ts`, `aacPce-refusal-guards.test.tsx`.
+
+## 215. Une série se demande saison par saison (29/12/2026)
+
+**Règle.** Demander une série, c'est cocher ses saisons. Rien n'est coché d'avance ; « Toutes les saisons » prend tout d'un geste, avec
+le nombre d'épisodes en face. Une série d'une seule saison n'a pas de choix : la fenêtre est sa confirmation. Les deux routes qui créent
+une demande (`POST /api/player/requests`, `POST /api/jellyseerr/requests`) refusent une série sans saisons (`request_seasons_required`)
+au lieu de les ajouter toutes. La saison 0 n'est jamais proposée. Remplace la règle du 23/09/2026 (une série se demande en entier).
+
+**Pourquoi.** Là où les demandes s'approuvent d'elles-mêmes, un appui lançait neuf saisons, plusieurs centaines de Go, sans que rien
+ne l'annonce.
+
+**Sonarr dit ce qui est vrai, Jellyseerr qui a demandé quoi** (`planSeasons`). Jellyseerr lu seul se trompe dans les deux sens : il
+laisse redemander une saison que Sonarr suit déjà (son passage par Jellyfin efface cet état), et tient pour demandées des saisons que
+Sonarr ne suit plus et que rien ne fera arriver.
+
+| État | Ce que ça veut dire |
+|---|---|
+| `available`, `partial`, `downloading`, `searching` | là, là en partie et suivie, dans la file, suivie sans rien trouvé |
+| `requested` | attend une approbation, ou approuvée depuis moins d'un quart d'heure (l'envoi à Sonarr est en arrière-plan) |
+| `upcoming` | suivie et pas diffusée, ou annoncée et encore inconnue de Sonarr, qui la suivra seul (`monitorNewItems: all`) |
+| `requestable` | plus rien ne la fera arriver : elle se demande, avec ce qui lui manque |
+
+Des épisodes écartés un à un dans une saison suivie ne la rouvrent pas : quelqu'un l'a voulu.
+
+**Trois chemins** (`requestSeries`) : une demande ordinaire ; le suivi remis directement dans Sonarr quand Jellyseerr refuserait la
+saison, ou l'accepterait sans rien envoyer (média « disponible ») ; une demande échouée renvoyée. Sonarr passe avant Jellyseerr, qui
+lui réécrit la série entière en arrière-plan. Un chemin qui échoue n'annule pas les autres, et la fenêtre dit la saison qui manque.
+
+- **Relancer dans Sonarr se passe de l'approbation de Jellyseerr** : seulement pour un compte qui n'en a pas besoin, sinon
+  `request_needs_admin`.
+- **Une relance directe respecte le quota** : Jellyseerr n'y compte rien, son quota est donc relu avant (`assertQuota`).
+- **Une demande échouée se renvoie entière** : celle d'un autre, seulement par qui approuve ; la sienne, dont on ne veut plus qu'une
+  partie, est refaite pour cette partie.
+- **Une écriture à la fois par série dans Sonarr, sur une lecture du moment** (`editSeries`) : il ne prend que la série entière, et
+  une annulation simultanée remettait l'ancien suivi d'une saison tout juste demandée.
+- **Une recherche refusée retire le suivi** : suivie sans avoir été cherchée, la saison s'afficherait « Recherchée » pour toujours.
+- **Réveiller une série éteinte ne réveille que la saison voulue** : les autres saisons incomplètes sont décochées. Sur une série déjà
+  suivie, Jellyseerr fait en revanche chercher tout ce qui y manque et qui est suivi : c'était déjà voulu.
+- **Sonarr muet**, ou numéro de Jellyseerr qui y désigne une autre série : seul Jellyseerr est cru, et rien n'est relancé ni
+  retiré, à l'annulation non plus (`isSameSeries`).
+- **Série effacée de Sonarr à la main** : Jellyseerr la tient encore pour demandée, et l'écran avec lui. Annuler la demande la rend
+  demandable ; on n'efface pas d'office la demande de quelqu'un. Une suppression faite dans l'application nettoie déjà Jellyseerr.
+- **Un titre masqué** (§54) n'a aucun état.
+
+**« Mes demandes »** dit l'état des saisons demandées, pas celui de la série (`seriesRequestState`) : « 2/5 saisons », « 8/10 épisodes ».
+
+**Relancer la recherche d'une saison** (`SeasonSearchButton`, dans la carte « épisodes manquants » des deux interfaces) est réservé à
+l'administrateur : `useRole` décide de l'affichage, le proxy de l'écriture. Offert seulement quand la recherche peut trouver
+(`MissingSeason.searchable` : diffusé, suivi, pas déjà en route) ; le bouton garde la trace du geste et la liste est relue deux minutes.
+Aucun rattrapage automatique des épisodes manquants : essentiellement d'anciens épisodes, que Sonarr prend seul s'ils reparaissent.
+Tests : `season-search-button.test.tsx`, `player-routes.test.ts`.
+
+**§95 tient.** Un double Entrée ne demande rien : le focus d'arrivée est sur une case, jamais sur « Demander ».
+
+**Porteurs.** `seasonPlan.ts` (la décision, pure), `seriesRequest.ts` (lire et agir), `requestSeasons.ts` (la liste reçue),
+`RequestFlowModal` (la carte en verre du §95, la même en gestion et dans la recherche), `useSeasonRequest` et `MoreSeasonsButton`
+(`src/components/player/SeasonRequest.tsx`). L'annulation : §49.
+**Reste.** Le bouton « Demander » de la page Sonarr de la gestion, réservé à l'administrateur, demande toujours toute la série.
+**Vérifié** le 29/12/2026 sur un Sonarr 4.0.20 et un Jellyseerr 3.5.2 jetables : une saison puis d'autres, saison partielle, série
+éteinte, suivi retiré, média « disponible », demande échouée puis renvoyée, trois envois simultanés, sans approbation automatique,
+deux comptes, annulations.
+**Tests.** `season-plan.test.ts`, `series-request.test.ts`, `season-request.test.tsx`, `request-cancel.test.ts`,
+`player-routes.test.ts`, `jellyseerr-media-visibilite.test.ts`, `jellyseerr-routes.test.ts`.
+
+## 216. L'image acceptée et jamais gardée : un autre lecteur, tout de suite, avec une image ré-encodée (29/12/2026)
+
+**Règle.** Le tampon d'image entièrement vide après huit segments acceptés (`FRUITLESS_APPENDS`), c'est un navigateur qui jette
+l'image sans le dire. Une reprise ; au second constat, le lecteur serveur avec `videoH264Only`. On regarde ce fait, **jamais le
+navigateur, sa version ni le codec** : la règle vaut pour le prochain défaut du même genre, et ne sert plus quand il est corrigé.
+
+**Pourquoi.** Deux films de suite chargeaient sans fin sur Firefox pour Mac. Il ne reconnaît pas comme images clés les CRA du HEVC
+(`MP4Demuxer.cpp`, sous `MOZ_APPLEMEDIA`, jusqu'à la 163 ; corrigé en amont le 04/12/2026, bug 2065822). Beaucoup de fichiers n'ont
+d'IDR qu'à la première image : une reprise ne démarrait jamais, et une lecture depuis le début s'arrêtait vers 32 s, quand le retrait
+de ce qui est vu (`trimBehind`) emportait tout le tampon d'image.
+
+La garde « rien retenu » existait, mais comptait le son qui avançait pour un progrès. Les reprises relisaient donc la même image, huit
+fois à sept secondes d'écart, avant la première des trois reconstructions : des minutes sous l'indicateur de chargement.
+
+**Porteurs.** `MseSource.imageNotKept` et `refuseImage`, code d'erreur `image-not-kept` ; `ExperimentalPlayerHost` (`onError`), qui
+passe la main sans reconstruire : la même image finirait pareil, et le serveur la copierait telle quelle sans `videoH264Only` (§206).
+
+**Voulu.** Rien n'est conclu page cachée, sur des segments sans image, ni pendant la lecture d'avance d'un saut. Un réseau lent n'est
+pas concerné : seuls comptent des segments arrivés et acceptés.
+
+**Tests.** `webcodecs-mseSource.test.ts` (« une image acceptée et jamais gardée »), `ExperimentalPlayerHost-correctifs-23-10.test.tsx`.
+
+## TV-212. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 
 **Règle.** `/tv.html` demande le fichier d'origine : HEVC 10 bits copié, 4K et HDR compris, dès que le moteur de la TV
 dit le décoder (`isTypeSupported`, jamais le modèle). La première version plafonnait au H.264 1080p par prudence ;
@@ -12335,7 +12548,7 @@ page n'est pas compilée et vise Chromium 63. `watchLink`, `prepare`, `descend`,
   s'arrête avant le premier segment : aucun film Dolby Vision ne se serait lancé.
 - *Lecture directe* (MP4) : la balise vidéo cache ses requêtes, le débit se déduit de la croissance du tampon.
 
-## 213. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
+## TV-213. L'app Samsung ouvre l'interface du serveur, et la connexion TV montre le catalogue déjà vu (27/12/2026)
 
 **L'app** (`tizen/`, un `.wgt` à charger soi-même) ne contient que l'écran d'adresse. L'interface reste servie par le serveur
 (`/tv.html?app`) : même origine que les API, donc le cookie de session et les refus d'écriture d'un autre site ne changent
@@ -12352,7 +12565,7 @@ demander).
 
 **Tests.** `laterna-tv-app.test.ts` : adresses essayées selon la saisie, logo public.
 
-## 214. Le Top 10 de l'accueil : les tendances du jour, ou la bibliothèque (28/12/2026)
+## TV-214. Le Top 10 de l'accueil : les tendances du jour, ou la bibliothèque (28/12/2026)
 
 **Règle.** La rangée classée est celle de la bibliothèque, par note IMDb. Chaque compte peut lui préférer les tendances du jour de
 TMDB, films et séries, qu'il ait le titre ou non : Compte → Interface, `user_preferences.trending_top10`, coupé par défaut, suivi
@@ -12370,26 +12583,3 @@ salle occupaient un tiers du haut du classement. Une série compte dès sa premi
 **Porteur.** `trendingTop10.ts` (serveur, une heure de cache), `homeTop10.ts` (quel classement montrer, bureau et téléphone),
 `load` dans `public/tv/app.js`. **Tests.** `trending-top10.test.ts`, `laterna-tv-top10.test.ts`,
 `discovery-rows-home.test.tsx`.
-
-## 215. Une série se demande saison par saison (29/12/2026)
-
-**Règle.** Demander une série, c'est cocher ses saisons. Rien n'est coché d'avance, sur la TV comme sur le site, et la route
-`POST /api/player/requests` refuse une série sans saisons (`request_seasons_required`) au lieu de les ajouter toutes. Sur la fiche
-d'une série déjà là ou déjà demandée, « Demander d'autres saisons » paraît tant qu'il en reste une ni demandée ni présente. La
-saison 0 n'est jamais proposée. Remplace la règle du 23/09/2026 (une série se demande en entier) ; redemander un *épisode* manquant
-reste l'affaire de Sonarr.
-
-**Pourquoi.** Les demandes s'approuvent d'elles-mêmes : un appui sur la TV lançait neuf saisons, plusieurs centaines de Go, et la
-pause faute de place arrêtait aussi les téléchargements des autres.
-
-**§95 tient.** Un double Entrée ne demande rien : sur la TV, OK répété coche et décoche, et « Demander » est dans l'autre colonne ;
-sur le site, le focus d'arrivée est sur une case.
-
-**Conseil.** À partir de trois saisons (`MANY_SEASONS`), un message propose de prendre celles à regarder maintenant et la suite
-plus tard : sur le site, une carte à la place de la liste au moment de demander ; sur la TV, une ligne sous les boutons. Rien n'est bloqué.
-
-**Porteur.** `requestSeasons.ts` (la règle), `RequestFlowModal` (la carte en verre
-`ActionSheet` du §95, la même en gestion et dans la recherche),
-`useSeasonRequest` et `MoreSeasonsButton` (`src/components/player/SeasonRequest.tsx`), `pickSeasons` dans `public/tv/app.js`.
-**Reste.** Le bouton « Demander » de la page Sonarr de la gestion, réservé à l'administrateur, demande toujours toute la série.
-**Tests.** `laterna-tv-saisons.test.ts`, `season-request.test.tsx`, `player-routes.test.ts`.

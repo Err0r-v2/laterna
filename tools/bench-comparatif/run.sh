@@ -15,7 +15,7 @@ JF_KEY="$(docker exec cine-app printenv JELLYFIN_API_KEY)"
 export JF_KEY
 docker rm -f bench-comparatif-pw >/dev/null 2>&1 || true
 rm -f "$BENCH_OUT/.self-id"
-docker run -d --name bench-comparatif-pw --network host --ipc host \
+docker run -d --name bench-comparatif-pw --network host --shm-size 2g \
   -v "$BENCH_WORK/pw/node_modules:/w/node_modules:ro" -v "$HERE:/tool:ro" -v "$BENCH_FILES:/tool-files/fichiers.json:ro" \
   -v "$BENCH_CREDS:/creds.txt:ro" -v "$BENCH_OUT:/out" \
   -v /sys/fs/cgroup:/hostcg:ro -v /sys/devices/virtual/powercap:/rapl:ro -v /proc:/hostproc:ro \

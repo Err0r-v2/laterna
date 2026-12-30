@@ -82,6 +82,7 @@ function LateLogoTitle({ title, logo, pending, late, desktop = false }: { title:
 const STATE_ICON: Record<PlayerRequestState, React.ElementType> = {
   unreleased: CalendarClock,
   processing: Clock,
+  partial: Clock,
   available: CircleCheck,
   removed: CircleSlash,
   failed: CircleAlert,

@@ -1,6 +1,6 @@
 /**
- * L'essai de la bascule fluide dans le vrai lecteur (DECISIONS.md §210), allumé depuis `/labo`, dans cet onglet, deux heures :
- * le lien est bridé dans la page, et c'est la vraie règle qui décide.
+ * L'essai de la bascule fluide dans le vrai lecteur (DECISIONS.md §210), allumé depuis `/labo` pour le film lancé de là, dans
+ * cet onglet : le lien est bridé dans la page, et c'est la vraie règle qui décide.
  */
 import { armLinkSimulator, disarmLinkSimulator, setSimulatedLink } from "@/lib/linkSimulator";
 import type { LighterStep } from "@/lib/slowLinkPolicy";

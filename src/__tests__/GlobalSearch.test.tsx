@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, back: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/TranslationProvider", () => ({
+  useLocale: () => ({ locale: "fr" }),
   useT: () => (key: string, vars?: Record<string, unknown>) => (vars ? `${key}:${JSON.stringify(vars)}` : key),
 }));
 const toastError = vi.fn();

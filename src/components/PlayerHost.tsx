@@ -140,6 +140,9 @@ import { usePlayerBackClose } from "@/lib/playerHistory";
 import { PlayerReauthScreen } from "@/components/player/PlayerReauthScreen";
 import { subSyncFromTracks } from "@/lib/subtitleSync";
 
+/** Au journal, « Relancer » après un téléviseur qui a refusé l'image (`relaunchCast`, §202). */
+const CAST_SIMPLER = "image refusée par le téléviseur → image en H.264";
+
 export type PlayMethod = JellyfinPlayback["playMethod"];
 
 /**
@@ -789,10 +792,12 @@ function ActivePlayer({
    * ouverte pour diffuser. Lu par `startPlayback`, dont les dépendances sont figées ; tenu à jour avant
    * l'effet qui négocie, comme `sessionLighterRef`.
    */
-  const castSubtitleRef = useRef<CastSubtitle | undefined>(castSession ? mine?.castSubtitle : undefined);
+  // Ou celui de la diffusion que « Relancer » vient de reprendre par une page rechargée (§202).
+  const castSubtitle = castSession ? mine?.castSubtitle : session.reloadCarry?.castSubtitle;
+  const castSubtitleRef = useRef<CastSubtitle | undefined>(castSubtitle);
   useEffect(() => {
-    castSubtitleRef.current = castSession ? mine?.castSubtitle : undefined;
-  }, [castSession, mine]);
+    castSubtitleRef.current = castSubtitle;
+  }, [castSubtitle]);
   // À défaut, celui qui est affiché : chaque négociation repose ses `<track>`, et seul le changement de piste
   // le rapportait — « Réessayer », une marche de l'échelle, la bascule allégée éteignaient les sous-titres, menu
   // compris (24/12/2026). Oublié au changement de titre (`startPlayback`) : ces index sont ceux d'un fichier.
@@ -1607,7 +1612,7 @@ function ActivePlayer({
           video.pause();
         }
       };
-      const limitMs = castSession && typeof data.burnedSubtitle === "number" ? BURNED_SUBTITLE_LIMIT_MS : FIRST_PICTURE_LIMIT_MS;
+      const limitMs = typeof data.burnedSubtitle === "number" ? BURNED_SUBTITLE_LIMIT_MS : FIRST_PICTURE_LIMIT_MS;
       loadWatchdogMs.current = limitMs;
       const fireWatchdog = makeFireWatchdog({
         limitMs,
@@ -2223,7 +2228,7 @@ function ActivePlayer({
           resumeAt: at,
           audioStreamIndex: initialAudioStreamIndex,
           ...(inheritedH264 ? { videoH264Only: true, forceAudioTranscode: true } : {}),
-          cause: inheritedH264 ? { why, rung: H264_RUNG, trigger: mine?.videoH264Only ? "source reprise par le navigateur, image en H.264 d'emblée" : "image en H.264 héritée de l'épisode précédent" } : { why },
+          cause: inheritedH264 ? { why, rung: H264_RUNG, trigger: why === "cast-reload" ? CAST_SIMPLER : mine?.videoH264Only ? "source reprise par le navigateur, image en H.264 d'emblée" : "image en H.264 héritée de l'épisode précédent" } : { why },
         });
       }, () => {
         // Position inconnue, Jellyfin muet (14/10/2026, §92) : `resolveResumeAt` lève plutôt que de
@@ -2337,8 +2342,19 @@ function ActivePlayer({
      * AirPlay des commandes reste là. Rien ne change ailleurs (Chrome et la Remote Playback API).
      */
     const video = videoRef.current;
+    /**
+     * Le téléviseur refuse l'image (code 3) : redemander la même échoue pareil. *I Play Rocky* en 4K HDR10+,
+     * neuf diffusions sur neuf le 22/12/2026 : le téléviseur lisait le maître et ne demandait rien d'autre.
+     * La marche H.264 (§67), 1080p SDR et son AAC, est la forme la plus répandue ; gardée si une relance l'a
+     * déjà prise. L'élément tient encore son erreur : rien ne l'a rechargé.
+     */
+    const simpler = video?.error?.code === MediaError.MEDIA_ERR_DECODE || lastPlaybackOpts.current?.videoH264Only === true;
     if (video && playsHlsNatively(video)) {
-      const carry = reloadCarryNow();
+      const carry = {
+        ...reloadCarryNow(),
+        ...(simpler ? { videoH264Only: true as const } : {}),
+        ...(castSubtitleRef.current ? { castSubtitle: castSubtitleRef.current } : {}),
+      };
       const reloaded = reloadServerPage(
         () =>
           castRelaunchIntent({
@@ -2365,7 +2381,8 @@ function ActivePlayer({
     startPlaybackRef.current({
       ...lastPlaybackOpts.current,
       resumeAt,
-      cause: { why: "cast-relaunch" },
+      ...(simpler ? { videoH264Only: true, forceAudioTranscode: true } : {}),
+      cause: simpler ? { why: "cast-relaunch", rung: H264_RUNG, trigger: CAST_SIMPLER } : { why: "cast-relaunch" },
     });
   }
   useCastRoute({

@@ -284,6 +284,7 @@ describe("PlayerPersonSheet — la fiche de la gestion, transposée", () => {
   it("au relâchement, le voile s'efface d'où il en est, sans repartir de plein", async () => {
     // 23/09/2026 : 0,6 → 0,2 → 1 → 0 en quelques images. L'opacité tombait d'un coup quand la
     // carte partait hors de l'écran, puis `fade-out` repartait de 1.
+    cinemaClose.mockClear();
     draw({ tmdbId: 12 });
     await screen.findByText("Film 0");
     const handle = screen.getByRole("dialog").querySelector<HTMLElement>("[style*='touch-action']")!;
@@ -297,6 +298,8 @@ describe("PlayerPersonSheet — la fiche de la gestion, transposée", () => {
     expect(scrim().style.opacity).toBe("0");
     expect(scrim().style.transition).toContain("opacity 280ms");
     expect(scrim().className).not.toContain("animate-fade-out");
+    // Ce lancer ferme deux images plus tard : attendu ici, sinon il se compte dans un test suivant sur une machine lente (29/12/2026).
+    await waitFor(() => expect(cinemaClose).toHaveBeenCalled());
   });
 
   it("ne pose aucun paquet de cartes pendant qu'on tire la fiche", async () => {

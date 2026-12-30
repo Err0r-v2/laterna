@@ -82,7 +82,9 @@ it happened (DECISIONS §42). Since 2026-09-25 every native- and server-player l
 a tab left open all day wrote an evening of stalls with the morning's code, and only the reverse
 proxy's `/sw.js?v=` requests said so. Since the same day `rebuild`, `fallback`, `error` and `stall` lines
 carry `shownAgoMs` / `lastHiddenMs` (or `hiddenNow`), and the trace records each trip to the
-background with the element's state — a decode failure just after an unlock read like any other. Such a tab now reloads itself when nothing is playing
+background with the element's state — a decode failure just after an unlock read like any other. Since 29/12/2026 `rebuild` and `fallback` lines from
+the engine also carry `code`, the stable name of the reason (`webcodecs/errorCode.ts`, DECISIONS §213): group new analyses by it, the
+sentence stays unchanged beside it. Such a tab now reloads itself when nothing is playing
 (`src/lib/staleBuild.ts`) — by navigating to the same address rather than `location.reload()` when there
 is no `#` (`refreshPage`, `BuildRefresh.tsx`, 26/10/2026): on a reload WebKit revalidates every image
 already cached, and the home banner stood empty for a round trip to TMDB on a slow link. Both files are one
@@ -155,7 +157,7 @@ Silk navigates by an on-screen cursor by default and then sends the page no arro
 In the installed app on iPhone and iPad, it also receives `kind: "hauteur"` lines (`viewportWatch.ts`, since
 2026-11-05): the window, visual viewport, root and shell heights when the window comes back shorter than the
 screen — iOS 26 can leave it at its keyboard height after a keyboard in another app. Three repairs were
-measured useless and removed; the lines say when an iOS release fixes it. A fourth (`scrollTo(0, 0)` three times, published by other installed apps for iOS 27) was tried on 2026-11-18 and removed the same day: six stuck states, none repaired — here the window reports itself 0 high (`inner` and the visual viewport at 0, `outer` right), notably when Control Center or screen recording opens. The lines keep `vvScale` and `bodyTop`.
+measured useless and removed; the lines say when an iOS release fixes it. A fourth (`scrollTo(0, 0)` three times, published by other installed apps for iOS 27) was tried on 2026-11-18 and removed the same day: six stuck states, none repaired — here the window reports itself 0 high (`inner` and the visual viewport at 0, `outer` right), notably when Control Center or screen recording opens. The lines keep `vvScale` and `bodyTop`. Since 2026-12-29 a fifth is on trial, for the zero window only: `viewport-fit` switched to `auto` for 120 ms (`refit`, and `after` measured 400 ms later). If it stays at 0, a second line `trigger: "remise"` says how long it `lasted` and which event came just before it returned (`last`, `lastAgo`).
 On iPhone and iPad it also receives `kind: "retour"` lines (`returnDiag.ts`, since 2026-11-07): after a
 return to the foreground from at least 2 s hidden, three seconds of frames (`firstFrameMs`, `maxGapMs` and
 when it ended, `janks` over 50 ms, `longJanks` over 200 ms) and what the return triggered, with its time
@@ -200,12 +202,8 @@ bench"). **The player lines a bench causes do not go to `player.log`**: any line
 is written to `data/logs/bench-player.log` (same format, same cleaning, two archives). A full
 bench used to rotate the previous day's viewers out of `player.log`, and the bench plan — which
 picks its films from that log — counted the bench's own stalls as a viewer's.
-The switch lab (`/labo?essai=bascule`, DECISIONS §207) writes there too, one line per trial: `facts.essai: "bascule"`, the timings, and
-`facts.requests` — every playlist, init segment and segment the browser asked for, with Jellyfin's answer time.
+Older lines there may carry `facts.essai` (`bascule`, `mse`): two lab tests removed on 2026-12-29.
 Likewise every player line written by a `next dev` server goes to `data/logs/dev-player.log`: the dev stack shares `data/`, and StrictMode's double mount wrote a `stop "unmount"` into production's `player.log` at each opening.
-
-The « same player, other source » lab (`/labo?essai=source`) writes one line per way of switching: `facts.essai: "mse"`, `mode` (`fresh`,
-`picture`, `sound`) and `steps` — `cutMs` is the longest time without a new picture around the switch, absent when none was seen.
 
 **The fluid switch (§210)** writes one `source` line per change (`to`: `light` or `original`, `reloaded`, `leadS`, `at`, `holeMs`, `gapMs`,
 `joinMs`, `readyMs`, `lighterMbps`, `fromMbps` (the lighter version before, absent from the original), `rebuilt` (source rebuilt for another sound

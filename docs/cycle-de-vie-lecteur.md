@@ -92,7 +92,7 @@ Deux règles de montage, qui définissent ce qu'est « la même lecture » :
 | Lecteur serveur : lecture | `!loading && !error` |
 | Relais natif → serveur (échec) | l'élément est dans `handedOver` ; `takeover.cast` absent |
 | Relais natif → serveur (version allégée, §78) | `lighterNow(takeover, session)` — une bascule, hors `handedOver` — ou `session.lighter` (règle des deux minutes, posé par `play`/`advance`) ; le lecteur serveur reprend le préchauffage (`takePrewarm`) et l'annonce lui-même à Jellyfin |
-| Version allégée dans le lecteur natif (bascule fluide, §210) | `FluidSwitch.state === "light"` : ni relais, ni changement d'hôte. Comptes de `FLUID_SWITCH` (les administrateurs par défaut) |
+| Version allégée dans le lecteur natif (bascule fluide, §210) | `FluidSwitch.state === "light"` : ni relais, ni changement d'hôte. Tout compte dont `lighterAllowed` est vrai |
 | Retour serveur → natif (lien rétabli, §78) | `backToNative` dans `PlayerHost` : la même lecture, sans ce qui l'attachait au lecteur serveur, tant que la séance du fournisseur n'a pas changé |
 | Relais natif → serveur (diffusion) | `castingNow(takeover, session)`, ou `carried` après un épisode suivant |
 | Diffusion active | `castActive` / `castActiveRef`, posés par l'écoute de la route AirPlay — possible dans n'importe quelle séance serveur, pas seulement une diffusion demandée depuis le lecteur natif |

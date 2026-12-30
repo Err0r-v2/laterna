@@ -282,4 +282,13 @@ describe("POST /api/viewport-diag", () => {
     expect((await post({ kind: "immersion-bench", preset: "extrême", fps: 60 })).status).toBe(400);
     expect(mockLog).not.toHaveBeenCalled();
   });
+
+  it("relève l'essai sur la fenêtre nulle, puis son retour (29/12/2026)", async () => {
+    await post({ trigger: "redimensionné", decision: "film", best: 430, refit: true, before: { inner: 0 }, after: { inner: 430, evil: 1 } });
+    expect(mockLog.mock.calls.at(-1)![0]).toMatchObject({ refit: true, before: { inner: 0 }, after: { inner: 430 } });
+    await post({ trigger: "remise", decision: "film", best: 430, lasted: 9000, last: "pause", lastAgo: 300, before: { inner: 430 } });
+    expect(mockLog.mock.calls.at(-1)![0]).toMatchObject({ trigger: "remise", lasted: 9000, last: "pause", lastAgo: 300 });
+    await post({ trigger: "remise", decision: "film", last: "autre", before: { inner: 430 } });
+    expect(mockLog.mock.calls.at(-1)![0]).toMatchObject({ last: null });
+  });
 });

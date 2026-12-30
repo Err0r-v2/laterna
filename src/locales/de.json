@@ -1968,11 +1968,16 @@
       "pickSeasons": "Wählen Sie die anzufragenden Staffeln",
       "alreadyRequested": "Bereits angefragt",
       "episodeCount": "{n} Folgen",
-      "manySeasons": "{n} Staffeln sind viel zum Herunterladen",
-      "manySeasonsHint": "Wählen Sie die Staffeln, die Sie jetzt sehen möchten. Den Rest können Sie später anfragen.",
-      "requestAnyway": "Trotzdem anfragen",
-      "changeSeasons": "Auswahl ändern",
-      "sentToast": "Anfrage gesendet"
+      "sentToast": "Anfrage gesendet",
+      "partlyHere": "{n} von {total} Folgen",
+      "arriving": "Wird geladen",
+      "searching": "Wird gesucht",
+      "airsOn": "Am {date}",
+      "upcoming": "Kommt noch",
+      "missingCount": "{n} Folgen fehlen",
+      "allSeasons": "Alle Staffeln",
+      "chosen": "Gewählte Staffeln: {n} · {episodes} Folgen",
+      "partlySent": "Für Staffel {seasons} nicht gesendet. Bitte gleich noch einmal versuchen."
     }
   },
   "api": {
@@ -2061,7 +2066,8 @@
       "share-streams": "Dieser Link wird bereits auf der maximalen Anzahl von Geräten abgespielt. Versuchen Sie es erneut, wenn eine Wiedergabe beendet ist.",
       "offline-limit": "Sie haben bereits 50 Downloads in Bearbeitung. Lassen Sie einige abschließen und versuchen Sie es dann erneut.",
       "offline-unfetched": "Holen Sie zuerst Ihre fertigen Downloads ab: Lassen Sie die App geöffnet und online, bis sie auf Ihrem Gerät sind, und versuchen Sie es dann erneut.",
-      "transcode-limit": "Auf diesem Konto laufen zu viele Wiedergaben. Beenden Sie eine und versuchen Sie es erneut."
+      "transcode-limit": "Auf diesem Konto laufen zu viele Wiedergaben. Beenden Sie eine und versuchen Sie es erneut.",
+      "request_needs_admin": "Diese Staffel muss vom Administrator neu gestartet werden."
     }
   },
   "sse": {
@@ -2381,14 +2387,20 @@
         "processing": "Unterwegs",
         "available": "Verfügbar",
         "failed": "Hat nicht geklappt",
-        "removed": "Nicht mehr verfügbar"
+        "removed": "Nicht mehr verfügbar",
+        "partial": "Teilweise verfügbar"
       },
       "cancel": "Anfrage für {title} zurückziehen",
       "cancelHint": "Entfernt die Anfrage aus Ihrer Liste.",
       "confirmTitle": "Anfrage für „{title}“ abbrechen?",
       "confirmQuestion": "Diese Anfrage abbrechen?",
       "confirmYes": "Anfrage abbrechen",
-      "confirmNo": "Behalten"
+      "confirmNo": "Behalten",
+      "progress": {
+        "seasons": "{n}/{total} Staffeln",
+        "episodes": "{n}/{total} Folgen"
+      },
+      "seasons": "Staffeln {n}"
     },
     "actions": {
       "removedFromList": "Aus „Meine Liste“ entfernt",
@@ -2402,6 +2414,7 @@
       "open": "Seite öffnen",
       "request": "Anfragen",
       "confirmRequestMovie": "Diesen Film anfragen?",
+      "confirmRequestSeries": "Diese Serie anfragen?",
       "addToList": "Zu meiner Liste",
       "inList": "In meiner Liste",
       "watched": "Gesehen",
@@ -2888,7 +2901,10 @@
     "missing": {
       "count": "{n} Folge fehlt|{n} Folgen fehlen",
       "airsOn": "am {date}",
-      "upcoming": "{n} kommende Folge|{n} kommende Folgen"
+      "upcoming": "{n} kommende Folge|{n} kommende Folgen",
+      "search": "Erneut suchen",
+      "searching": "Suche gestartet",
+      "searchLaunched": "Suche gestartet. Wird eine Version gefunden, erscheint sie hier."
     },
     "reload": "Seite neu laden",
     "upNext": "Als Nächstes",
@@ -3542,7 +3558,6 @@
       "COOKIE_SECURE": "Über HTTPS ausgeliefert (sichere Cookies)",
       "PLAYER_ENABLED": "Integrierter Player",
       "PLAYER_SERVER_FALLBACK": "Dateien, die der Browser nicht abspielt, an Jellyfin übergeben",
-      "FLUID_SWITCH": "Langsame Verbindung: ohne Unterbrechung des Films zu einer leichteren Version und zurück wechseln (Beta)",
       "OFFLINE_DOWNLOADS": "Offline-Downloads in der App",
       "OFFLINE_DOWNLOADS_FOR_EVERYONE": "Offline-Downloads für alle Konten (sonst nur Administratoren)",
       "BOOKS_ENABLED": "Bücher: die EPUB-Dateien von Jellyfin und ein Lesemodus in der App (Beta)",
@@ -3801,7 +3816,8 @@
       "title": "Zum Anfang der Szene",
       "why": "Beim Fortsetzen eines Titels nach einigen Stunden würde es für einige Sekunden anbieten, zum Anfang der aktuellen Szene zurückzuspringen. Experimentell: Szenenanfänge sind noch nicht zuverlässig genug, lassen Sie es aus."
     },
-    "labBeta": "Lab-Beta"
+    "labBeta": "Lab-Beta",
+    "adaptiveQuality": "Die Anpassung der Qualität an die Verbindung hängt davon ab. Jellyfin muss dem Konto außerdem die Videoumwandlung erlauben."
   },
   "xrayScan": {
     "nav": "Darsteller im Bild",
@@ -4676,6 +4692,8 @@
       "planTitle": "Alles, was mit „{title}“ verschwindet",
       "freed": "Freigegebener Platz (geschätzt)",
       "files": "Bibliotheksdateien",
+      "fileSize": "Dateigröße",
+      "retained": "Weitere Verknüpfungen zu diesen Dateien belegen weiterhin {size} auf dem Datenträger.",
       "torrents": "Torrents, Cross-Seeds inklusive",
       "step": {
         "qbit": "qBittorrent: {n} Torrent samt Dateien entfernt|qBittorrent: {n} Torrents samt Dateien entfernt",
@@ -4722,78 +4740,11 @@
       "requestedBy": "angefragt von {who}"
     }
   },
-  "mseLab": {
-    "intro": "Der Film wechselt zu einem leichteren Video, dann zu einem noch leichteren und zurück zum Original, ohne dass die Seite neu lädt. Drei Arten werden nacheinander ausprobiert. In Ihrem Konto wird nichts vermerkt.",
-    "how": "Unter 3 Minuten, mit Ton. Lassen Sie den Bildschirm an und die Seite im Vordergrund; die Messwerte werden automatisch gespeichert.",
-    "run": "Test starten",
-    "opening": "Normale Wiedergabe vor dem Wechsel…",
-    "m_fresh": "1 · Kurze Unterbrechung",
-    "m_picture": "2 · Ohne Unterbrechung, nur das Bild wechselt",
-    "m_sound": "3 · Ohne Unterbrechung, Bild und Ton wechseln",
-    "to_high": "Zum leichteren Video",
-    "to_low": "Zum leichtesten",
-    "to_original": "Zurück zum Original",
-    "cut": ": {n} s ohne neues Bild",
-    "skipped": "Nicht getestet: Die vorgesehene Zeit war abgelaufen.",
-    "e_timeout": "kein Bild in der vorgesehenen Zeit",
-    "e_direct": "dieser Film braucht keine leichtere Version",
-    "e_hidden": "die Seite blieb nicht im Vordergrund",
-    "e_stop": "angehalten",
-    "stop": "Anhalten",
-    "failed": "Fehlgeschlagen: {why}"
-  },
-  "switchLab": {
-    "intro": "Ist die Verbindung zu langsam, wechselt das iPhone zu einem leichteren Video und die Seite lädt neu. Dieses Labor wiederholt den Wechsel auf vier Arten mit einem echten Film und misst die Wartezeit. In Ihrem Konto wird nichts vermerkt: weder Position noch gesehener Film.",
-    "notSafari": "Diese Versuche gelten nur auf einem iPhone, einem iPad oder in Safari auf dem Mac. Hier nimmt das leichtere Video einen anderen Weg.",
-    "how1": "Wählen Sie einen Film und eine Stelle weit nach dem Anfang.",
-    "how2": "Tippen Sie auf „Alle vier vergleichen“. Rechnen Sie mit etwa 3 Minuten; die Seite lädt mehrmals von selbst neu, ohne Ton.",
-    "how3": "Lassen Sie den Bildschirm an und die Seite im Vordergrund. Zwei- bis dreimal wiederholen: Die Reihenfolge wechselt jedes Mal.",
-    "quality": "Leichteres Video",
-    "prewarm": "Leichteres Video im Voraus vorbereiten",
-    "prewarmHint": "So macht es die App, wenn die Zeit reicht. Auch einmal ohne versuchen.",
-    "runAll": "Alle vier vergleichen",
-    "runOne": "Ein einzelner Versuch",
-    "stop": "Anhalten",
-    "clear": "Ergebnisse löschen",
-    "storage": "Der Speicher dieser Seite ist gesperrt (privates Surfen?): Der Versuch übersteht das Neuladen nicht.",
-    "v_now": "Heute",
-    "v_a": "A · Start in der Liste angegeben",
-    "v_b": "B · Ohne die 3 s Wartezeit",
-    "v_ab": "A + B · Beides",
-    "s_native": "Normale Wiedergabe vor dem Wechsel…",
-    "s_server": "Wechsel zum leichteren Video…",
-    "s_rest": "Pause vor dem nächsten Versuch…",
-    "left": "noch {n} Versuch|noch {n} Versuche",
-    "tap": "Video antippen, um es zu starten",
-    "summary": "Vergleich",
-    "summaryHint": "Mittlerer Wert der gelungenen Versuche, ab der Entscheidung zum Wechsel.",
-    "exact": "An der richtigen Stelle",
-    "first": "Erstes Bild",
-    "landing": "Abweichung bei Ankunft",
-    "tries": "Versuche",
-    "details": "Jeder Versuch",
-    "seconds": "{n} s",
-    "segments": "Angeforderte Stücke",
-    "fromZero": "Hat zuerst den Filmanfang geladen",
-    "backs": "{n} Rücksprung|{n} Rücksprünge",
-    "straight": "Ging direkt dorthin",
-    "redoHidden": "Wiederholen: Die Seite blieb nicht im Vordergrund.",
-    "redoTap": "Wiederholen: Das Video musste angetippt werden.",
-    "redoNative": "Dieser Film lief vor dem Wechsel nicht normal: Der Versuch sagt nichts über B aus.",
-    "prewarmMissed": "Die Vorbereitung war nicht rechtzeitig fertig.",
-    "failed": "Fehlgeschlagen: {why}",
-    "e_timeout": "kein Bild nach 45 Sekunden",
-    "e_frozen": "das Bild kam, aber der Film lief nicht weiter",
-    "e_media": "Safari hat das Video abgelehnt ({code})",
-    "e_direct": "dieser Film braucht keine leichtere Fassung"
-  },
   "lab": {
     "open": "Labor öffnen",
     "title": "Labor",
     "tests": "Tests",
     "tab_faible": "Schwache Verbindung",
-    "tab_source": "Ohne Neuladen",
-    "tab_bascule": "Mit Neuladen",
     "tab_autres": "Weitere Tests",
     "weakIntro": "Ein echter Film, im echten Player, mit gebremster Verbindung. Während der Wiedergabe zeigt ein Feld die Verbindung und die Qualität im Bild, mit einer Taste zum Wiederherstellen.",
     "link": "Verbindung",
@@ -4811,9 +4762,6 @@
     "notRecorded": "In den ersten zehn Minuten wird in Ihrem Konto nichts vermerkt. Beim Schließen des Films ist die Verbindung wieder normal.",
     "originalQuality": "Ihre Qualität steht auf „Original“: Der Player macht das Video nie leichter, der Test würde nichts zeigen.",
     "setAuto": "Auf „Automatisch“ umstellen",
-    "everywhere": "Für eine Serie oder einen Film aus dem Kino: derselbe Test, zwei Stunden lang in diesem Tab eingeschaltet.",
-    "everywhereStart": "Für das ganze Kino einschalten",
-    "everywhereOn": "Test in diesem Tab eingeschaltet, höchstens zwei Stunden: Jeder geöffnete Film und jede Folge folgt ihm.",
     "picture": "Bild",
     "realLink": "normal",
     "goodLink": "gut, fällt gleich",
@@ -4826,7 +4774,6 @@
     "film": "Film",
     "position": "Stelle im Film: {time}",
     "mbps": "{n} Mbit/s",
-    "stopTrial": "Ausschalten",
     "original": "Originalqualität",
     "light": "leichteres Video",
     "soon": "In 3 Sekunden: {to}",

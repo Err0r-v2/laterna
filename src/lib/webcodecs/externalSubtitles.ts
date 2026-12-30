@@ -1,4 +1,5 @@
-import { simultaneousText, stripSubtitleMarkup } from "./subtitleMarkup";
+import { withCode } from "./errorCode";
+import { decodeCueEntities, simultaneousText, stripSubtitleMarkup } from "./subtitleMarkup";
 import type { SubtitleCue } from "./subtitleMarkup";
 import type { PlayerTrack } from "./playerTrack";
 
@@ -79,6 +80,9 @@ const TIMING = /(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{2
  */
 const LOOSE_BREAK = /\n[ \t]+\n(?=(?:\d+[ \t]*\n)?(?:\d+:)?\d{2}:\d{2}[.,]\d{1,3}[ \t]*-->)/g;
 
+/** Le réglage écrit par `toWebVtt` pour une réplique voulue en haut de l'image, rendu ici à sa forme d'origine. */
+export const TOP_CUE_SETTING = "line:5%";
+
 function seconds(h: string | undefined, m: string, s: string, fraction: string): number {
   // A cue may be written with one, two or three decimals; ".5" is half a second, not five
   // milliseconds, so the fraction is scaled by its own length rather than assumed to be three.
@@ -98,26 +102,6 @@ function plainText(lines: string[]): string {
   return decodeCueEntities(stripSubtitleMarkup(lines.join("\n"))).trim();
 }
 
-const NAMED_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", lrm: "\u200e", rlm: "\u200f" };
-
-/**
- * Les échappements du WebVTT, rendus en caractères. Jellyfin convertit chaque fichier à côté du film
- * en WebVTT et y échappe `&`, `<` et `>` comme la norme le demande ; le lecteur, qui dessine ses lignes
- * lui-même, les affichait tels quels — « Town &amp; Country » (*Midnight in the Garden of Good and
- * Evil*), et sur *Demon Slayer* des « &lt;couleur de police=" » (chasse du 18/11/2026). Un `<track>`
- * du navigateur les décode de lui-même ; ici, c'est à nous. Une entité inconnue reste telle quelle.
- */
-export function decodeCueEntities(text: string): string {
-  if (!text.includes("&")) return text;
-  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,6});/gi, (whole, name: string) => {
-    if (name[0] === "#") {
-      const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return NAMED_ENTITIES[name.toLowerCase()] ?? whole;
-  });
-}
-
 /**
  * WebVTT and SubRip, which differ here only in the comma of a timestamp and a header line.
  *
@@ -135,7 +119,8 @@ export function parseSubtitles(text: string): SubtitleCue[] {
     if (at === -1) continue; // the WEBVTT header, a NOTE, a STYLE block, or a numbering line alone
 
     const [, h1, m1, s1, f1, h2, m2, s2, f2] = TIMING.exec(lines[at])!;
-    const body = plainText(lines.slice(at + 1));
+    const words = plainText(lines.slice(at + 1));
+    const body = words && lines[at].endsWith(` ${TOP_CUE_SETTING}`) ? `{\\an8}${words}` : words;
     if (!body) continue;
 
     cues.push({
@@ -161,7 +146,7 @@ export class ExternalSubtitleTrack {
 
   static async load(source: ExternalSubtitleSource, signal?: AbortSignal): Promise<ExternalSubtitleTrack> {
     const res = await fetch(source.url, { signal });
-    if (!res.ok) throw new Error(`sous-titres indisponibles (${res.status})`);
+    if (!res.ok) throw withCode("server-refused", new Error(`sous-titres indisponibles (${res.status})`));
     return new ExternalSubtitleTrack(source.id, parseSubtitles(await res.text()));
   }
 

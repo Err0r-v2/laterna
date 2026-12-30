@@ -33,6 +33,11 @@ export interface MissingSeason {
   episodes: MissingEpisode[];
   /** Au moins un épisode diffusé et absent : la saison entière vaut la peine d'être demandée. */
   requestable: boolean;
+  /**
+   * Une recherche peut y trouver quelque chose : un épisode diffusé, suivi, et pas déjà en route. Sonarr passe
+   * les épisodes non suivis sous silence, et une recherche qui ne porte sur rien passerait pour ratée (§215).
+   */
+  searchable: boolean;
 }
 
 export interface MissingPayload {
@@ -85,6 +90,10 @@ export async function GET(req: NextRequest, props: { params: Promise<{ sonarrId:
       sonarrQueue(seriesId).catch(() => []),
     ]);
 
+    // Une série non suivie ne se cherche pas, même par ses épisodes suivis. Sans réponse, on la croit suivie.
+    const followed = (await cachedSeries().catch(() => [])).find((s) => s.id === seriesId)?.monitored !== false;
+    const monitored = new Set(episodes.filter((ep) => ep.monitored).map((ep) => ep.id));
+
     const bySeason = new Map<number, MissingEpisode[]>();
     for (const ep of episodes) {
       if (ep.hasFile || ep.seasonNumber === 0) continue;
@@ -107,6 +116,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ sonarrId:
         seasonNumber,
         episodes: eps.sort((a, b) => a.episodeNumber - b.episodeNumber),
         requestable: eps.some((e) => e.released),
+        searchable: followed && eps.some((e) => e.released && e.downloading == null && monitored.has(e.id)),
       }))
       .sort((a, b) => a.seasonNumber - b.seasonNumber);
 

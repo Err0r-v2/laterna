@@ -371,6 +371,23 @@ describe("la reconstruction PCE demande d'abord si elle peut encore reconstruire
   });
 });
 
+describe("une image acceptée et jamais gardée (§216)", () => {
+  const refuse = () => (probes[probes.length - 1].onError as (m: string, k?: string, f?: unknown, c?: string) => void)("Le navigateur accepte l'image et n'en garde rien.", "playback", undefined, "image-not-kept");
+
+  it("en plein film : le serveur en H.264, là où en était le film, sans reconstruction", async () => {
+    mount();
+    await ready();
+    await playFrom(118, 121);
+    remux.position = 121;
+    act(refuse);
+    await waitFor(() => expect(onFallback).toHaveBeenCalledTimes(1));
+    expect(onFallback.mock.calls[0][1]).toMatchObject({ videoH264Only: true });
+    expect((onFallback.mock.calls[0][1] as { resumeAt: number }).resumeAt).toBeCloseTo(121, 0);
+    expect(logged("rebuild")).toHaveLength(0);
+    expect(logged("fallback")[0].fields).toMatchObject({ code: "image-not-kept" });
+  });
+});
+
 describe("une source reprise par WebKit (§206)", () => {
   const REOPENED = "source perdue (MediaSource open, readyState 0, réseau 2)";
   /** La source reprise : l'élément est à zéro, le pipeline suivant est neuf. */

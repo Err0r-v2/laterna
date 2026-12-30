@@ -91,7 +91,7 @@ features that depend on them (downloads, requests, missing episodes) are simply 
 | `TMDB_API_KEY` | — | Free key from themoviedb.org → Settings → API. **Required**: posters, synopses, cast, suggestions. |
 | `RADARR_URL` | `http://radarr:7878` | Radarr's address. Optional: movie management (additions, downloads, quality). |
 | `RADARR_API_KEY` | — | Radarr → Settings → General → API Key. |
-| `LIBRARY_HOOK_TOKEN` | — | Optional. Opens `POST /api/hooks/library` (`Authorization: Bearer …`): call it after an import so new titles show at once on open screens. Unset, the route answers 404. |
+| `LIBRARY_HOOK_TOKEN` | — | Optional. Opens `POST /api/hooks/library` (`Authorization: Bearer …`): call it after an import to refresh the catalogue on open screens. Unset, the route answers 404. |
 | `RADARR_QUALITY_PROFILE` | first profile Radarr lists | Quality profile given to films added from the app (its numeric ID). Easier to pick from the list in the app. |
 | `SONARR_URL` | `http://sonarr:8989` | Sonarr's address. Optional: series management (additions, downloads, missing episodes). |
 | `SONARR_API_KEY` | — | Sonarr → Settings → General → API Key. |
@@ -159,8 +159,7 @@ Set in the app: **Management → Configuration → Playback**. Applied without a
 | Variable | Default | Role |
 |---|---|---|
 | `PLAYER_ENABLED` | `true` | Films play inside Laterna. The browser reads the file and plays it natively: the server only serves bytes. `false` removes in-app playback; the *Open in Jellyfin* links remain. |
-| `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and casting and the lighter version for slow connections are not offered. |
-| `FLUID_SWITCH` | `admins` | Who gets the change of quality without stopping the film on a slow connection (beta): `off`, `admins` or `tous` (everyone). The other accounts keep the lighter version too, with an interruption at each change. |
+| `PLAYER_SERVER_FALLBACK` | `true` | A file the browser cannot play is handed to Jellyfin, which converts it if it must. `false` guarantees no playback ever starts a transcode: such files show a playback error, and neither casting nor the adaptation of the quality to the connection is offered. That adaptation also needs Jellyfin to allow the account to transcode video. |
 
 ## Casting and offline
 
@@ -273,7 +272,7 @@ Deployment** shows each one with the line to copy. Recreate the container after 
 | Variable | Default | Role |
 |---|---|---|
 | `TZ` | the container's (UTC) | Time zone for logs and scheduled tasks, e.g. `Europe/Paris`. Times shown in the app follow each viewer's device. |
-| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup) and dialogue search. |
+| `MEDIA_ROOT` | `/mnt/media/video` | Where the media folder is mounted **inside the container**, read-only. Used by Management (Statistics, the storage card, the library check, Cleanup), dialogue search, and text subtitles read straight from MKV files; without the mount, Jellyfin extracts those subtitles. |
 | `MOVIES_PATH` | `$MEDIA_ROOT/movies` | Films folder, inside the container — the container's view of Radarr's root folder for films. Only if your layout differs. Dialogue search reads each film at `MOVIES_PATH/<film folder>/<file>` as Radarr names them, never seeds or downloads. |
 | `TV_PATH` | `$MEDIA_ROOT/tv` | Series folder. |
 | `SEEDS_PATH` | `$MEDIA_ROOT/downloads/seeds` | Downloads kept for seeding. |

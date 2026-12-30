@@ -1,3 +1,4 @@
+import { errorCode, withCode, type ErrorCode } from "./errorCode";
 import { noteFetchRetrying, noteFetchSettled } from "@/lib/networkTrouble";
 import { simulateRequestGate, simulateTransfer, simulatorActive } from "@/lib/linkSimulator";
 import { noteUnauthorized, SESSION_EXPIRED_HEADER } from "@/lib/sessionExpired";
@@ -274,8 +275,10 @@ const OFFLINE_PATIENCE_MS = 60_000;
  */
 export class NetworkUnavailable extends Error {
   readonly network = true;
-  constructor(message: string) {
+  /** `code` : le serveur a répondu et refusé, ce que le moteur traite comme une coupure mais que l'hôte peut vouloir savoir. */
+  constructor(message: string, code: ErrorCode = "network") {
     super(message);
+    withCode(code, this);
     this.name = "NetworkUnavailable";
   }
 }
@@ -401,6 +404,7 @@ export class SessionEnded extends Error {
   constructor() {
     super("Session expirée");
     this.name = "SessionEnded";
+    withCode("session-ended", this);
   }
 }
 
@@ -409,6 +413,7 @@ class FileGone extends Error {
   constructor(status: number) {
     super(`Le serveur a refusé la plage demandée (statut ${status}).`);
     this.name = "FileGone";
+    withCode("file-missing", this);
   }
 }
 
@@ -422,6 +427,7 @@ export class FileReplaced extends Error {
   constructor() {
     super("Le fichier a été remplacé depuis sa copie sur l'appareil.");
     this.name = "FileReplaced";
+    withCode("file-changed", this);
   }
 }
 
@@ -434,6 +440,7 @@ export class ReadAbandoned extends Error {
   constructor() {
     super("lecture abandonnée pour un saut");
     this.name = "ReadAbandoned";
+    withCode("aborted", this);
   }
 }
 
@@ -833,7 +840,8 @@ export class HttpByteSource implements ByteSource {
     const contentRange = probe.headers.get("Content-Range");
     const total = contentRange ? Number(contentRange.split("/")[1]) : NaN;
     if (!Number.isFinite(total) || total <= 0) {
-      throw new Error("Le serveur ne fournit pas la taille du fichier (Content-Range absent).");
+      const code = probe.status === 404 || probe.status === 410 ? "file-missing" : probe.status >= 400 ? "server-refused" : "range-unsupported";
+      throw withCode(code, new Error("Le serveur ne fournit pas la taille du fichier (Content-Range absent)."));
     }
     return HttpByteSource.warmed(url, total);
   }
@@ -927,12 +935,12 @@ export class HttpByteSource implements ByteSource {
          * au retour du réseau). Les tentatives restantes ne feraient qu'échouer à leur tour.
          */
         if (await waitForNetwork(own)) {
-          if (this.controller.signal.aborted) throw last ?? new Error("lecture annulée");
+          if (this.controller.signal.aborted) throw last ?? withCode("aborted", new Error("lecture annulée"));
           if (own.aborted) throw new ReadAbandoned();
           break;
         }
         await backoff(FETCH_BACKOFF_MS[attempt - 1] ?? 1500, own);
-        if (this.controller.signal.aborted) throw last ?? new Error("lecture annulée");
+        if (this.controller.signal.aborted) throw last ?? withCode("aborted", new Error("lecture annulée"));
         if (own.aborted) throw new ReadAbandoned();
       }
       // Cette tentative-ci peut être coupée seule, sans abandonner le morceau : c'est ce que fait
@@ -979,7 +987,7 @@ export class HttpByteSource implements ByteSource {
         // 206 is the expected answer; a 200 means the server ignored the Range and sent the whole
         // file, which for a 40 GB movie must not be treated as a successful chunk read.
         if (res.status === 200) {
-          throw new Error("Le serveur n'honore pas les requêtes de plage (statut 200).");
+          throw withCode("range-unsupported", new Error("Le serveur n'honore pas les requêtes de plage (statut 200)."));
         }
         /**
          * La session de connexion a expiré pendant le film : ni le réseau, ni le serveur de médias.
@@ -997,9 +1005,9 @@ export class HttpByteSource implements ByteSource {
         // remplacé plus petit sous la même adresse), dont le dernier morceau tombe au-delà de la vraie
         // fin. Le redemander n'y changera rien : il était pris pour une panne réseau, redemandé quatre
         // fois en 2,3 s sous « Connexion perdue ou instable… » (chasse du 18/11/2026).
-        if (res.status === 416) throw new Error("La plage demandée est hors du fichier (statut 416).");
+        if (res.status === 416) throw withCode("file-changed", new Error("La plage demandée est hors du fichier (statut 416)."));
         if (res.status === 404 || res.status === 410) throw new FileGone(res.status);
-        if (res.status !== 206) throw new Error(`Le serveur a refusé la plage demandée (statut ${res.status}).`);
+        if (res.status !== 206) throw withCode("server-refused", new Error(`Le serveur a refusé la plage demandée (statut ${res.status}).`));
         this.checkTotal(res);
         const headersAt = performance.now();
         metered?.headers();
@@ -1069,7 +1077,8 @@ export class HttpByteSource implements ByteSource {
     // « Connexion perdue », sur une connexion qui marche. Tel quel, l'hôte passe au lecteur serveur.
     if (gone && last instanceof FileGone) throw last;
     throw new NetworkUnavailable(
-      last instanceof Error ? `Plage inaccessible : ${last.message}` : "Plage inaccessible."
+      last instanceof Error ? `Plage inaccessible : ${last.message}` : "Plage inaccessible.",
+      errorCode(last, "network")
     );
   }
 

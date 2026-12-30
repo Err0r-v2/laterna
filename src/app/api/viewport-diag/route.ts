@@ -23,7 +23,9 @@ const SNAPSHOT_FIELDS = ["inner", "outer", "width", "vv", "vvTop", "client", "sh
 /** Les mesures en pixels d'une ligne `clavier`. */
 const KEYBOARD_NUMBERS = ["inner", "outer", "innerW", "client", "vv", "vvTop", "vvPageTop", "baseline", "scrollY", "screenW", "screenH", "layerTop", "panelTop", "panelBottom", "inputTop", "inputBottom"] as const;
 const DECISIONS = new Set(["rien", "coincée", "champ", "film"]);
-const TRIGGERS = new Set(["retour", "pageshow", "redimensionné", "clavier fermé"]);
+const TRIGGERS = new Set(["retour", "pageshow", "redimensionné", "clavier fermé", "remise"]);
+/** Ce qui a précédé le retour d'une fenêtre nulle (`viewportWatch.ts`). */
+const LAST_EVENTS = new Set(["pause", "play", "blur", "focus", "resize"]);
 
 /** Le relevé « À l'écran » (`kind: "xray-ui"`, 10.29.1) : ses évènements, ses raisons de fermer, ses champs. */
 const XRAY_UI_EVENTS = new Set(["row", "tap", "open", "close"]);
@@ -297,6 +299,11 @@ export async function POST(req: NextRequest) {
     decision: typeof body.decision === "string" && DECISIONS.has(body.decision) ? body.decision : null,
     best: px(body.best),
     before: snapshotOf(body.before),
+    // L'essai du 29/12/2026 sur la fenêtre nulle : `viewport-fit` a-t-il pu être changé, et la fenêtre après.
+    ...(typeof body.refit === "boolean" ? { refit: body.refit, after: snapshotOf(body.after) } : {}),
+    ...(body.trigger === "remise"
+      ? { lasted: px(body.lasted), last: typeof body.last === "string" && LAST_EVENTS.has(body.last) ? body.last : null, lastAgo: px(body.lastAgo) }
+      : {}),
     // La remise à l'origine à l'essai (18/11/2026, `viewportWatch.ts`) : la mesure d'après, et si elle a réparé.
     ...(body.repair === "scrollTo" ? { repair: "scrollTo", after: snapshotOf(body.after), fixed: body.fixed === true } : {}),
     screen: str(body.screen, 20),

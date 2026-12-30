@@ -36,7 +36,7 @@ PLANT=()
 if [ -n "${EPUB:-}" ]; then PLANT=(-v "$EPUB:/piege.epub:ro" -e EPUB=/piege.epub); fi
 
 set +e
-docker run --rm --name "$PREFIX-securite-pw" --network host --ipc host \
+docker run --rm --name "$PREFIX-securite-pw" --network host --shm-size 2g \
   -v "$WORK/pw/node_modules:/w/node_modules:ro" -v "$HERE:/tool:ro" -v "$CREDS:/creds.txt:ro" -v "$RAW:/raw.xhtml:ro" -v "$OUT:/out" \
   "${PLANT[@]}" -e MODES="${MODES:-page,cadre}" \
   -e BASE="$BASE" -e BOOK="${BOOK:-}" -e CREDS=/creds.txt -e RAW=/raw.xhtml -e SPY="http://127.0.0.1:$SPY_PORT" -e OUT=/out \

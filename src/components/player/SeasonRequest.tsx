@@ -7,7 +7,7 @@ import { fetcher } from "@/lib/swr";
 import { RequestFlowModal } from "@/components/RequestFlowModal";
 import { useT } from "@/components/TranslationProvider";
 import { refreshWatchlistViews } from "@/lib/watchlistCache";
-import { seasonCovered } from "@/lib/requestSeasons";
+import { hasRequestable } from "@/lib/seasonPlan";
 import { useRole } from "@/lib/useRole";
 import { MENU_BADGE, MENU_ROW, MENU_ROW_INACTIVE } from "@/components/cinema/detailMenu";
 import type { SeasonInfo } from "@/app/api/jellyseerr/media/route";
@@ -39,7 +39,7 @@ export function useSeasonRequest(target: { tmdbId: number; title: string; year?:
   );
 
   return {
-    available: (data?.seasons ?? []).some((season) => !seasonCovered(season.status)),
+    available: hasRequestable(data?.seasons),
     open: open && target !== null,
     ask: () => setOpen(true),
     sheet: open && target && (

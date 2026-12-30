@@ -128,7 +128,6 @@ type RemovalState =
 
 function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemoved: () => void }) {
   const size = useSize();
-  const fr = useLocale().locale.startsWith("fr");
   const [state, setState] = useState<RemovalState>({ step: "idle" });
   const [showFiles, setShowFiles] = useState(false);
 
@@ -213,15 +212,14 @@ function RemovalBox({ title, t, onRemoved }: { title: TriTitle; t: TFn; onRemove
           <p className="text-lg font-semibold text-white">{plan.libraryFiles.length}</p>
         </div>
         <div className="rounded-lg bg-white/4 px-3 py-2">
-          <p className="text-xs text-subtle">{plan.torrents.length ? t("tri.remove.torrents") : fr ? "Taille des fichiers" : "File size"}</p>
+          <p className="text-xs text-subtle">{plan.torrents.length ? t("tri.remove.torrents") : t("tri.remove.fileSize")}</p>
           <p className="text-lg font-semibold text-white">{plan.torrents.length || size(plan.libraryFiles.reduce((sum, f) => sum + f.sizeBytes, 0))}</p>
         </div>
       </div>
 
       {!!plan.retainedBytes && (
         <p className="text-sm text-warning">
-          {fr ? `${size(plan.retainedBytes)} resteront sur le disque car un autre lien vers ces fichiers existe ailleurs.`
-            : `${size(plan.retainedBytes)} will remain on disk because these files are also linked elsewhere.`}
+          {t("tri.remove.retained", { size: size(plan.retainedBytes) })}
         </p>
       )}
       <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">

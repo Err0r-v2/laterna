@@ -202,6 +202,8 @@ interface PlayerControlsProps {
    * chargement : les boutons du centre disparaissaient sous une roue.
    */
   resuming?: boolean;
+  /** Une piste audio choisie est en route, le film continue avec l'ancienne : le fil du haut et l'anneau, rien d'autre. */
+  trackChanging?: boolean;
   /**
    * L'ouverture de la lecture couvre encore l'écran, ou le premier départ n'a pas dépassé sa grâce
    * (DECISIONS.md §60) : ni roue ni fil. Ils montaient sur l'événement `waiting` de l'élément, sans
@@ -371,6 +373,7 @@ export function PlayerControls({
   hidden,
   loading,
   resuming = false,
+  trackChanging = false,
   openingQuiet = false,
   introSkip,
   recapSkip = null,
@@ -1294,11 +1297,11 @@ export function PlayerControls({
       {/* Une reprise n'a que le fil (en paysage, voir globals.css) et l'anneau du bouton lecture :
           ni roue au centre, ni boutons retirés. Le fil d'une reprise n'apparaît qu'après un
           instant (`player-wait-late`), pour qu'une reprise immédiate ne fasse rien clignoter. */}
-      {(loading || buffering || resuming) && !openingQuiet && !skipGrace && (
+      {(loading || buffering || resuming || trackChanging) && !openingQuiet && !skipGrace && (
         <>
           <div
             className={`player-wait-thread pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-white/10 ${
-              resuming && !loading && !buffering ? "player-wait-late" : ""
+              (resuming || trackChanging) && !loading && !buffering ? "player-wait-late" : ""
             }`}
           >
             <div className="player-loading-line h-full w-full bg-accent-500" />
@@ -1505,7 +1508,7 @@ export function PlayerControls({
             >
               {shownPlaying ? <Pause size={30} fill="currentColor" strokeWidth={0} /> : <Play size={30} fill="currentColor" strokeWidth={0} className="translate-x-[2px]" />}
               {/* La reprise en cours : un anneau qui tourne autour du bouton, qui reste touchable. */}
-              {(resuming || (skipBurst && !skipGrace && (loading || buffering))) && <span className="player-resume-ring" aria-hidden data-player-resuming="" />}
+              {(resuming || trackChanging || (skipBurst && !skipGrace && (loading || buffering))) && <span className="player-resume-ring" aria-hidden data-player-resuming="" />}
             </button>
             <button
               data-player-nav="skip-fwd"

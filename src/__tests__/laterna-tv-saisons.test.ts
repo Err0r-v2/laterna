@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { MANY_SEASONS, seasonCovered } from "@/lib/requestSeasons";
+import { hasRequestable, type SeasonState } from "@/lib/seasonPlan";
 
 /** Sur la TV, une série se demande saison par saison (§215) : absente, puis déjà dans la bibliothèque. */
 const source = readFileSync("public/tv/app.js", "utf8");
@@ -14,7 +14,10 @@ const focused = () => document.activeElement?.textContent;
 
 it("demande les saisons cochées, et rien d'autre", async () => {
   const sent: unknown[] = [];
-  const status: Record<number, (number | null)[]> = { 777: [null, null, null], 5: [5, null] };
+  const states: Record<number, SeasonState[]> = {
+    777: ["requestable", "requestable", "requestable"],
+    5: ["available", "requestable", "searching", "downloading", "partial", "upcoming", "requested"],
+  };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const at = new URL(url, "http://tv");
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
@@ -26,14 +29,16 @@ it("demande les saisons cochées, et rien d'autre", async () => {
     if (url === "/api/player/requests") {
       const body = JSON.parse(String(init!.body));
       sent.push(body);
-      body.seasons.forEach((n: number) => { status[body.tmdbId][n - 1] = 3; });
-      return Response.json({ ok: true });
+      const missed = sent.length === 1 ? [3] : [];
+      const seasons = body.seasons.filter((n: number) => !missed.includes(n));
+      seasons.forEach((n: number) => { states[body.tmdbId][n - 1] = "requested"; });
+      return Response.json({ seasons, missed });
     }
     if (at.pathname === "/api/jellyseerr/media") return Response.json({
-      status: 1, seasons: status[Number(at.searchParams.get("tmdbId"))].map((s, i) => ({ seasonNumber: i + 1, name: "", episodeCount: 8, status: s })),
+      status: 1, seasons: states[Number(at.searchParams.get("tmdbId"))].map((s, i) => ({ seasonNumber: i + 1, name: "", episodeCount: 8, state: s })),
     });
     if (url === "/api/player/title/series/777") return Response.json({
-      tmdbId: 777, title: "Absente", genres: [], libraryId: null, downloading: null, requestState: status[777].includes(3) ? "processing" : null,
+      tmdbId: 777, title: "Absente", genres: [], libraryId: null, downloading: null, requestState: states[777].includes("requested") ? "processing" : null,
     });
     if (url === "/api/cinema/series/b/episodes") return Response.json({ seasons: [], nextEpisode: null });
     return Response.json({ ok: true });
@@ -69,6 +74,11 @@ it("demande les saisons cochées, et rien d'autre", async () => {
   expect(advice.hidden).toBe(true);
   await press(OK);
   expect(sent).toEqual([{ type: "series", tmdbId: 777, seasons: [1, 3] }]);
+  expect(document.querySelector("#about small")).toHaveTextContent("Saisons non envoyées : 3");
+  expect(document.querySelectorAll("#pick button")).toHaveLength(2);
+  expect(document.querySelectorAll('#pick [aria-checked="true"]')).toHaveLength(0);
+  await press(RIGHT, DOWN, OK, LEFT, OK);
+  expect(sent[1]).toEqual({ type: "series", tmdbId: 777, seasons: [3] });
   expect(document.querySelector("#about small")).toHaveTextContent("Demande envoyée");
   expect(document.querySelectorAll("#pick button")).toHaveLength(1);
   expect(focused()).toBe("Retour");
@@ -90,16 +100,21 @@ it("demande les saisons cochées, et rien d'autre", async () => {
   ask()!.click();
   await settle();
   expect(document.querySelector("#pick div")).toHaveTextContent("Saison 1Disponible");
+  expect(document.querySelectorAll("#pick button")).toHaveLength(1);
+  for (const text of ["Recherche en cours", "Téléchargement en cours", "En partie disponible", "À venir", "Déjà demandée"]) {
+    expect(document.querySelector("#pick")).toHaveTextContent(text);
+  }
   await press(OK, LEFT, OK, BACK);
-  expect(sent[1]).toEqual({ type: "series", tmdbId: 5, seasons: [2] });
+  expect(sent[2]).toEqual({ type: "series", tmdbId: 5, seasons: [2] });
   expect(document.querySelector("#name h1")).toHaveTextContent("Présente");
   expect(ask()).toBeNull();
   vi.unstubAllGlobals();
 });
 
 it("suit la règle du site pour ce qui reste à demander", () => {
-  expect(source).toContain(`const MANY_SEASONS = ${MANY_SEASONS};`);
   const line = source.split("\n").find(text => text.includes("const seasonLeft"))!;
   const left = new Function(`${line} return seasonLeft;`)();
-  for (const status of [null, undefined, 1, 2, 3, 4, 5, 6, 7]) expect(left({ status }), String(status)).toBe(!seasonCovered(status));
+  const states: SeasonState[] = ["available", "partial", "downloading", "searching", "requested", "upcoming", "requestable"];
+  for (const state of states) expect(left({ state })).toBe(hasRequestable([{ state }]));
+  expect(left({})).toBe(false);
 });

@@ -65,6 +65,15 @@ describe("un réglage de la Configuration", () => {
     expect(read()).toEqual(envRead);
   });
 
+  it("FLUID_SWITCH, retiré (§210), resté dans `.env` ou en base : ignoré, et le reste se règle encore", () => {
+    process.env.FLUID_SWITCH = "off";
+    store.writeOverride("FLUID_SWITCH", "off");
+    expect(setup.allSettingViews().map((v) => v.key)).not.toContain("FLUID_SWITCH");
+    expect(setup.saveSettings({ PLAYER_SERVER_FALLBACK: "false" }).errors).toEqual({});
+    expect(config.player.serverFallback).toBe(false);
+    delete process.env.FLUID_SWITCH;
+  });
+
   it("garde le repli vers le lecteur du serveur actif par défaut", () => {
     expect(config.player.serverFallback).toBe(true);
     expect(SETTINGS.find((s) => s.key === "PLAYER_SERVER_FALLBACK")).toMatchObject({ inApp: true, group: "playback", fallback: "true" });
