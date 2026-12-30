@@ -400,9 +400,8 @@ u { text-decoration: none }
 .row video { position: absolute; border-radius: inherit; visibility: hidden }
 .row [data-clip] video { visibility: visible }
 .browse .row [data-clip]:after { height: 34% }
-/* Ses sous-titres : le logo, ou le titre écrit, monte en petit pour leur laisser le bas. */
-.browse .row [data-captioned].selected .logo { top: 1.6vw; bottom: auto; max-width: 10vw; max-height: 4.4vw }
-.browse .row [data-captioned].selected label { top: 1.6vw; bottom: auto; font-size: 1.7vw }
+/* Ses sous-titres : le logo, ou le titre écrit, glisse en haut à gauche pour leur laisser le bas (`raiseName`). */
+.browse .row .selected .logo,.browse .row .selected label { transform-origin: 0 0; transition: transform .7s cubic-bezier(.4,0,.2,1) }
 .row [data-captioned] p { display: block; width: auto; max-width: none; margin: 0; position: absolute; z-index: 1; left: 0; right: 0; bottom: 1.3vw; text-align: center; font-weight: 500; line-height: 1.35; white-space: pre-line; pointer-events: none }
 .row [data-captioned] p span { padding: .1em .4em; border-radius: .25em; -webkit-box-decoration-break: clone }
 .browse .wide [data-captioned] p { bottom: 2.1vw }

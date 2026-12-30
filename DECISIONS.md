@@ -12576,11 +12576,15 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
   traductions automatiques, qu'il refuse à un serveur (429). Sur neuf bandes-annonces : six écrites à la main, une entendue, deux sans rien.
 - *Un seul appel* (`subtitles.ts`) : l'IA rend des répliques qui citent les numéros des morceaux d'origine, et l'heure vient d'eux, jamais
   d'elle. Des numéros en désordre ou la moitié du texte oubliée refusent le tout ; deux essais, puis dix minutes de silence.
+- *Ce qui est sûr se fait sans elle* (30/12/2026, sur les premiers vrais) : elle gardait les noms (« BATMAN: ») et collait des répliques
+  séparées par un silence, dont la fin s'affichait six secondes trop tôt. Bruits et noms s'ôtent donc avant, les silences lui sont marqués, et
+  une réplique qui en enjambe un se redemande une fois. Au-delà de 90 caractères, elle se montre en deux temps. `CUES_VERSION` refait les anciens.
 - *Payés une fois par vidéo et par langue*, gardés à côté d'elle (`<clé>.<langue>.json`), effacés avec elle. Une vidéo sans sous-titres le
   note trente jours. À l'arrivée d'un titre, ils se préparent dans les langues déjà servies ici.
 - *La vidéo ne les attend pas* : route à part (`/subtitles`), toujours 200.
 - *Dessinés comme ceux des films.* Dans la bannière, seulement les rangées descendues, et à droite du titre. Sur la TV, le logo
-  monte en petit tant que joue une bande-annonce sous-titrée : il ne redescend pas entre deux répliques.
+  glisse en petit en haut à gauche dès qu'elle se lance, sans attendre la première réplique (`raiseName`), et y reste jusqu'à la
+  fin. Sans sous-titres, il ne bouge jamais ; la toute première fois, l'IA les préparant encore, il monte à leur arrivée.
 - *Chacun les coupe* : bouton du popup, Compte → sous « Affichage des sous-titres », profil sur la TV. Le réglage n'existe que si
   les bandes-annonces et leurs sous-titres sont allumés, clé comprise. Retenu sur l'appareil (`cine:trailer-subtitles`).
 

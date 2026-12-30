@@ -65,10 +65,13 @@ const cuesPath = (key: string, language: string) => join(TRAILERS_DIR, `${key}.$
 const EMPTY_FOR_MS = 30 * 86_400_000;
 
 /** Les sous-titres prêts d'une vidéo dans une langue ; `[]` : il n'y en a pas ; `null` : jamais cherchés. */
+/** À augmenter quand la façon de les préparer change : les anciens se refont à la lecture suivante. */
+const CUES_VERSION = 2;
+
 export async function readCues(key: string, language: string): Promise<TrailerCue[] | null> {
   try {
-    const { cues, at } = JSON.parse(await readFile(cuesPath(key, language), "utf8")) as { cues: TrailerCue[]; at: number };
-    return Array.isArray(cues) && (cues.length > 0 || Date.now() - at < EMPTY_FOR_MS) ? cues : null;
+    const { cues, at, v } = JSON.parse(await readFile(cuesPath(key, language), "utf8")) as { cues: TrailerCue[]; at: number; v?: number };
+    return v === CUES_VERSION && Array.isArray(cues) && (cues.length > 0 || Date.now() - at < EMPTY_FOR_MS) ? cues : null;
   } catch {
     return null;
   }
@@ -77,7 +80,7 @@ export async function readCues(key: string, language: string): Promise<TrailerCu
 export async function writeCues(key: string, language: string, cues: readonly TrailerCue[]): Promise<void> {
   await mkdir(TRAILERS_DIR, { recursive: true });
   const path = cuesPath(key, language);
-  await writeFile(`${path}.new`, JSON.stringify({ at: Date.now(), cues }));
+  await writeFile(`${path}.new`, JSON.stringify({ v: CUES_VERSION, at: Date.now(), cues }));
   await rename(`${path}.new`, path);
 }
 

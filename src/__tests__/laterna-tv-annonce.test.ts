@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 /** La bande-annonce de l'affiche choisie, sur la TV (30/12/2026, DECISIONS.md §217). */
 const film = (n: number) => ({ title: `Film ${n}`, jellyfinItemId: `m${n}`, radarrId: n, tmdbId: n, backdropUrl: `/fond/${n}`, posterUrl: `/affiche/${n}` });
 const asked: { url: string; aborted: boolean }[] = [];
-let answer: object, captions: object[];
+let answer: object, captions: object[], late: number;
 const subtitles = () => asked.filter((entry) => entry.url.endsWith("/subtitles"));
 const play = vi.fn(async () => {}), load = vi.fn();
 
@@ -16,7 +16,7 @@ class Request {
   entry = { url: "", aborted: false };
   open(_: string, url: string) { this.entry.url = url; asked.push(this.entry); }
   abort() { this.entry.aborted = true; }
-  send() { setTimeout(() => { if (this.entry.aborted) return; this.responseText = JSON.stringify(this.entry.url.endsWith("/subtitles") ? { language: "fr", cues: captions } : answer); this.onload?.(); }, 100); }
+  send() { setTimeout(() => { if (this.entry.aborted) return; this.responseText = JSON.stringify(this.entry.url.endsWith("/subtitles") ? { language: "fr", cues: captions } : answer); this.onload?.(); }, this.entry.url.endsWith("/subtitles") ? late : 100); }
 }
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -31,6 +31,7 @@ beforeEach(async () => {
   asked.length = 0;
   answer = { state: "ready", src: "/api/cinema/trailer/m1?v=k", start: 2, bars: 0 };
   captions = [];
+  late = 100;
   play.mockClear(); load.mockClear();
   localStorage.clear();
   vi.useFakeTimers();
@@ -144,4 +145,23 @@ it("coupés dans le profil, ils ne se demandent plus", async () => {
   await key("ArrowRight");
   await wait(1100);
   expect(subtitles()).toHaveLength(1);
+});
+
+it("sans sous-titres, le logo ne bouge jamais ; préparés en cours de route, il monte à leur arrivée", async () => {
+  await key("ArrowRight");
+  await wait(1100);
+  clip()!.onplaying!(new Event("playing"));
+  await wait(6000);
+  expect(document.querySelector("[data-captioned]")).toBeNull();
+  late = 3000;
+  captions = [{ start: 3, end: 5, text: "Bonjour." }];
+  Object.assign(HTMLMediaElement.prototype, { addTextTrack: () => ({ addCue() {} }) });
+  vi.stubGlobal("VTTCue", class {});
+  await key("ArrowRight");
+  await wait(1100);
+  clip()!.onplaying!(new Event("playing"));
+  await wait(1500);
+  expect(document.querySelector("[data-captioned]")).toBeNull();
+  await wait(1500);
+  expect(document.querySelector(".selected[data-captioned]")).not.toBeNull();
 });

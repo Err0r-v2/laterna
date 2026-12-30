@@ -13,6 +13,10 @@ describe("quels sous-titres de YouTube", () => {
     expect(pickCaptions({ language: "en", automatic_captions: { fr: 1 } }, "fr")).toBeNull();
     expect(pickCaptions({ ...info, title: "Inception - Bande-annonce VOST" }, "fr")).toBeNull();
   });
+  it("écrits à la main, ils perdent ce qui n'est pas dit : bruits, musique, nom de qui parle", () => {
+    const raw = JSON.stringify({ events: ["BATMAN: Fear is a tool.", "♪ (TENSE MUSIC PLAYS) ♪", "SELINA KYLE: Who are\nyou? [SIGHS]", ">> Note: it is 9:30."].map((utf8, i) => ({ tStartMs: i * 1000, dDurationMs: 900, segs: [{ utf8 }] })) });
+    expect(parseCaptions(raw, false).map(({ text }) => text)).toEqual(["Fear is a tool.", "Who are you?", "Note: it is 9:30."]);
+  });
   it("les mots entendus se rassemblent par quatre au plus, coupés aux silences", () => {
     const raw = JSON.stringify({ events: [
       { tStartMs: 0, dDurationMs: 9000, segs: [["let", 0], [" me", 200], [" ask", 400], [" you", 600], [" something", 800]].map(([utf8, tOffsetMs]) => ({ utf8, tOffsetMs })) },
@@ -34,6 +38,19 @@ describe("la réponse de l'IA", () => {
   });
   it("se refuse en entier : en désordre, hors du texte, ou à moitié oubliée", () => {
     for (const reply of ["3-3|a\n1-2|b", "1-9|a", "", "Je ne peux pas."]) expect(readReply(reply, fragments), reply).toBeNull();
+  });
+  it("à cheval sur un silence, se refuse une fois : la fin se montrerait des secondes trop tôt", () => {
+    const apart = [{ start: 6.6, end: 8.4, text: "When that light hits the sky," }, { start: 9, end: 10.3, text: "it's not just a call." }, { start: 12.8, end: 13.7, text: "It's a warning." }];
+    expect(readReply("0-2|When that light hits the sky, it's not just a call. It's a warning.", apart, true)).toBeNull();
+    expect(readReply("0-2|When that light hits the sky, it's not just a call. It's a warning.", apart)).toHaveLength(1);
+    expect(readReply("0-1|When that light hits the sky, / it's not just a call.\n2-2|It's a warning.", apart, true)).toMatchObject([{ start: 6.6, end: 10.3 }, { start: 12.8 }]);
+  });
+  it("trop longue pour l'écran, se montre en deux temps, coupée après une phrase", () => {
+    const long = [{ start: 10, end: 16, text: "x y" }];
+    const cues = readReply("0-0|You're my older brother and I love you. But don't ever take sides with anyone against the family again. Ever.", long)!;
+    expect(cues.map(({ text }) => text.replace("\n", " "))).toEqual(["You're my older brother and I love you.", "But don't ever take sides with anyone against the family again. Ever."]);
+    expect(cues[0].end).toBe(cues[1].start);
+    expect(cues[1].end).toBeCloseTo(16, 5);
   });
   it("tient en deux lignes", () => {
     const [{ text }] = readReply("1-3|Une phrase bien trop longue pour tenir sur une seule ligne au bas de l'écran.", fragments)!;

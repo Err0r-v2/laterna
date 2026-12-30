@@ -72,7 +72,7 @@ export function parseCaptions(raw: string, automatic: boolean): Fragment[] {
     if (typeof event?.tStartMs !== "number" || !Array.isArray(event.segs)) continue;
     const start = event.tStartMs / 1000;
     if (!automatic) {
-      const text = tidyText(event.segs.map((seg) => seg.utf8 ?? "").join(""));
+      const text = spokenText(event.segs.map((seg) => seg.utf8 ?? "").join(""));
       if (text) pieces.push({ start, end: start + (event.dDurationMs ?? 2000) / 1000, text });
       continue;
     }
@@ -100,6 +100,13 @@ export function parseCaptions(raw: string, automatic: boolean): Fragment[] {
   });
   return fragments.slice(0, MAX_FRAGMENTS);
 }
+
+/**
+ * Un sous-titre écrit à la main, sans ce qui n'est pas dit : crochets, musique, nom de qui parle (« BATMAN: »). Ôté
+ * ici plutôt que laissé à l'IA, qui gardait les noms quand elle n'avait pas à traduire (30/12/2026).
+ */
+const spokenText = (raw: string) =>
+  tidyText(tidyText(raw).replace(/\[[^\]]{0,200}\]|\([^)]{0,200}\)|♪[^♪]{0,300}♪?/gu, " ").replace(/(^|\s)(?:>>\s*)?\p{Lu}[\p{Lu}\d .'’#-]{1,30}:\s/gu, "$1").replace(/>>/g, " "));
 
 const tidyText = (text: string) => text.replace(/&nbsp;|[\s\u00a0\u200b-\u200d]+/g, " ").trim().slice(0, MAX_TEXT);
 

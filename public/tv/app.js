@@ -1409,7 +1409,7 @@
 
   function releaseClip(old) {
     old.card.removeAttribute("data-clip");
-    old.card.removeAttribute("data-captioned");
+    raiseName(old, false);
     if (old.text) old.text.remove();
     old.text = null;
     if (!old.video) return;
@@ -1437,19 +1437,32 @@
     const request = new XMLHttpRequest();
     request.open("GET", path);
     request.onload = () => {
-      let answer;
-      try { answer = JSON.parse(request.responseText); } catch (_) { return; }
-      if (request.status === 200) done(answer);
+      let answer = null;
+      try { answer = request.status === 200 ? JSON.parse(request.responseText) : null; } catch (_) { /* Rien. */ }
+      done(answer);
     };
+    request.onerror = () => done(null);
     request.send();
     return request;
   }
 
-  // Les sous-titres du compte, écrits au bas de l'affiche. Le logo monte pour toute la durée : il ne revient pas
-  // entre deux répliques. Sans sous-titres, rien ne bouge.
+  // Le logo, ou le titre écrit, glisse en haut à gauche en rétrécissant, et laisse le bas aux sous-titres. Une
+  // transformation, seule chose que ces TV animent sans à-coups ; la distance dépend de chaque logo.
+  function raiseName(mine, up) {
+    up ? mine.card.setAttribute("data-captioned", "") : mine.card.removeAttribute("data-captioned");
+    const vw = innerWidth / 100;
+    mine.card.querySelectorAll(".logo,label").forEach(name => {
+      const scale = name.className ? Math.min(1, 10 * vw / name.offsetWidth, 4.4 * vw / name.offsetHeight) : .6;
+      name.style.transform = up && name.offsetHeight ? "translateY(" + (1.6 * vw - name.offsetTop) + "px) scale(" + scale + ")" : "";
+    });
+  }
+
+  // Les sous-titres du compte, écrits au bas de l'affiche. Le logo monte dès qu'elle se lance, sans
+  // attendre la première réplique, et pour toute la durée ; sans sous-titres, il ne bouge jamais.
   function captionClip(mine) {
     const film = mine.video;
-    if (!film || !mine.cues || mine.text) return;
+    if (!film || !mine.card.hasAttribute("data-clip") || !mine.cues || mine.text) return;
+    raiseName(mine, true);
     const text = mine.text = element(mine.card, "p"), track = film.addTextTrack("metadata");
     track.mode = "hidden";
     mine.cues.forEach(cue => track.addCue(new VTTCue(cue.start, cue.end, cue.text)));
@@ -1461,7 +1474,6 @@
     text.style.fontSize = 1.45 * cueStyle.size + "vw";
     track.oncuechange = show;
     show();
-    mine.card.setAttribute("data-captioned", "");
   }
 
   function clipIn(card, item) {
@@ -1493,13 +1505,13 @@
     };
     mine.asking = setTimeout(() => {
       mine.request = clipRequest("/api/cinema/trailer/" + encodeURIComponent(id) + "/ready?home=1", answer => {
-        if (answer.state !== "ready") return;
+        if (!answer || answer.state !== "ready") return;
         mine.ready = answer;
         start();
         if (clipOn(CLIP_TEXT)) mine.captions = clipRequest("/api/cinema/trailer/" + encodeURIComponent(id) + "/subtitles", found => {
-          if (mine !== clip || !found.cues.length) return;
+          if (mine !== clip || !found || !found.cues.length) return;
           mine.cues = found.cues;
-          if (card.hasAttribute("data-clip")) captionClip(mine);
+          captionClip(mine);
         });
       });
     }, CLIP_ASK);

@@ -76,12 +76,13 @@ async function rewrite(captions: Captions, language: string): Promise<TrailerCue
     system: rewriteSystem(captions, language),
     stable: [],
     cache: false,
-    user: captions.fragments.map(({ text }, i) => `${i}|${oneLine(text)}`).join("\n"),
+    user: captions.fragments.map(({ text }, i, all) => `${i > 0 && pauseBefore(all, i) ? `${PAUSE}\n` : ""}${i}|${oneLine(text)}`).join("\n"),
     schemaName: "trailer_subtitles",
     // La réflexion que certains modèles gardent même au plus bas compte dedans.
     maxOutputTokens: 12_000,
   };
-  const first = readReply((await featureComplete(call, "trailers")).text, captions.fragments);
+  // Une réplique à cheval sur un silence se montrerait des secondes trop tôt : une chance de mieux couper.
+  const first = readReply((await featureComplete(call, "trailers")).text, captions.fragments, true);
   const cues = first ?? readReply((await featureComplete(call, "trailers")).text, captions.fragments);
   if (!cues) throw new ProviderError("invalid", "sous-titres illisibles");
   return cues;
@@ -93,19 +94,24 @@ export function rewriteSystem({ automatic, language: source }: Captions, languag
   return [
     `You prepare the subtitles of a film or series trailer in ${target}.`,
     DATA_RULE,
-    `The user message is the trailer's caption file${source ? `, in ${englishName(source)}` : ""}: one "id|text" line per fragment, in order of time.`,
+    `The user message is the trailer's caption file${source ? `, in ${englishName(source)}` : ""}: one "id|text" line per fragment, in order of time. A "${PAUSE}" line marks a silence.`,
     automatic
       ? "It comes from speech recognition: fragments are cut at arbitrary points, punctuation and capitals are missing, and some words are misheard. Work out the real sentences and fix obvious mishearings from context."
       : "It was written by the publisher, but may be badly cut or meant for the hearing-impaired.",
     `Write clean subtitles from it${same ? ", keeping the original wording" : `, translated into natural, idiomatic ${target}: concise and faithful to meaning and tone, not word for word, in the standard, region-neutral variety`}.`,
     'Output one line per subtitle, in the form "first-last|text", where first and last are the ids of the first and last fragments it covers ("5-5|text" for a single one). Keep them in order, never overlapping.',
-    "A subtitle is one sentence or one natural part of it, said by one person. Join fragments that belong together and never end a subtitle in the middle of a phrase; a subtitle never spans a long pause or two different speakers.",
+    "A subtitle is one sentence or one natural part of it, said by one person. Join fragments that belong together and never end a subtitle in the middle of a phrase; a subtitle never spans a silence or two different speakers.",
     `At most two lines of about 42 characters, balanced, with "${LINE_BREAK}" between them. If a sentence is longer, spread it over several subtitles.`,
     "Leave out everything that is not speech: sound descriptions, music notes, song lyrics, speaker names and labels, >> marks. Skip those fragments.",
     "Use correct punctuation and capitals. Keep names of people, places and films as they are, unless they have an official translation.",
     "Your whole reply is those lines and nothing else: no comments, no notes.",
   ].join("\n");
 }
+
+/** Un silence qui sépare deux répliques, en secondes, et la ligne qui le dit à l'IA. */
+const PAUSE_SECONDS = 1;
+const PAUSE = "---";
+const pauseBefore = (fragments: readonly Fragment[], i: number) => fragments[i].start - fragments[i - 1].end >= PAUSE_SECONDS;
 
 /** Les morceaux où quelqu'un parle : ni crochets, ni notes de musique, ni nom de personnage seul. */
 function spokenIds(fragments: readonly Fragment[]): number[] {
@@ -115,12 +121,14 @@ function spokenIds(fragments: readonly Fragment[]): number[] {
 const LINE = /^\s*(\d{1,4})(?:\s*-\s*(\d{1,4}))?\s*\|(.*)$/;
 const MIN_SECONDS = 1;
 const MAX_SECONDS = 7;
+const MAX_CHARS = 90;
 
 /**
  * La réponse, remise à l'heure par les morceaux qu'elle cite ; `null` si elle ne tient pas debout. Une réplique
- * mal placée se verrait à l'écran : des numéros en désordre, ou la moitié du texte oubliée, refusent le tout.
+ * mal placée se verrait à l'écran : des numéros en désordre, ou la moitié du texte oubliée, refusent le tout ;
+ * `strict` refuse aussi une réplique à cheval sur un silence.
  */
-export function readReply(reply: string, fragments: readonly Fragment[]): TrailerCue[] | null {
+export function readReply(reply: string, fragments: readonly Fragment[], strict = false): TrailerCue[] | null {
   const cues: TrailerCue[] = [];
   const covered = new Set<number>();
   let previous = -1;
@@ -131,9 +139,20 @@ export function readReply(reply: string, fragments: readonly Fragment[]): Traile
     const last = Number(match[2] ?? match[1]);
     if (first <= previous || last < first || last >= fragments.length) return null;
     previous = last;
-    for (let i = first; i <= last; i++) covered.add(i);
-    const text = twoLines(match[3]);
-    if (text) cues.push({ start: fragments[first].start, end: Math.max(...fragments.slice(first, last + 1).map((f) => f.end)), text });
+    for (let i = first; i <= last; i++) {
+      if (strict && i > first && pauseBefore(fragments, i)) return null;
+      covered.add(i);
+    }
+    const pieces = split(match[3].split(/\s+\/\s+/).join(" ").trim());
+    const whole = pieces.join("").length;
+    let start = fragments[first].start;
+    const end = Math.min(Math.max(...fragments.slice(first, last + 1).map((f) => f.end)), start + MAX_SECONDS * Math.max(1, pieces.length));
+    const seconds = end - start;
+    for (const piece of pieces) {
+      const until = pieces.length === 1 ? end : Math.min(end, start + (seconds * piece.length) / whole);
+      cues.push({ start, end: until, text: twoLines(pieces.length === 1 ? match[3] : piece) });
+      start = until;
+    }
   }
   const spoken = spokenIds(fragments);
   if (spoken.filter((i) => covered.has(i)).length < spoken.length / 2) return null;
@@ -142,6 +161,18 @@ export function readReply(reply: string, fragments: readonly Fragment[]): Traile
     // Le temps d'être lue, jamais par-dessus la suivante.
     end: Math.min(Math.max(cue.end, cue.start + MIN_SECONDS), cue.start + MAX_SECONDS, cues[i + 1]?.start ?? Infinity),
   }));
+}
+
+/** Trop long pour deux lignes : montré en plusieurs fois, coupé de préférence après une phrase, sinon une virgule. */
+function split(text: string): string[] {
+  if (text.length <= MAX_CHARS) return text ? [text] : [];
+  const cuts = [...text.matchAll(/ /g)].map(({ index }) => ({
+    index,
+    cost: Math.abs(index - text.length / 2) + (/[.?!…]$/.test(text.slice(0, index)) ? 0 : /[,;:]$/.test(text.slice(0, index)) ? 15 : 30),
+  }));
+  if (cuts.length === 0) return [text];
+  const { index } = cuts.reduce((best, cut) => (cut.cost < best.cost ? cut : best));
+  return [...split(text.slice(0, index)), ...split(text.slice(index + 1))];
 }
 
 /** Deux lignes au plus, coupées près du milieu quand le modèle en a trop fait, ou une trop longue. */
