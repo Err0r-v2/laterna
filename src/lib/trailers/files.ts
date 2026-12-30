@@ -10,9 +10,9 @@ import type { TrailerFacts } from "@/lib/trailers/analyse";
  * Les bandes-annonces gardées sur le serveur (DECISIONS.md §217) : `data/trailers/<clé YouTube>.mp4`,
  * et à côté ce que l'analyse en a lu (`.json`).
  *
- * Réglées « gardées », elles le sont pour toujours : rien ne les efface que la page de gestion. Sinon, les
- * moins récemment vues s'effacent au-delà de `TEMPORARY_BYTES`. Dans les deux cas, le volume garde
- * `MIN_FREE_BYTES` — il porte aussi la base de l'application, qu'un disque plein arrêterait : en deçà,
+ * Réglées « gardées », elles le sont pour toujours : rien ne les efface que la page de gestion, ou le tri
+ * quand il supprime leur titre. Sinon, les moins récemment vues s'effacent au-delà de `TEMPORARY_BYTES`.
+ * Dans les deux cas, le volume garde `MIN_FREE_BYTES` — il porte aussi la base de l'application, qu'un disque plein arrêterait : en deçà,
  * une nouvelle bande-annonce ne se télécharge pas.
  */
 export const TRAILER_KEY = /^[\w-]{11}$/;
@@ -72,7 +72,8 @@ async function storedTrailers(): Promise<StoredFile[]> {
   return files.filter((f): f is StoredFile => f !== null).sort((a, b) => a.seenAt - b.seenAt);
 }
 
-async function removeTrailer(key: string) {
+export async function removeTrailer(key: string): Promise<void> {
+  if (!TRAILER_KEY.test(key)) return;
   await rm(videoPath(key), { force: true });
   await rm(factsPath(key), { force: true });
 }

@@ -11314,7 +11314,8 @@ l'ordre, chaque étape dans sa garde : qBittorrent (torrents **avec leurs fichie
 (`deleteFiles=true`, sans exclusion), Jellyseerr (`DELETE /media/{id}`, les demandes avec), Jellyfin (actualisation),
 les caches ; l'espace rendu est mesuré au disque (`df`, jusqu'à 30 s). Le serveur recalcule le plan sur un disque
 relu et refuse (409) si son empreinte diffère de l'aperçu. Une suppression à la fois. Journal : table
-`tri_removals` et une ligne `[tâche] tri`. Laterna n'efface rien lui-même (le disque est monté en lecture seule).
+`tri_removals` et une ligne `[tâche] tri`. Des médias, Laterna n'efface rien elle-même (le disque est monté en lecture seule) ;
+seule la bande-annonce qu'elle gardait du titre part avec lui, une fois Radarr ou Sonarr d'accord (§217, 30/12/2026).
 Le média Jellyseerr vient des demandes ; pour un titre sans demande (ajouté directement dans Radarr ou Sonarr),
 `planRemoval` le cherche par l'identifiant TMDB (29/12/2026). Avant, l'étape était sautée sans rien dire et le titre
 restait « disponible » dans Jellyseerr. Un échec de cette recherche est journalisé et n'empêche pas la suppression.
@@ -12548,7 +12549,8 @@ sautent —, et les bandes noires gravées, que la bannière place hors de l'éc
 **Le fichier entier, pas un flux.** Mesuré le 30/12/2026 sur le serveur : 3,5 s pour une bande-annonce entière en 1080p, par fragments
 demandés huit à la fois, contre 2,6 à 5,9 s pour le seul début en 720p. Et Safari ne lit que par plages.
 
-**Gardées pour toujours** (`TRAILERS_KEEP`) : rien ne les efface que la page de gestion. Le volume garde 2 Go libres, il porte aussi la
+**Gardées pour toujours** (`TRAILERS_KEEP`) : rien ne les efface que la page de gestion, ou
+le tri (§198) quand il supprime le titre (`forgetTitleTrailers`). Le volume garde 2 Go libres, il porte aussi la
 base : en deçà, une nouvelle bande-annonce ne se télécharge pas et le repli prend le relais. Réglage coupé, les moins récemment vues
 s'effacent au-delà de 512 Mo.
 

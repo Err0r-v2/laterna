@@ -5,12 +5,13 @@
 //  0. le plan est recalculé et comparé à celui que l'administrateur a vu (`fingerprint`) : s'il a changé
 //     — un torrent arrivé, un fichier remplacé —, rien ne part et l'aperçu est à refaire ;
 //  1. qBittorrent : chaque torrent du plan, cross-seeds compris, **avec ses fichiers** ;
-//  2. Radarr ou Sonarr : le titre et ses fichiers (sans exclusion : il pourra être redemandé) ;
+//  2. Radarr ou Sonarr : le titre et ses fichiers (sans exclusion : il pourra être redemandé), puis la
+//     bande-annonce que Laterna en gardait (§217) ;
 //  3. Jellyseerr : le média, et avec lui toutes ses demandes ;
 //  4. Jellyfin : une actualisation de la bibliothèque ;
 //  5. les caches de Laterna ;
 //  6. l'espace rendu, mesuré au disque (qBittorrent efface en arrière-plan : on attend qu'il bouge).
-// Laterna n'efface rien lui-même : le disque des médias est monté en lecture seule ici.
+// Des médias, Laterna n'efface rien elle-même : le disque des médias est monté en lecture seule ici.
 import { dfStatsAsync } from "@/lib/diskUsage";
 import { MOVIES_PATH, TV_PATH } from "@/lib/media-paths";
 import { qbittorrent } from "@/lib/clients/qbittorrent";
@@ -21,6 +22,7 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { invalidateByPrefix, invalidateJellyfinLibrary, invalidateLibrary } from "@/lib/server-cache";
 import { taskLog } from "@/lib/taskLog";
 import { logError } from "@/lib/logger";
+import { forgetTitleTrailers } from "@/lib/trailers/forget";
 import { planRemoval, forgetDiskIndex } from "./plan";
 import { forgetTriPayload } from "./collect";
 import { recordRemoval } from "./removals";
@@ -74,6 +76,9 @@ export async function executeRemoval(input: {
     await step(input.kind === "movie" ? "radarr" : "sonarr", async () => {
       if (input.kind === "movie") await radarr.deleteMovieWithFiles(input.id);
       else await sonarr.deleteSeriesWithFiles(input.id);
+      // Seulement une fois le titre parti. Un fichier que Laterna a elle-même téléchargé, sans étape à lui :
+      // un échec ne laisse que quelques Mo.
+      await forgetTitleTrailers(plan.tmdbId, input.kind).catch((e) => logError("tri", e, { step: "trailer", title: plan.title }));
     });
     if (plan.jellyseerrMediaId !== null) {
       const mediaId = plan.jellyseerrMediaId;

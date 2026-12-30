@@ -283,5 +283,6 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
       logError("tri", e, { step: "jellyseerr-media", title: item.title });
     }
   }
-  return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, requests: meta.requests, jellyseerrMediaId });
+  const plan = buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes, index, requests: meta.requests, jellyseerrMediaId });
+  return { ...plan, tmdbId: item.tmdbId || null };
 }
