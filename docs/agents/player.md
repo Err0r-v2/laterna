@@ -174,6 +174,8 @@ Its type comes from flags and not from text: 459 of 855 tracks have no title at 
   `subtitleTracks`, which feeds the automatic choice and must never see them. Anything that names a subtitle to Jellyfin or to a
   receiver gets nothing for one of them. The decoder loads only for a film that has such a track. Their size is that of our text
   lines, never the disc's own. DVB is not read.
+- **A line that began before the resume point is read back alone** (DECISIONS §217): `Remuxer.lookBack`, on every seek, through the index
+  (`subtitleLookback.ts`, `indexedBlock.ts`). Never skip one as « already shown »: the player keeps only 600 lines and drops doubles itself.
 
 ## Boxes and channel order
 
