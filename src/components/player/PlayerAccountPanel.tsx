@@ -348,9 +348,6 @@ function DisplayRows() {
   const books = useShowBooksSetting();
   // « Précédemment » (DECISIONS.md §137) : seulement quand l'installation le propose.
   const recap = useShowRecapSetting();
-  // Les sous-titres des bandes-annonces (DECISIONS.md §217) : seulement quand l'installation en prépare.
-  const trailerSubtitles = useTrailerSettings()?.subtitles === true;
-  const trailersSubtitled = useTrailerSubtitlesWanted();
   return (
     <>
       {choosable && <InterfaceRow />}
@@ -377,11 +374,6 @@ function DisplayRows() {
       {recap.available && (
         <Row icon={History} title={t("player.account.showRecap")} hint={t("player.account.showRecapHint")}>
           <Toggle checked={recap.on} ariaLabel={t("player.account.showRecap")} onChange={(next) => void setShowRecap(next).catch(fail)} />
-        </Row>
-      )}
-      {trailerSubtitles && (
-        <Row icon={Subtitles} title={t("player.account.trailerSubtitles")} hint={t("player.account.trailerSubtitlesHint")}>
-          <Toggle checked={trailersSubtitled} ariaLabel={t("player.account.trailerSubtitles")} onChange={trailerSubtitlesWanted.set} />
         </Row>
       )}
     </>
@@ -436,6 +428,10 @@ function PlaybackSection() {
     revalidateOnFocus: false,
   });
   const [saving, setSaving] = useState(false);
+  // Les sous-titres des bandes-annonces (DECISIONS.md §217) : seulement quand les bandes-annonces et leurs
+  // sous-titres par l'IA sont allumés, clé comprise.
+  const trailerSubtitles = useTrailerSettings()?.subtitles === true;
+  const trailersSubtitled = useTrailerSubtitlesWanted();
 
   async function save(patch: Partial<PlayerPreferences>) {
     if (saving) return;
@@ -479,6 +475,14 @@ function PlaybackSection() {
         />
       </div>
       <p className="mt-3 text-xs text-subtle">{t("player.account.playbackHint")}</p>
+      {/* Après la phrase ci-dessus : ce réglage-ci reste sur l'appareil. */}
+      {trailerSubtitles && (
+        <div className="mt-1">
+          <Row icon={Subtitles} title={t("player.account.trailerSubtitles")} hint={t("player.account.trailerSubtitlesHint")}>
+            <Toggle checked={trailersSubtitled} ariaLabel={t("player.account.trailerSubtitles")} onChange={trailerSubtitlesWanted.set} />
+          </Row>
+        </div>
+      )}
     </Section>
   );
 }

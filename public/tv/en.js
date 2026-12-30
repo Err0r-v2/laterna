@@ -5,7 +5,7 @@ window.LaternaEnglish = {
   "Compte": "Account", "Rechercher": "Search", "Accueil": "Home", "Films": "Movies", "Séries": "Shows", "Mon Laterna": "My Laterna",
   "Votre compte Jellyfin": "Your Jellyfin account", "Identifiant": "Username", "Mot de passe": "Password",
   "Afficher le mot de passe": "Show password", "Masquer le mot de passe": "Hide password", "Se connecter": "Sign in",
-  "Changer d’adresse": "Change address", "Rester connecté": "Stay signed in", "Se déconnecter": "Sign out",
+  "Changer d’adresse": "Change address", "Se déconnecter": "Sign out",
   // État du serveur
   "Le serveur ne répond pas.": "The server isn’t responding.", "Serveur indisponible": "Server unavailable",
   "Laterna ne répond pas": "Laterna isn’t responding",

@@ -25,6 +25,8 @@ vi.mock("@/lib/trailers/ready", () => ({
 const { HeroTrailer } = await import("@/components/cinema/HeroTrailer");
 const { useHeroTrailer, useHeroTrailerTarget } = await import("@/lib/trailers/useHeroTrailer");
 
+const { trailerSubtitlesWanted } = await import("@/lib/trailers/useTrailerSubtitles");
+
 const play = vi.fn(async () => {});
 const pause = vi.fn();
 const target = (n: number, delayMs = 950) => ({ key: `f${n}`, itemId: `film${n}`, delayMs, subtitles: false });
@@ -211,8 +213,16 @@ describe("quel titre joue", () => {
   };
 
   it("laisse le visuel de « À la une » plus longtemps que celui d'une affiche choisie", () => {
-    expect(choose().result.current.target).toEqual({ key: "f1", itemId: "film1", delayMs: 2000 });
+    expect(choose().result.current.target).toEqual({ key: "f1", itemId: "film1", delayMs: 2000, subtitles: false });
     expect(choose({ spotlight: true }).result.current.target?.delayMs).toBe(4000);
+  });
+
+  it("demande les sous-titres quand l'installation en prépare et que l'appareil ne les a pas coupés", () => {
+    lab.settings = { enabled: true, banner: true, fallback: true, subtitles: true };
+    expect(choose().result.current.target?.subtitles).toBe(true);
+    act(() => trailerSubtitlesWanted.set(false));
+    expect(choose().result.current.target?.subtitles).toBe(false);
+    act(() => trailerSubtitlesWanted.set(true));
   });
 
   it("ne joue rien : option coupée, moins de mouvement, autre écran, titre sans fichier", () => {

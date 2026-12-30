@@ -125,7 +125,8 @@ closing it animates back to exactly the row you left.
 desktop home page they also play in the banner, for the poster you rest on, without sound until you turn it on
 (the device remembers); leave the mouse still and the rows slide down to give them the screen. On the TV, they
 play inside the selected poster after one second. The server fetches each one once and keeps it,
-as soon as a film or series arrives; if that fails, YouTube's player opens instead. Management → Configuration →
+as soon as a film or series arrives; if that fails, YouTube's player opens instead. With an AI provider set, trailers have subtitles in each
+account's subtitle language: YouTube's own, cleaned up and translated once. Management → Configuration →
 Trailers turns the whole feature or each part on or off, updates yt-dlp and shows the space used.
 
 Sheets stack: a person opened from a film's cast sits above the film, and closing it puts the film
@@ -230,7 +231,7 @@ In-app playback is **on by default** (`PLAYER_ENABLED`), because of how it now w
   thumbnails Jellyfin already has, and the picture is enlarged to the nearest edge of the screen —
   black is cropped, never picture. It needs trickplay images; `PLAYER_AUTO_FRAME=false` turns it off.
 - **Generated subtitles** (optional, off without an API key): when a title has a full text subtitle
-  in one language, a viewer can ask for another; an online AI (Anthropic, OpenAI or Google, chosen
+  in one language, a viewer can ask for another; an online AI (Anthropic, OpenAI, Google or OpenRouter, chosen
   by the administrator) translates it while the film plays, starting where the viewer is. The
   finished file is handed to Jellyfin, so every client sees it afterwards. A monthly budget and a
   daily limit per account bound the cost — see
@@ -571,7 +572,7 @@ All optional, and off by default except automatic reframing; each is described i
   the scene, and each name opens a person panel.
   Installation: [DEPLOYMENT.md](../DEPLOYMENT.md#optional-actors-on-screen-laterna-xray) and
   [xray/README.md](../xray/README.md).
-- **AI features** — one provider (Anthropic, OpenAI or Google), one key and one monthly ceiling
+- **AI features** — one provider (Anthropic, OpenAI, Google or OpenRouter), one key and one monthly ceiling
   shared by all of them: generated subtitles (above), search by description, « Previously » on a
   series in progress, questions about a title or an actor, and « So far » in an actor's panel.
   Questions, « Previously » and « So far » use only what the account has already watched, never

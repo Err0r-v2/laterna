@@ -1952,7 +1952,7 @@
     overlay("account");
     element(panel, "i", account.textContent.slice(0, 1).toUpperCase());
     element(panel, "h1", account.textContent);
-    button(panel, T("Rester connecté"), closePanel).focus();
+    button(panel, T("Retour"), closePanel).focus();
     // Comme sur le site : la langue est celle du compte, et le catalogue la suit. Le bouton porte l'autre.
     face(button(panel, "", async () => {
       await api("/api/user/preferences", { lang: english ? "fr" : "en" }, "PUT");

@@ -24,6 +24,7 @@ export function SubtitleLayer({
   dual = false,
   style,
   chromeEdges,
+  inset,
 }: {
   primary: string | null;
   /** La ligne du principal est un message d'état de génération (§70), pas une réplique. */
@@ -34,6 +35,8 @@ export function SubtitleLayer({
   dual?: boolean;
   style: SubtitleStyle;
   chromeEdges: ChromeEdges | null;
+  /** La bande où tenir, quand le reste de la largeur est pris (la bannière) ; la taille du texte ne change pas. */
+  inset?: { left: string; right: string };
 }) {
   if (!dual) {
     if (!primary) return null;
@@ -46,7 +49,7 @@ export function SubtitleLayer({
       // des commandes réellement affichées (`subtitleRowStyle`, 12/10/2026 — elle était à 96 px
       // fixes du bas, un quart d'un téléphone en paysage, commandes cachées ou non).
       <div className="pointer-events-none absolute inset-0 z-10" style={SUBTITLE_LAYER_STYLE}>
-        <div className="subtitle-lift absolute inset-x-0 flex justify-center px-8" style={subtitleRowStyle(placed.top, chromeEdges)}>
+        <div className="subtitle-lift absolute inset-x-0 flex justify-center px-8" style={{ ...subtitleRowStyle(placed.top, chromeEdges), ...inset }}>
           <p
             // Un message d'état de génération (« Préparation des sous-titres… ») : même place, même
             // style qu'une réplique, marqué pour qui le cherche — jamais mêlé à une vraie ligne.

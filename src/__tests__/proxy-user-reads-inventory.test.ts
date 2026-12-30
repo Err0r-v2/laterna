@@ -101,9 +101,10 @@ const OUVERTES_AUX_COMPTES: string[] = [
   "/api/cinema/recaps",
   "/api/cinema/series",
   "/api/cinema/series/[jellyfinId]/episodes",
-  // Les bandes-annonces (§217) : les deux routes demandent `assertVisible` pour le titre.
+  // Les bandes-annonces (§217) : les trois routes demandent `assertVisible` pour le titre.
   "/api/cinema/trailer/[itemId]",
   "/api/cinema/trailer/[itemId]/ready",
+  "/api/cinema/trailer/[itemId]/subtitles",
   "/api/config/public",
   "/api/immersion/[...path]",
   "/api/jellyfin/chapters",
@@ -228,8 +229,9 @@ describe("proxy — inventaire des lectures d'un compte ordinaire", () => {
     const { proxy } = await import("@/proxy");
     const source = fs.readFileSync("public/tv/app.js", "utf8");
     // La bande-annonce part par `XMLHttpRequest`, seul à pouvoir s'abandonner sur ce moteur.
-    expect(source).toContain('request.open("GET", "/api/cinema/trailer/" + encodeURIComponent(id) + "/ready?home=1")');
-    const demandes = [...tvRequests(source), "GET /api/cinema/trailer/x1/ready", "GET /api/cinema/trailer/x1"];
+    const trailer = [...source.matchAll(/clipRequest\("(\/api\/cinema\/trailer\/)" \+ encodeURIComponent\(id\) \+ "(\/\w+)/g)].map((m) => `GET ${m[1]}x1${m[2]}`);
+    expect(trailer).toEqual(["GET /api/cinema/trailer/x1/ready", "GET /api/cinema/trailer/x1/subtitles"]);
+    const demandes = [...tvRequests(source), ...trailer, "GET /api/cinema/trailer/x1"];
     expect(demandes).toContain("GET /api/cinema/series/x1/episodes");
     expect(demandes).toContain("DELETE /api/watchlist");
     const refusees: string[] = [];

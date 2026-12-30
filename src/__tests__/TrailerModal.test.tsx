@@ -5,7 +5,7 @@ import type { TrailerSettings } from "@/lib/trailers/useTrailerSettings";
 import type { TrailerReady } from "@/lib/trailers/ready";
 
 const lab = vi.hoisted(() => ({ settings: undefined as TrailerSettings | undefined, answer: null as unknown, asked: [] as string[] }));
-vi.mock("@/components/TranslationProvider", () => ({ useT: () => (key: string) => key }));
+vi.mock("@/components/TranslationProvider", () => ({ useT: () => (key: string) => key, useLocale: () => ({ locale: "fr" }) }));
 vi.mock("@/lib/trailers/useTrailerSettings", () => ({ useTrailerSettings: () => lab.settings }));
 vi.mock("@/lib/trailers/ready", () => ({
   requestTrailer: (itemId: string) => {
@@ -15,8 +15,9 @@ vi.mock("@/lib/trailers/ready", () => ({
 }));
 // Le vrai lecteur a ses propres tests ; ici, qu'il soit celui des films, et branché sur cette vidéo.
 vi.mock("next/dynamic", () => ({
-  default: () => function PlayerControls(props: { trailer?: boolean; title: string; videoRef: { current: HTMLVideoElement | null } }) {
-    return <div data-testid="commandes" data-trailer={String(props.trailer)} data-title={props.title} />;
+  default: () => function PlayerControls(props: { trailer?: boolean; title: string; videoRef: { current: HTMLVideoElement | null }; subtitleTracks: { label: string }[]; currentSubtitleId: number | null; onChangeSubtitle: (id: number | null) => void }) {
+    return <div data-testid="commandes" data-trailer={String(props.trailer)} data-title={props.title} data-tracks={props.subtitleTracks.map((track) => track.label).join()} data-current={String(props.currentSubtitleId)}
+      onClick={() => props.onChangeSubtitle(props.currentSubtitleId === null ? 1 : null)} />;
   },
 }));
 
@@ -76,6 +77,59 @@ describe("la bande-annonce, dans le popup", () => {
     await open();
     expect(video().muted).toBe(true);
     expect(play).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ses sous-titres", () => {
+  class Track extends EventTarget {
+    mode = "disabled";
+    cues: { text: string }[] = [];
+    activeCues: { text: string }[] = [];
+    addCue(cue: { text: string }) { this.cues.push(cue); }
+    removeCue(cue: { text: string }) { this.cues = this.cues.filter((other) => other !== cue); }
+  }
+  let track: Track;
+  beforeEach(() => {
+    localStorage.clear();
+    track = new Track();
+    Object.assign(HTMLMediaElement.prototype, { addTextTrack: () => track });
+    vi.stubGlobal("VTTCue", class { constructor(public startTime: number, public endTime: number, public text: string) {} });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const say = (...cues: { text: string }[]) => act(() => { track.activeCues = cues; track.dispatchEvent(new Event("cuechange")); });
+  const answerWith = (cues: object[]) => vi.stubGlobal("fetch", vi.fn(async () => Response.json({ language: "fr", cues })));
+
+  it("s'affichent comme ceux des films, et se coupent du menu — l'appareil le retient", async () => {
+    lab.settings = { enabled: true, banner: true, fallback: true, subtitles: true };
+    answerWith([{ start: 7, end: 9, text: "Bonjour." }]);
+    await open({ itemId: "film-st" });
+    fireEvent.playing(video());
+    const controls = screen.getByTestId("commandes");
+    expect(controls.dataset).toMatchObject({ tracks: "Français", current: "1" });
+    expect(track.mode).toBe("hidden");
+    say(track.cues[0]);
+    expect(screen.getByText("Bonjour.")).toBeTruthy();
+    say();
+    expect(screen.queryByText("Bonjour.")).toBeNull();
+    fireEvent.click(controls);
+    expect(controls.dataset.current).toBe("null");
+    expect(track.cues).toEqual([]);
+    expect(localStorage.getItem("cine:trailer-subtitles")).toBe("off");
+    fireEvent.click(controls);
+    expect(track.cues).toHaveLength(1);
+  });
+
+  it("aucun menu sans sous-titres, et rien de demandé quand l'installation n'en prépare pas", async () => {
+    lab.settings = { enabled: true, banner: true, fallback: true, subtitles: true };
+    answerWith([]);
+    await open({ itemId: "film-sans" });
+    fireEvent.playing(video());
+    expect(screen.getByTestId("commandes").dataset.tracks).toBe("");
+    cleanup();
+    lab.settings = { enabled: true, banner: true, fallback: true };
+    answerWith([{ start: 7, end: 9, text: "Bonjour." }]);
+    await open({ itemId: "film-coupe" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

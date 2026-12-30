@@ -37,7 +37,7 @@ L'interface utilise le cookie de session de Laterna. Elle se connecte au même s
 
 Le bandeau mêle films et séries et passe seul au titre suivant toutes les huit secondes, comme sur le site ; toute touche relance l’attente. Il montre l’image 16:9 entière, à droite ; elle se fond dans son propre prolongement, flou et à peine voilé, sous le texte. Sur « Reprendre », l’avancement fait le tour du triangle.
 
-Dans une rangée, l’affiche sélectionnée s’élargit au format 16:9. Après une seconde, sa bande-annonce y joue une fois, avec le son, qui se coupe dans le profil (DECISIONS §217). OK ouvre la fiche ou reprend directement une vidéo en cours. Pour les titres associés à TMDB, le bandeau, la fiche et les options du lecteur (films) ajoutent ou retirent le titre de **Ma liste**.
+Dans une rangée, l’affiche sélectionnée s’élargit au format 16:9. Après une seconde, sa bande-annonce y joue une fois, avec le son, qui se coupe dans le profil (DECISIONS §217). Ses sous-titres, quand l’IA les prépare, s’écrivent au bas de l’image et se coupent au même endroit. OK ouvre la fiche ou reprend directement une vidéo en cours. Pour les titres associés à TMDB, le bandeau, la fiche et les options du lecteur (films) ajoutent ou retirent le titre de **Ma liste**.
 
 Dans la fiche, une description trop longue finit par « … voir plus » : Haut depuis les boutons, puis OK, l’ouvre en entier. Retour ou OK referme.
 

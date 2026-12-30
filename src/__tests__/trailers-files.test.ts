@@ -17,7 +17,7 @@ vi.mock("node:fs/promises", async (original) => {
   return { ...real, statfs: async () => ({ bavail: dir.free, bsize: 1 }) };
 });
 
-const { MIN_FREE_BYTES, TRAILERS_DIR, clearTrailers, makeRoom, readFacts, serveTrailer, trailerStorage, trailerStored, writeFacts } =
+const { MIN_FREE_BYTES, TRAILERS_DIR, clearTrailers, cueLanguages, makeRoom, readCues, readFacts, removeTrailer, serveTrailer, trailerStorage, trailerStored, writeCues, writeFacts } =
   await import("@/lib/trailers/files");
 
 const put = async (key: string, bytes: number, seenAt: number) => {
@@ -33,6 +33,21 @@ beforeEach(async () => {
   dir.keep = true;
   dir.free = 50 * 1024 ** 3;
   await clearTrailers();
+});
+
+describe("leurs sous-titres", () => {
+  it("se gardent par langue, et partent avec la vidéo", async () => {
+    const cues = [{ start: 1, end: 2, text: "Bonjour." }];
+    await put(A, 10, 1000);
+    await writeCues(A, "fr", cues);
+    await writeCues(A, "en", []);
+    expect(await readCues(A, "fr")).toEqual(cues);
+    expect(await readCues(A, "en")).toEqual([]);
+    expect(await readCues(A, "de")).toBeNull();
+    expect([...(await cueLanguages())].sort()).toEqual(["en", "fr"]);
+    await removeTrailer(A);
+    expect(await readdir(TRAILERS_DIR)).toEqual([]);
+  });
 });
 
 describe("les bandes-annonces gardées", () => {

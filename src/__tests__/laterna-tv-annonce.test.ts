@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 /** La bande-annonce de l'affiche choisie, sur la TV (30/12/2026, DECISIONS.md §217). */
 const film = (n: number) => ({ title: `Film ${n}`, jellyfinItemId: `m${n}`, radarrId: n, tmdbId: n, backdropUrl: `/fond/${n}`, posterUrl: `/affiche/${n}` });
 const asked: { url: string; aborted: boolean }[] = [];
-let answer: object;
+let answer: object, captions: object[];
+const subtitles = () => asked.filter((entry) => entry.url.endsWith("/subtitles"));
 const play = vi.fn(async () => {}), load = vi.fn();
 
 class Request {
@@ -15,7 +16,7 @@ class Request {
   entry = { url: "", aborted: false };
   open(_: string, url: string) { this.entry.url = url; asked.push(this.entry); }
   abort() { this.entry.aborted = true; }
-  send() { setTimeout(() => { if (this.entry.aborted) return; this.responseText = JSON.stringify(answer); this.onload?.(); }, 100); }
+  send() { setTimeout(() => { if (this.entry.aborted) return; this.responseText = JSON.stringify(this.entry.url.endsWith("/subtitles") ? { language: "fr", cues: captions } : answer); this.onload?.(); }, 100); }
 }
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -29,6 +30,7 @@ const running = () => document.querySelector("#rails [data-clip]");
 beforeEach(async () => {
   asked.length = 0;
   answer = { state: "ready", src: "/api/cinema/trailer/m1?v=k", start: 2, bars: 0 };
+  captions = [];
   play.mockClear(); load.mockClear();
   localStorage.clear();
   vi.useFakeTimers();
@@ -73,7 +75,7 @@ it("part après une seconde sur l'affiche, avec le son, et ne se montre qu'en mo
   clip()!.onended!(new Event("ended"));
   await wait(5000);
   expect([clip(), running()]).toEqual([null, null]);
-  expect(asked).toHaveLength(1);
+  expect(asked.map((entry) => entry.url)).toEqual(["/api/cinema/trailer/m1/ready?home=1", "/api/cinema/trailer/m1/subtitles"]);
 });
 
 it("s'arrête et rend le décodeur dès qu'on change d'affiche ; une affiche traversée ne demande rien", async () => {
@@ -85,10 +87,10 @@ it("s'arrête et rend le décodeur dès qu'on change d'affiche ; une affiche tra
   await wait(300);
   await key("ArrowRight");
   await wait(450);
-  expect(asked.map((entry) => entry.url)).toEqual(["/api/cinema/trailer/m1/ready?home=1", "/api/cinema/trailer/m3/ready?home=1"]);
+  expect(asked.map((entry) => entry.url)).toEqual(["/api/cinema/trailer/m1/ready?home=1", "/api/cinema/trailer/m1/subtitles", "/api/cinema/trailer/m3/ready?home=1"]);
   // Quittée pendant que le serveur cherche : la demande est abandonnée.
   await key("ArrowLeft");
-  expect(asked[1].aborted).toBe(true);
+  expect(asked[2].aborted).toBe(true);
 });
 
 it("rien sans bande-annonce, et rien par-dessus une fiche", async () => {
@@ -111,4 +113,35 @@ it("le son coupé dans le profil le reste", async () => {
   await key("ArrowRight");
   await wait(1100);
   expect(clip()!.muted).toBe(true);
+});
+
+it("ses sous-titres s'écrivent au bas de l'affiche, et le logo leur laisse la place tant qu'elle joue", async () => {
+  type Cue = { text: string };
+  const track = { mode: "", cues: [] as Cue[], activeCues: [] as Cue[], addCue(cue: Cue) { this.cues.push(cue); }, oncuechange: () => {} };
+  Object.assign(HTMLMediaElement.prototype, { addTextTrack: () => track });
+  vi.stubGlobal("VTTCue", class { constructor(public start: number, public end: number, public text: string) {} });
+  captions = [{ start: 3, end: 5, text: "Une ligne\nl'autre" }];
+  await key("ArrowRight");
+  await wait(1100);
+  // Pas avant que la vidéo se montre.
+  expect(document.querySelector("[data-captioned]")).toBeNull();
+  clip()!.onplaying!(new Event("playing"));
+  expect(document.querySelector(".selected[data-captioned]")).not.toBeNull();
+  track.activeCues = track.cues;
+  track.oncuechange();
+  expect(document.querySelector("[data-captioned] p")!.textContent).toBe("Une ligne\nl'autre");
+  track.activeCues = [];
+  track.oncuechange();
+  expect(document.querySelector("[data-captioned] p")!.textContent).toBe("");
+  await key("ArrowLeft");
+  expect(document.querySelector("[data-captioned], #rails button p")).toBeNull();
+});
+
+it("coupés dans le profil, ils ne se demandent plus", async () => {
+  await wait(1100);
+  expect(subtitles()).toHaveLength(1);
+  localStorage.setItem("cine:trailer-subtitles", "off");
+  await key("ArrowRight");
+  await wait(1100);
+  expect(subtitles()).toHaveLength(1);
 });

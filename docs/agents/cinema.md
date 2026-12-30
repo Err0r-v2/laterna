@@ -96,7 +96,8 @@ stays drawn under the one above it.
 The app plays its own copy (DECISIONS §217): `/api/cinema/trailer/<item>/ready` fetches and analyses it, then the same path
 without `/ready` serves the bytes by range. Three players share that answer: `TrailerModal` (the popup, under the film's
 `PlayerControls` in `trailer` mode), `HeroTrailer` (the desktop banner) and `clipIn` in `public/tv/app.js` (the selected poster on the
-TV). Four things to keep:
+TV). Subtitles come from a route of their own (`/subtitles`), so that the picture never waits for the AI; `useTrailerSubtitles.ts`
+times them with a hidden text track and `SubtitleLayer` draws them. Four things to keep:
 
 - **Nothing of the still may show through or around the moving picture**: it cuts in once `playing` fires, over an opaque
   background drawn from the video itself, and freezes on its way out until the next still has faded in.
