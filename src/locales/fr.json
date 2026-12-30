@@ -73,7 +73,8 @@
       "diffusion": "Diffusion et hors-ligne",
       "books": "Livres",
       "ai": "Intelligence artificielle",
-      "autoFrame": "Recadrage automatique"
+      "autoFrame": "Recadrage automatique",
+      "trailers": "Bandes-annonces"
     },
     "backToCinema": "Retour au cinéma",
     "accountPreferences": "Vos préférences sont dans Compte",
@@ -2957,7 +2958,9 @@
       "noSubtitles": "Aucun sous-titre",
       "unavailable": "Les détails de ce film ne sont pas disponibles pour le moment.",
       "unavailableEpisode": "Les détails de cet épisode ne sont pas disponibles pour le moment."
-    }
+    },
+    "trailerExpand": "Agrandir la bande-annonce",
+    "trailerUnavailable": "La bande-annonce ne se lit pas pour l'instant. Réessayez plus tard."
   },
   "services": {
     "notConfigured": "{name} n'est pas configuré.",
@@ -3596,7 +3599,13 @@
       "REPLIQUES_NIGHT_END": "Fin de la plage de nuit",
       "REPLIQUES_LANGUAGES": "Langues des répliques",
       "ASK_PERSON_ENABLED": "Questions sur une personne : dans le panneau d'un acteur d'« À l'écran », au plus deux questions proposées « Quel est le lien entre X et Y ? » avec les autres personnages de la scène (pas de champ libre)",
-      "SOFAR_ENABLED": "« Jusqu'ici » : dans le panneau d'un acteur d'« À l'écran », deux phrases sur ce que son personnage a fait jusqu'ici"
+      "SOFAR_ENABLED": "« Jusqu'ici » : dans le panneau d'un acteur d'« À l'écran », deux phrases sur ce que son personnage a fait jusqu'ici",
+      "TRAILERS_ENABLED": "Lire les bandes-annonces dans l'application",
+      "TRAILERS_BANNER": "Les jouer dans la bannière de l'accueil",
+      "TRAILERS_FALLBACK": "Ouvrir YouTube quand la lecture échoue",
+      "TRAILERS_QUALITY": "Définition maximale",
+      "TRAILERS_KEEP": "Garder pour toujours celles qui ont été vues",
+      "TRAILERS_AUTO_UPDATE": "Mettre yt-dlp à jour tout seul"
     },
     "deployHint": {
       "TZ": "Dans docker-compose.yml, sous « environment » :",
@@ -3817,7 +3826,45 @@
       "why": "À la reprise d'un titre après quelques heures, proposerait quelques secondes de revenir au début de la scène en cours. Expérimental : les débuts de scène ne sont pas encore assez sûrs, laissez-le coupé."
     },
     "labBeta": "Lab bêta",
-    "adaptiveQuality": "L'adaptation de la qualité à la connexion en dépend. Jellyfin doit aussi autoriser la conversion vidéo au compte."
+    "adaptiveQuality": "L'adaptation de la qualité à la connexion en dépend. Jellyfin doit aussi autoriser la conversion vidéo au compte.",
+    "trailers": {
+      "hint": "Lues dans l'application, sans passer par YouTube.",
+      "playTitle": "Lecture",
+      "playWhy": "La bande-annonce s'ouvre par-dessus la fiche, dans le même lecteur que les films. Coupé, le lecteur de YouTube la remplace.",
+      "bannerNote": "Sans son au départ. Elle se tait pour qui a demandé moins de mouvement ou d'économiser ses données.",
+      "serverTitle": "Sur le serveur",
+      "serverWhy": "YouTube change souvent, et yt-dlp doit suivre pour continuer à le lire.",
+      "status": {
+        "title": "État",
+        "version": "yt-dlp",
+        "missing": "absent",
+        "upToDate": "à jour",
+        "available": "{version} disponible",
+        "checked": "Vérifié {when}",
+        "never": "Jamais vérifié",
+        "checkFailed": "La dernière vérification a échoué.",
+        "check": "Vérifier",
+        "update": "Mettre à jour",
+        "updated": "yt-dlp est à jour.",
+        "kept": "Bandes-annonces gardées",
+        "keptValue": "{n} · {size}",
+        "free": "{size} libres sur le serveur",
+        "clear": "Tout effacer",
+        "clearConfirm": "Effacer les {n} bandes-annonces gardées ?",
+        "clearHint": "Chacune reviendra à sa prochaine lecture.",
+        "cleared": "Bandes-annonces effacées.",
+        "lastFailure": "Dernier échec {when}",
+        "failed": "L'action a échoué.",
+        "reason": {
+          "tool-missing": "yt-dlp est absent du serveur",
+          "disk-full": "plus assez de place sur le serveur",
+          "video-gone": "vidéo retirée de YouTube",
+          "blocked": "YouTube a refusé la demande",
+          "timeout": "YouTube n'a pas répondu à temps",
+          "failed": "yt-dlp n'a pas su lire la vidéo"
+        }
+      }
+    }
   },
   "xrayScan": {
     "nav": "Acteurs à l'écran",

@@ -100,6 +100,9 @@
      kept in sync manually since Tailwind's generated animate-* utility can't read a JS constant.
      `rotating-cadence.test.ts` compares the two. */
   --animate-hero-fill: hero-fill 8s linear forwards;
+  /* La bande-annonce de la bannière s'en va : figée le temps que le visuel suivant arrive, puis le même
+     fondu que d'un visuel à l'autre (`LEAVE_MS`, HeroTrailer.tsx). */
+  --animate-hero-trailer-out: fade-out 0.18s ease-out 0.24s both;
 
   /* Exit counterparts of fade-in/fade-in-up/fade-in-scale — entrances above all use ease-out
      (decelerate into place); these use ease-in (accelerate away) instead, the standard easing
@@ -2416,3 +2419,15 @@ body:has([data-ask-panel][data-mode="sheet"]) [data-onscreen-wrap] { visibility:
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .quality-plate-under { font-size: 11px; letter-spacing: 0.05em; color: rgb(255 255 255 / 0.75); }
+
+/* La bande-annonce joue dans la bannière (DECISIONS.md §217) : après un moment, le texte s'efface et le
+   logo descend à sa place. Il revient d'un coup avec le titre suivant, dont le texte est à lire. */
+[data-sheet-hero] :is([data-hero-overview], [data-hero-cast]) { transition: opacity 0.3s ease, max-height 0.5s ease, min-height 0.5s ease, margin 0.5s ease; }
+[data-sheet-hero][data-trailer-playing] :is([data-hero-overview], [data-hero-cast]) {
+  min-height: 0;
+  max-height: 0;
+  margin-top: -0.75rem;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.4s ease 2.5s, max-height 0.6s var(--motion-out) 2.7s, min-height 0.6s var(--motion-out) 2.7s, margin 0.6s var(--motion-out) 2.7s;
+}

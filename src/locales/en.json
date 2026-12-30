@@ -73,7 +73,8 @@
       "diffusion": "Casting and offline",
       "books": "Books",
       "ai": "Artificial intelligence",
-      "autoFrame": "Automatic reframing"
+      "autoFrame": "Automatic reframing",
+      "trailers": "Trailers"
     },
     "backToCinema": "Back to Cinema",
     "accountPreferences": "Your preferences are in Account",
@@ -2957,7 +2958,9 @@
       "noSubtitles": "No subtitles",
       "unavailable": "Details for this film are not available right now.",
       "unavailableEpisode": "Details for this episode are not available right now."
-    }
+    },
+    "trailerExpand": "Enlarge the trailer",
+    "trailerUnavailable": "The trailer can't be played right now. Try again later."
   },
   "services": {
     "notConfigured": "{name} is not configured.",
@@ -3596,7 +3599,13 @@
       "REPLIQUES_NIGHT_END": "Night window end",
       "REPLIQUES_LANGUAGES": "Dialogue languages",
       "ASK_PERSON_ENABLED": "Questions about a person: in the panel of an “On screen” actor, up to two suggested questions “How is X connected to Y?” with the other characters in the scene (no free input)",
-      "SOFAR_ENABLED": "“So far”: in the panel of an “On screen” actor, two sentences on what their character has done so far"
+      "SOFAR_ENABLED": "“So far”: in the panel of an “On screen” actor, two sentences on what their character has done so far",
+      "TRAILERS_ENABLED": "Play trailers in the app",
+      "TRAILERS_BANNER": "Play them in the home banner",
+      "TRAILERS_FALLBACK": "Open YouTube when playback fails",
+      "TRAILERS_QUALITY": "Maximum resolution",
+      "TRAILERS_KEEP": "Keep watched trailers forever",
+      "TRAILERS_AUTO_UPDATE": "Update yt-dlp automatically"
     },
     "deployHint": {
       "TZ": "In docker-compose.yml, under “environment”:",
@@ -3817,7 +3826,45 @@
       "why": "When resuming a title after a few hours, would offer for a few seconds to go back to the start of the current scene. Experimental: scene starts are not reliable enough yet, keep it off."
     },
     "labBeta": "Lab beta",
-    "adaptiveQuality": "Adapting the quality to the connection depends on it. Jellyfin must also allow the account to convert video."
+    "adaptiveQuality": "Adapting the quality to the connection depends on it. Jellyfin must also allow the account to convert video.",
+    "trailers": {
+      "hint": "Played in the app, without going through YouTube.",
+      "playTitle": "Playback",
+      "playWhy": "The trailer opens over the title's page, in the same player as films. Turned off, YouTube's player takes its place.",
+      "bannerNote": "Starts without sound. Stays off for anyone who asked for less motion or to save data.",
+      "serverTitle": "On the server",
+      "serverWhy": "YouTube changes often, and yt-dlp has to keep up to go on reading it.",
+      "status": {
+        "title": "Status",
+        "version": "yt-dlp",
+        "missing": "missing",
+        "upToDate": "up to date",
+        "available": "{version} available",
+        "checked": "Checked {when}",
+        "never": "Never checked",
+        "checkFailed": "The last check failed.",
+        "check": "Check",
+        "update": "Update",
+        "updated": "yt-dlp is up to date.",
+        "kept": "Trailers kept",
+        "keptValue": "{n} · {size}",
+        "free": "{size} free on the server",
+        "clear": "Delete all",
+        "clearConfirm": "Delete the {n} trailers kept?",
+        "clearHint": "Each one comes back the next time it is played.",
+        "cleared": "Trailers deleted.",
+        "lastFailure": "Last failure {when}",
+        "failed": "The action failed.",
+        "reason": {
+          "tool-missing": "yt-dlp is missing from the server",
+          "disk-full": "not enough room on the server",
+          "video-gone": "video removed from YouTube",
+          "blocked": "YouTube refused the request",
+          "timeout": "YouTube did not answer in time",
+          "failed": "yt-dlp could not read the video"
+        }
+      }
+    }
   },
   "xrayScan": {
     "nav": "On-screen cast",

@@ -121,6 +121,11 @@ closing it animates back to exactly the row you left.
   TMDB id. Same layout, different verb: **Request**. A series is requested season by season: each one shows whether it is here, partly here, on the way or still to ask for. On a series that is already here, an admin can also search again for a season's missing episodes from its episode list.
 - **A person** — filmography, how much of it is here, photos. Opens from any cast carousel.
 
+**Trailers play in the app**, in a window over the sheet, with the film player's own controls. On the
+desktop home page they also play, muted, in the banner, for the poster you rest on. The server fetches
+each one once and keeps it; if that fails, YouTube's player opens instead. Management → Configuration →
+Trailers turns each part on or off, updates yt-dlp and shows the space used.
+
 Sheets stack: a person opened from a film's cast sits above the film, and closing it puts the film
 back rather than dropping you home.
 

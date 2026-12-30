@@ -73,7 +73,8 @@
       "diffusion": "Streaming und offline",
       "books": "Bücher",
       "ai": "Künstliche Intelligenz",
-      "autoFrame": "Automatischer Bildzuschnitt"
+      "autoFrame": "Automatischer Bildzuschnitt",
+      "trailers": "Trailer"
     },
     "backToCinema": "Zurück zum Kino",
     "accountPreferences": "Ihre Einstellungen sind unter Konto",
@@ -2957,7 +2958,9 @@
       "noSubtitles": "Keine Untertitel",
       "unavailable": "Die Details zu diesem Film sind im Moment nicht verfügbar.",
       "unavailableEpisode": "Die Details zu dieser Folge sind im Moment nicht verfügbar."
-    }
+    },
+    "trailerExpand": "Trailer vergrößern",
+    "trailerUnavailable": "Der Trailer lässt sich gerade nicht abspielen. Versuche es später noch einmal."
   },
   "services": {
     "notConfigured": "{name} ist nicht konfiguriert.",
@@ -3596,7 +3599,13 @@
       "REPLIQUES_NIGHT_END": "Ende des Nachtfensters",
       "REPLIQUES_LANGUAGES": "Sprachen der Dialoge",
       "ASK_PERSON_ENABLED": "Fragen zu einer Person: im Bereich eines Darstellers aus „Im Bild“ höchstens zwei vorgeschlagene Fragen „In welcher Beziehung steht X zu Y?“ mit den anderen Figuren der Szene (kein freies Eingabefeld)",
-      "SOFAR_ENABLED": "„Bis jetzt“: im Bereich eines Darstellers aus „Im Bild“ zwei Sätze dazu, was seine Figur bis jetzt getan hat"
+      "SOFAR_ENABLED": "„Bis jetzt“: im Bereich eines Darstellers aus „Im Bild“ zwei Sätze dazu, was seine Figur bis jetzt getan hat",
+      "TRAILERS_ENABLED": "Trailer in der App abspielen",
+      "TRAILERS_BANNER": "Im Banner der Startseite abspielen",
+      "TRAILERS_FALLBACK": "YouTube öffnen, wenn die Wiedergabe scheitert",
+      "TRAILERS_QUALITY": "Maximale Auflösung",
+      "TRAILERS_KEEP": "Angesehene Trailer für immer behalten",
+      "TRAILERS_AUTO_UPDATE": "yt-dlp automatisch aktualisieren"
     },
     "deployHint": {
       "TZ": "In docker-compose.yml unter „environment“:",
@@ -3817,7 +3826,45 @@
       "why": "Beim Fortsetzen eines Titels nach einigen Stunden würde es für einige Sekunden anbieten, zum Anfang der aktuellen Szene zurückzuspringen. Experimentell: Szenenanfänge sind noch nicht zuverlässig genug, lassen Sie es aus."
     },
     "labBeta": "Lab-Beta",
-    "adaptiveQuality": "Die Anpassung der Qualität an die Verbindung hängt davon ab. Jellyfin muss dem Konto außerdem die Videoumwandlung erlauben."
+    "adaptiveQuality": "Die Anpassung der Qualität an die Verbindung hängt davon ab. Jellyfin muss dem Konto außerdem die Videoumwandlung erlauben.",
+    "trailers": {
+      "hint": "In der App abgespielt, ohne Umweg über YouTube.",
+      "playTitle": "Wiedergabe",
+      "playWhy": "Der Trailer öffnet sich über der Titelseite, im selben Player wie Filme. Ausgeschaltet übernimmt der Player von YouTube.",
+      "bannerNote": "Startet ohne Ton. Bleibt aus, wenn weniger Bewegung oder Datensparen gewünscht ist.",
+      "serverTitle": "Auf dem Server",
+      "serverWhy": "YouTube ändert sich oft, und yt-dlp muss Schritt halten, um es weiter lesen zu können.",
+      "status": {
+        "title": "Status",
+        "version": "yt-dlp",
+        "missing": "fehlt",
+        "upToDate": "aktuell",
+        "available": "{version} verfügbar",
+        "checked": "Geprüft {when}",
+        "never": "Nie geprüft",
+        "checkFailed": "Die letzte Prüfung ist fehlgeschlagen.",
+        "check": "Prüfen",
+        "update": "Aktualisieren",
+        "updated": "yt-dlp ist aktuell.",
+        "kept": "Behaltene Trailer",
+        "keptValue": "{n} · {size}",
+        "free": "{size} frei auf dem Server",
+        "clear": "Alle löschen",
+        "clearConfirm": "Die {n} behaltenen Trailer löschen?",
+        "clearHint": "Jeder kommt bei der nächsten Wiedergabe zurück.",
+        "cleared": "Trailer gelöscht.",
+        "lastFailure": "Letzter Fehler {when}",
+        "failed": "Die Aktion ist fehlgeschlagen.",
+        "reason": {
+          "tool-missing": "yt-dlp fehlt auf dem Server",
+          "disk-full": "nicht genug Platz auf dem Server",
+          "video-gone": "Video von YouTube entfernt",
+          "blocked": "YouTube hat die Anfrage abgelehnt",
+          "timeout": "YouTube hat nicht rechtzeitig geantwortet",
+          "failed": "yt-dlp konnte das Video nicht lesen"
+        }
+      }
+    }
   },
   "xrayScan": {
     "nav": "Darsteller im Bild",

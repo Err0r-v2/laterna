@@ -6,6 +6,9 @@ import { BooksBrowseAllButton, BooksHomeLazy, useBooksMode } from "@/components/
 import { SlowLaunchDownloads } from "@/components/offline/SlowLaunchDownloads";
 import { onRealHover } from "@/lib/pointerHover";
 import { HeroBackdrop } from "@/components/cinema/HeroBackdrop";
+import { HeroTrailer, HeroTrailerControls } from "@/components/cinema/HeroTrailer";
+import { useHeroTrailer, useHeroTrailerTarget } from "@/lib/trailers/useHeroTrailer";
+import { TrailerModal } from "@/components/TrailerModal";
 import { ActionSheet } from "@/components/ActionSheet";
 import { useLongPress } from "@/lib/useLongPress";
 import { useRemoveFromResume } from "@/lib/useRemoveFromResume";
@@ -393,7 +396,9 @@ export function CinemaClient() {
   // grille est-elle dessus ? » : ouvert, il la recouvre, et elle ne devait plus écouter les
   // flèches ni Entrée derrière lui (23/09/2026).
   const [resumeMenu, setResumeMenu] = useState<{ id: string; title: string; poster: string | null } | null>(null);
-  const gridOnTop = gridIsTop(route, playback.mode) && resumeMenu === null && !books.active;
+  // La bande-annonce de la bannière, et le popup qu'elle ouvre (DECISIONS.md §217) : ouvert, il recouvre la grille.
+  const heroTrailer = useHeroTrailer();
+  const gridOnTop = gridIsTop(route, playback.mode) && resumeMenu === null && !books.active && heroTrailer.popup === null;
   // "replace": the tab is a filter on the screen you're already on, not a screen of its own —
   // Back from a title should return to the grid, not undo a tab switch.
   /**
@@ -637,7 +642,7 @@ export function CinemaClient() {
     heroSignature(movieCarouselOfficial.map(movieHeroKey)),
     // L'onglet caché garde sa place, en pause : revenir sur Films retrouve le titre qu'on y avait
     // laissé (08/10/2026) — voir `heroOffscreen`.
-    focusedItem !== null || !gridOnTop || mediaType !== "movies" || bannerEngaged,
+    focusedItem !== null || !gridOnTop || mediaType !== "movies" || bannerEngaged || heroTrailer.playing !== null,
     moviesOffscreen,
     movieHero.continuing ? "continue" : "spotlight"
   );
@@ -694,7 +699,7 @@ export function CinemaClient() {
   const seriesCarouselOfficial = seriesHero.items;
   const [seriesOrderIndex, setSeriesCarouselIndex, seriesOrder] = useHeroOrder(
     heroSignature(seriesCarouselOfficial.map(seriesHeroKey)),
-    seriesFocusedItem !== null || !gridOnTop || mediaType !== "series" || bannerEngaged,
+    seriesFocusedItem !== null || !gridOnTop || mediaType !== "series" || bannerEngaged || heroTrailer.playing !== null,
     seriesOffscreen,
     seriesHero.continuing ? "continue" : "spotlight"
   );
@@ -813,12 +818,20 @@ export function CinemaClient() {
   const activeHeroItem = heroKind === "movies" ? heroItem : seriesHeroItem;
   // Le trait de la bannière se remplit quand son minuteur compte — les mêmes conditions que la
   // pause passée à `useHeroOrder` (l'aperçu d'une affiche n'a pas de trait).
-  const movieBannerRunning = gridOnTop && mediaType === "movies" && !bannerEngaged;
-  const seriesBannerRunning = gridOnTop && mediaType === "series" && !bannerEngaged;
+  const movieBannerRunning = gridOnTop && mediaType === "movies" && !bannerEngaged && heroTrailer.playing === null;
+  const seriesBannerRunning = gridOnTop && mediaType === "series" && !bannerEngaged && heroTrailer.playing === null;
   // La clé avec sa sorte (`f12`, `s12`) : le film 12 et la série 12 ne sont pas le même titre, et
   // une clé nue gardait l'image du premier en passant au second (08/10/2026).
   const activeHeroKey =
     heroKind === "movies" ? (heroItem ? movieHeroKey(heroItem) : null) : seriesHeroItem ? seriesHeroKey(seriesHeroItem) : null;
+
+  const heroTrailerTarget = useHeroTrailerTarget(
+    activeHeroKey,
+    activeHeroItem?.trailerKey ? activeHeroItem.jellyfinItemId : null,
+    gridOnTop && playback.mode === "closed",
+    focusedItem === null && seriesFocusedItem === null,
+    heroTrailer
+  );
 
   // Whatever card was focused (mouse click also focuses a <button> natively) right before
   // CinemaMovieDetail opened — restored on close so arrow-nav resumes exactly where the user
@@ -1301,13 +1314,16 @@ export function CinemaClient() {
           overlapping text/labels (an earlier -mt-16 overlap trick pulled row labels into literal
           collision with the hero's own synopsis/cast line). */}
       <div className="absolute inset-0 overflow-hidden">
-        {/* Le visuel du titre retenu, en fondu enchaîné — voir `HeroBackdrop`. Plus de bande-annonce
-            de fond (décision du 13/10/2026) : son composant et le chargeur de l'API iframe YouTube
-            sont supprimés, la CSP ne laisse plus passer que le cadre de la fenêtre « Bande-annonce ». */}
+        {/* Le visuel du titre retenu, en fondu enchaîné — voir `HeroBackdrop`. Et par-dessus, la
+            bande-annonce du titre, servie par nous (§217) : celle de YouTube en fond est restée
+            supprimée, la CSP ne laisse passer que le cadre de la fenêtre « Bande-annonce ». */}
         <DebouncedHeroBackdrop src={activeHeroItem?.backdropUrl ?? null} heroKey={activeHeroKey} />
+        <HeroTrailer target={heroTrailerTarget} muted={heroTrailer.muted} videoRef={heroTrailer.videoRef} onShown={heroTrailer.setPlaying} onEnded={heroTrailer.finish} />
         <div className="absolute inset-0 bg-linear-to-r from-ink/85 via-ink/35 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-1/4 bg-linear-to-b from-transparent to-ink" />
       </div>
+
+      {heroTrailer.popup && <TrailerModal {...heroTrailer.popup} onClose={heroTrailer.closePopup} />}
 
       {/* Split-screen TV layout: the top pane is a live, non-scrolling preview of whatever card
           has focus (never scrolls away — that's the "sticky" ask) and the bottom pane is its own
@@ -1370,6 +1386,7 @@ export function CinemaClient() {
           // L'aperçu que la fiche du bureau relaie sans rien déplacer (DECISIONS.md §61) : son texte
           // s'efface, son logo glisse jusqu'à sa place dans la fiche.
           data-sheet-hero=""
+          data-trailer-playing={heroTrailer.playing !== null || undefined}
           className="relative min-h-0 shrink grow-0 animate-fade-in"
           // Un conteneur de taille : le logo du titre se mesure à la hauteur de ce volet (`100cqh`),
           // pas à celle de la fenêtre — voir `SurfaceFit` dans CinemaLogo (12/10/2026). Sans risque
@@ -1382,6 +1399,13 @@ export function CinemaClient() {
             if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setBannerEngaged(false);
           }}
         >
+          {heroTrailer.playing !== null && heroTrailer.playing === activeHeroKey && activeHeroItem?.trailerKey && (
+            <HeroTrailerControls
+              muted={heroTrailer.muted}
+              onMute={heroTrailer.toggleMuted}
+              onExpand={() => heroTrailer.expand(activeHeroKey, activeHeroItem.jellyfinItemId, activeHeroItem.trailerKey!, activeHeroItem.title)}
+            />
+          )}
           {heroKind === "movies"
             ? heroItem && (
                 <CinemaHero
@@ -1399,6 +1423,7 @@ export function CinemaClient() {
                         count={movieCarousel.length}
                         index={movieCarouselIndex}
                         running={movieBannerRunning}
+                        held={heroTrailer.playing !== null}
                         // Le minuteur repart de zéro après chaque pause : le trait aussi, sinon il
                         // reprenait où il s'était arrêté et restait plein des secondes avant le tour.
                         runKey={`${movieCarouselIndex}:${movieBannerRunning}`}
@@ -1422,6 +1447,7 @@ export function CinemaClient() {
                         count={seriesCarousel.length}
                         index={seriesCarouselIndex}
                         running={seriesBannerRunning}
+                        held={heroTrailer.playing !== null}
                         runKey={`${seriesCarouselIndex}:${seriesBannerRunning}`}
                         onPick={setSeriesCarouselIndex}
                       />

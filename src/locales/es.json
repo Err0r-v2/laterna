@@ -73,7 +73,8 @@
       "diffusion": "Transmisión y sin conexión",
       "books": "Libros",
       "ai": "Inteligencia artificial",
-      "autoFrame": "Reencuadre automático"
+      "autoFrame": "Reencuadre automático",
+      "trailers": "Tráileres"
     },
     "backToCinema": "Volver al cine",
     "accountPreferences": "Tus preferencias están en Cuenta",
@@ -2957,7 +2958,9 @@
       "noSubtitles": "Ningún subtítulo",
       "unavailable": "Los detalles de esta película no están disponibles por ahora.",
       "unavailableEpisode": "Los detalles de este episodio no están disponibles por ahora."
-    }
+    },
+    "trailerExpand": "Ampliar el tráiler",
+    "trailerUnavailable": "El tráiler no se puede reproducir por ahora. Inténtalo más tarde."
   },
   "services": {
     "notConfigured": "{name} no está configurado.",
@@ -3596,7 +3599,13 @@
       "REPLIQUES_NIGHT_END": "Fin de la franja nocturna",
       "REPLIQUES_LANGUAGES": "Idiomas de los diálogos",
       "ASK_PERSON_ENABLED": "Preguntas sobre una persona: en el panel de un actor de «En pantalla», hasta dos preguntas propuestas «¿Qué relación tiene X con Y?» con los demás personajes de la escena (sin campo libre)",
-      "SOFAR_ENABLED": "«Hasta ahora»: en el panel de un actor de «En pantalla», dos frases sobre lo que su personaje ha hecho hasta ahora"
+      "SOFAR_ENABLED": "«Hasta ahora»: en el panel de un actor de «En pantalla», dos frases sobre lo que su personaje ha hecho hasta ahora",
+      "TRAILERS_ENABLED": "Reproducir los tráileres en la aplicación",
+      "TRAILERS_BANNER": "Reproducirlos en el banner de inicio",
+      "TRAILERS_FALLBACK": "Abrir YouTube cuando falle la reproducción",
+      "TRAILERS_QUALITY": "Resolución máxima",
+      "TRAILERS_KEEP": "Guardar para siempre los que se han visto",
+      "TRAILERS_AUTO_UPDATE": "Actualizar yt-dlp automáticamente"
     },
     "deployHint": {
       "TZ": "En docker-compose.yml, bajo «environment»:",
@@ -3817,7 +3826,45 @@
       "why": "Al reanudar un título tras unas horas, propondría durante unos segundos volver al inicio de la escena actual. Experimental: los inicios de escena aún no son lo bastante fiables, déjelo desactivado."
     },
     "labBeta": "Lab beta",
-    "adaptiveQuality": "La adaptación de la calidad a la conexión depende de esto. Jellyfin también debe permitir a la cuenta convertir vídeo."
+    "adaptiveQuality": "La adaptación de la calidad a la conexión depende de esto. Jellyfin también debe permitir a la cuenta convertir vídeo.",
+    "trailers": {
+      "hint": "Se reproducen en la aplicación, sin pasar por YouTube.",
+      "playTitle": "Reproducción",
+      "playWhy": "El tráiler se abre sobre la ficha, en el mismo reproductor que las películas. Desactivado, lo sustituye el reproductor de YouTube.",
+      "bannerNote": "Empieza sin sonido. No se reproduce para quien pidió menos movimiento o ahorrar datos.",
+      "serverTitle": "En el servidor",
+      "serverWhy": "YouTube cambia a menudo, y yt-dlp tiene que seguirle el ritmo para poder leerlo.",
+      "status": {
+        "title": "Estado",
+        "version": "yt-dlp",
+        "missing": "ausente",
+        "upToDate": "actualizado",
+        "available": "{version} disponible",
+        "checked": "Comprobado {when}",
+        "never": "Nunca comprobado",
+        "checkFailed": "La última comprobación falló.",
+        "check": "Comprobar",
+        "update": "Actualizar",
+        "updated": "yt-dlp está actualizado.",
+        "kept": "Tráileres guardados",
+        "keptValue": "{n} · {size}",
+        "free": "{size} libres en el servidor",
+        "clear": "Borrar todo",
+        "clearConfirm": "¿Borrar los {n} tráileres guardados?",
+        "clearHint": "Cada uno volverá la próxima vez que se reproduzca.",
+        "cleared": "Tráileres borrados.",
+        "lastFailure": "Último fallo {when}",
+        "failed": "La acción ha fallado.",
+        "reason": {
+          "tool-missing": "yt-dlp no está en el servidor",
+          "disk-full": "no queda espacio suficiente en el servidor",
+          "video-gone": "vídeo retirado de YouTube",
+          "blocked": "YouTube rechazó la petición",
+          "timeout": "YouTube no respondió a tiempo",
+          "failed": "yt-dlp no pudo leer el vídeo"
+        }
+      }
+    }
   },
   "xrayScan": {
     "nav": "Actores en pantalla",

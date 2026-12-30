@@ -101,6 +101,9 @@ const OUVERTES_AUX_COMPTES: string[] = [
   "/api/cinema/recaps",
   "/api/cinema/series",
   "/api/cinema/series/[jellyfinId]/episodes",
+  // Les bandes-annonces (§217) : les deux routes demandent `assertVisible` pour le titre.
+  "/api/cinema/trailer/[itemId]",
+  "/api/cinema/trailer/[itemId]/ready",
   "/api/config/public",
   "/api/immersion/[...path]",
   "/api/jellyfin/chapters",

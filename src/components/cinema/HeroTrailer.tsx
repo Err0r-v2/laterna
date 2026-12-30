@@ -1,0 +1,241 @@
+"use client";
+
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Maximize2, Volume2, VolumeX } from "lucide-react";
+import { useT } from "@/components/TranslationProvider";
+import { restoreRememberedVolume } from "@/lib/rememberedVolume";
+import { requestTrailer, type ReadyTrailer } from "@/lib/trailers/ready";
+import { usePageVisible } from "@/lib/usePageVisible";
+
+/** Le titre de la bannière dont la bande-annonce doit se jouer ; `key` est la clé de la bannière (`f12`, `s3`). */
+export interface HeroTrailerTarget {
+  key: string;
+  itemId: string;
+  /** Au plus tôt, après ce délai : le visuel a le temps d'être vu, et une affiche traversée ne lance rien. */
+  delayMs: number;
+}
+
+/** Une affiche qu'on traverse ne demande rien au serveur. */
+const PREPARE_MS = 300;
+/** Le visuel du titre suivant est à l'écran (150 ms d'attente, puis son fondu) : le plan peut partir. */
+const LEAVE_MS = 420;
+
+/**
+ * Où poser le plan : toute la largeur, jamais agrandi, son bord haut sur celui de l'écran.
+ *
+ * `picture` est la hauteur de l'image sans ses bandes noires — gravées dans un fichier 16:9 ou absentes
+ * d'un fichier 2.39, le résultat est le même à l'écran. Un plan 16:9 remonte un peu (`lift`) : son sujet
+ * est au milieu, là où les rangées commencent. Le fondu du bas finit avec l'image, ou à la hauteur de
+ * celui du visuel (`BACKDROP_MASK`), plus dense que lui : le visuel porte son sujet en haut, un plan non.
+ */
+function placement(aspect: number, bars: number) {
+  const file = `max(100cqw / ${aspect.toFixed(4)}, 1px)`;
+  const picture = `(${file} * ${(1 - 2 * bars).toFixed(4)})`;
+  const lift = `max(0px, min(${picture} * 0.1, ${picture} * 0.5 - 40cqh))`;
+  const end = `min(72cqh, ${picture} - ${lift})`;
+  const stop = (part: number) => `calc(${end} * ${part})`;
+  const mask = `linear-gradient(to bottom, #000 ${stop(0.5)}, rgba(0,0,0,0.62) ${stop(0.68)}, rgba(0,0,0,0.2) ${stop(0.85)}, transparent ${stop(1)})`;
+  return {
+    mask: { maskImage: mask, WebkitMaskImage: mask },
+    video: { width: "100cqw", height: file, top: `calc(-1 * (${file} * ${bars.toFixed(4)} + ${lift}))` },
+  };
+}
+
+/**
+ * La bande-annonce dans la bannière de l'accueil (DECISIONS.md §217) — à la place exacte du visuel, sous les
+ * mêmes voiles.
+ *
+ * **Elle ne se montre qu'en mouvement**, d'une coupe franche : un fondu laissait voir l'affiche à travers
+ * le film. Et elle recouvre tout le fond, flou compris, pour que rien du visuel ne reste derrière.
+ * Partie (un autre titre, une fiche), elle se fige le temps que le visuel suivant soit là : sans quoi
+ * l'ancien reparaissait un instant entre les deux.
+ */
+export function HeroTrailer({ target, muted, videoRef, onShown, onEnded }: {
+  target: HeroTrailerTarget | null;
+  muted: boolean;
+  /** La vidéo à l'écran, pour l'agrandir là où elle en est. */
+  videoRef: RefObject<HTMLVideoElement | null>;
+  /** Le titre dont le plan est à l'écran ; `null` quand il n'y en a plus. */
+  onShown: (key: string | null) => void;
+  onEnded: (key: string) => void;
+}) {
+  const [current, setCurrent] = useState(target);
+  const [leaving, setLeaving] = useState<HeroTrailerTarget | null>(null);
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  if (target?.key !== current?.key) {
+    setCurrent(target);
+    // Le même titre revenu avant la fin de sa sortie reprend, au lieu d'exister deux fois.
+    setLeaving(current && shownKey === current.key ? current : leaving?.key === target?.key ? null : leaving);
+  }
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+
+  const active = current?.key ?? null;
+  const playing = active !== null && shownKey === active;
+  useEffect(() => {
+    if (!playing) return;
+    onShown(active);
+    return () => onShown(null);
+  }, [playing, active, onShown]);
+
+  return [leaving, current].map(
+    (title) =>
+      title && (
+        <TrailerClip
+          key={title.key}
+          title={title}
+          leaving={title === leaving}
+          muted={muted}
+          videoRef={videoRef}
+          onStart={() => setShownKey(title.key)}
+          onStop={() => {
+            setShownKey(null);
+            onEnded(title.key);
+          }}
+        />
+      ),
+  );
+}
+
+function TrailerClip({ title, leaving, muted, videoRef, onStart, onStop }: {
+  title: HeroTrailerTarget;
+  leaving: boolean;
+  muted: boolean;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  onStart: () => void;
+  onStop: () => void;
+}) {
+  const { itemId, delayMs } = title;
+  const video = useRef<HTMLVideoElement>(null);
+  const ambient = useRef<HTMLCanvasElement>(null);
+  const [trailer, setTrailer] = useState<ReadyTrailer | null>(null);
+  const [due, setDue] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [aspect, setAspect] = useState(16 / 9);
+  const pageVisible = usePageVisible();
+
+  useEffect(() => {
+    const abandoned = new AbortController();
+    const prepare = setTimeout(() => {
+      void requestTrailer(itemId, abandoned.signal).then((ready) => {
+        if (!abandoned.signal.aborted && ready.state === "ready") setTrailer(ready);
+      });
+    }, PREPARE_MS);
+    // Rien ne se joue derrière un écran d'accueil ou une annonce, qui couvrent la page sans changer d'adresse.
+    const begin = () => {
+      if (document.querySelector('[aria-modal="true"]')) show = setTimeout(begin, 500);
+      else setDue(true);
+    };
+    let show = setTimeout(begin, delayMs);
+    return () => {
+      clearTimeout(prepare);
+      clearTimeout(show);
+      abandoned.abort();
+    };
+  }, [itemId, delayMs]);
+
+  // Lue tant qu'elle est à l'écran, en pause quand la page est cachée ou qu'elle s'en va.
+  const run = trailer !== null && due && !leaving && pageVisible;
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !run) return;
+    if (!shown) restoreRememberedVolume(v);
+    v.muted = muted;
+    void v.play().catch(() => {
+      // Le son refusé sans geste : le plan se joue muet plutôt que pas du tout.
+      if (v.muted) return;
+      v.muted = true;
+      void v.play().catch(() => {});
+    });
+    return () => v.pause();
+    // `muted` et `shown` ont leur propre effet : les relire ici relancerait la lecture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run]);
+  useEffect(() => {
+    if (video.current) video.current.muted = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!shown || leaving) return;
+    videoRef.current = v;
+    return () => {
+      if (videoRef.current === v) videoRef.current = null;
+    };
+  }, [shown, leaving, videoRef]);
+
+  // Le fond flou, tiré du plan lui-même : une vignette redessinée quatre fois par seconde, étirée et
+  // floutée par la page. Un second `<video>` aurait doublé le décodage.
+  useEffect(() => {
+    if (!shown || leaving) return;
+    const draw = () => {
+      const context = ambient.current?.getContext("2d");
+      if (context && video.current && video.current.readyState >= 2) context.drawImage(video.current, 0, 0, 32, 18);
+    };
+    draw();
+    const timer = setInterval(draw, 250);
+    return () => clearInterval(timer);
+  }, [shown, leaving]);
+
+  if (!trailer) return null;
+  const place = placement(aspect, trailer.bars);
+  return (
+    <div
+      data-hero-trailer={shown ? (leaving ? "leaving" : "shown") : "loading"}
+      className={`absolute inset-0 bg-ink ${shown ? "" : "opacity-0"} ${leaving ? "animate-hero-trailer-out" : ""}`}
+      style={{ containerType: "size" }}
+    >
+      <canvas ref={ambient} width={32} height={18} aria-hidden className="absolute inset-0 h-full w-full scale-110 blur-2xl" />
+      <div className="absolute inset-0 bg-ink/55" />
+      <div className="absolute inset-0 overflow-hidden" style={place.mask}>
+        <video
+          ref={video}
+          src={`${trailer.src}#t=${trailer.start}`}
+          preload="auto"
+          muted
+          playsInline
+          disablePictureInPicture
+          aria-hidden
+          tabIndex={-1}
+          className="absolute left-0 max-w-none"
+          style={place.video}
+          onLoadedMetadata={(e) => {
+            const { videoWidth, videoHeight } = e.currentTarget;
+            if (videoWidth > 0 && videoHeight > 0) setAspect(videoWidth / videoHeight);
+          }}
+          onPlaying={() => {
+            if (shown || leaving) return;
+            setShown(true);
+            onStart();
+          }}
+          onEnded={onStop}
+          onError={() => {
+            if (shown) onStop();
+            setTrailer(null);
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const BUTTON =
+  "nav-glass pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full text-white transition-transform hover:scale-[1.06] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500";
+
+/** Le son et l'agrandissement, en bas à droite de la bannière : tout le reste est dans le popup. */
+export function HeroTrailerControls({ muted, onMute, onExpand }: { muted: boolean; onMute: () => void; onExpand: () => void }) {
+  const t = useT();
+  return (
+    <div className="pointer-events-none absolute bottom-10 right-8 z-10 flex animate-fade-in items-center gap-2 sm:right-12">
+      <button type="button" className={BUTTON} aria-label={t("player.mute")} aria-pressed={muted} onClick={onMute}>
+        {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
+      </button>
+      <button type="button" className={BUTTON} aria-label={t("cinema.trailerExpand")} title={t("cinema.trailerExpand")} onClick={onExpand}>
+        <Maximize2 size={16} aria-hidden />
+      </button>
+    </div>
+  );
+}

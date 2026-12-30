@@ -154,6 +154,28 @@ export const config = {
       return optional("CHROMECAST_FOR_EVERYONE", "true") === "true";
     },
   },
+  // Les bandes-annonces lues par l'application (DECISIONS.md §217). Chaque champ se relit à l'usage : un
+  // réglage changé vaut pour la lecture suivante.
+  trailers: {
+    get enabled() {
+      return optional("TRAILERS_ENABLED", "true") === "true";
+    },
+    get banner() {
+      return optional("TRAILERS_BANNER", "true") === "true";
+    },
+    get fallback() {
+      return optional("TRAILERS_FALLBACK", "true") === "true";
+    },
+    get height() {
+      return optional("TRAILERS_QUALITY", "1080") === "720" ? 720 : 1080;
+    },
+    get keep() {
+      return optional("TRAILERS_KEEP", "true") === "true";
+    },
+    get autoUpdate() {
+      return optional("TRAILERS_AUTO_UPDATE", "true") === "true";
+    },
+  },
   home: {
     // La bannière du haut montre d'abord Reprendre / À suivre, complétée par « À la une » s'il y en a
     // peu ; « À la une » descend à la place de la rangée Reprendre.

@@ -115,6 +115,17 @@ export const CONFIG_LAYOUT = {
       whyKey: "config.offline.why",
     },
   ],
+  /** Bandes-annonces (§217) : où elles se lisent, puis ce que le serveur en garde ; l'état suit (carte propre). */
+  trailers: [
+    {
+      group: "playback",
+      keys: ["TRAILERS_ENABLED", "TRAILERS_BANNER", "TRAILERS_FALLBACK", "TRAILERS_QUALITY"],
+      titleKey: "config.trailers.playTitle",
+      whyKey: "config.trailers.playWhy",
+      notes: { TRAILERS_BANNER: "config.trailers.bannerNote" },
+    },
+    { group: "playback", keys: ["TRAILERS_KEEP", "TRAILERS_AUTO_UPDATE"], titleKey: "config.trailers.serverTitle", whyKey: "config.trailers.serverWhy" },
+  ],
   /** Livres (§127) : l'option, puis ce qui ne marche qu'avec elle. */
   books: [
     { group: "playback", keys: ["BOOKS_ENABLED"], titleKey: "config.books.title", whyKey: "config.books.why", anchor: "livres" },

@@ -2180,8 +2180,9 @@ argument).
 **Appelants.** `CinemaMovieDetail`, `CinemaSeriesDetail`, `CinemaMobileDetail`, `CinemaHero`,
 `CinemaSeriesHero`.
 
-**YouTube : la fenêtre du bouton, et rien d'autre (13/10/2026).** `trailerKey` ne sert qu'au bouton
-« Bande-annonce » des fiches, qui ouvre `TrailerModal` (un cadre `youtube-nocookie`). La bande-annonce
+**YouTube dans la page : la fenêtre du bouton, et rien d'autre (13/10/2026).** Depuis le 30/12/2026, l'application
+lit sa propre copie de la bande-annonce, dans cette fenêtre comme dans la bannière (§217) ; le cadre
+`youtube-nocookie` de `TrailerModal` n'est plus que le repli, et reste le seul endroit de la page qui parle à YouTube. La bande-annonce
 de fond de la bannière du bureau — déjà éteinte, mais dont le code restait — est supprimée :
 `CinemaTrailerBackdrop`, `loadYoutubeIframeApi` (l'API iframe `YT.Player`). La CSP ne garde que
 `frame-src https://www.youtube-nocookie.com` : `www.youtube.com` sort de `script-src`, `connect-src`
@@ -12521,6 +12522,56 @@ passe la main sans reconstruire : la même image finirait pareil, et le serveur 
 pas concerné : seuls comptent des segments arrivés et acceptés.
 
 **Tests.** `webcodecs-mseSource.test.ts` (« une image acceptée et jamais gardée »), `ExperimentalPlayerHost-correctifs-23-10.test.tsx`.
+
+## 217. La bande-annonce se lit ici : une copie gardée, le lecteur des films, la bannière (30/12/2026)
+
+**Règle.** Le serveur prend la bande-annonce une fois chez YouTube avec yt-dlp, la garde, et la sert comme n'importe quelle vidéo.
+Elle se lit à deux endroits : le popup du bouton « Bande-annonce », et la bannière de l'accueil du bureau. Quand la copie ne vient pas,
+le lecteur de YouTube la remplace, dans le même popup.
+
+**Le popup garde la fiche derrière lui, et porte les commandes du lecteur de films.** Une première version l'ouvrait dans un écran à
+part, avec des commandes écrites pour elle : refusée des deux côtés. `PlayerControls` prend donc `trailer`, qui retire ce qui n'a de
+sens que pour un film (pistes, chapitres, menu ⋮) et ne demande rien au serveur sur ce film. Sur un petit écran, le cadre prend tout
+l'écran : les commandes n'y tiendraient pas.
+
+**La bannière.** Une affiche survolée ou choisie aux flèches joue 950 ms après au plus tôt, dès que la copie est prête ; « À la une »
+laisse son visuel 2,5 s, et sa rotation attend la fin. Muette au départ.
+- *Elle n'apparaît qu'en mouvement, d'une coupe franche*, sur un fond tiré du plan lui-même. Un fondu laissait voir l'affiche à travers
+  le film. En partant, elle se fige le temps que le visuel suivant soit là, sinon l'ancien reparaissait un instant.
+- *Une fois par titre.* Finie ou agrandie, elle ne repart qu'après un autre titre ; dans « À la une », jamais deux fois par séance.
+- *Rien* sous un écran d'accueil ou une annonce (ils couvrent la page sans changer d'adresse), page cachée, avec « moins de
+  mouvement » ou l'économie de données.
+
+**Ce que le serveur lit dans le fichier** (`analyse.ts`), une fois : où le film commence — l'écran vert américain et son noir se
+sautent —, et les bandes noires gravées, que la bannière place hors de l'écran. L'image n'est jamais agrandie pour autant.
+
+**Le fichier entier, pas un flux.** Mesuré le 30/12/2026 sur le serveur : 3,5 s pour une bande-annonce entière en 1080p, par fragments
+demandés huit à la fois, contre 2,6 à 5,9 s pour le seul début en 720p. Et Safari ne lit que par plages.
+
+**Gardées pour toujours** (`TRAILERS_KEEP`) : rien ne les efface que la page de gestion. Le volume garde 2 Go libres, il porte aussi la
+base : en deçà, une nouvelle bande-annonce ne se télécharge pas et le repli prend le relais. Réglage coupé, les moins récemment vues
+s'effacent au-delà de 512 Mo.
+
+**yt-dlp se met à jour sans refaire l'image** (`tool.ts`) : YouTube change souvent. Une vérification par jour, une autre après un échec
+de lecture (au plus une par heure), suivie d'un second essai. Adopté seulement si son empreinte est celle que la publication annonce et
+s'il démarre ; sinon, l'ancien reste. Entre celui de l'image et le sien, le serveur prend le plus récent.
+
+**Les échecs ne se valent pas** (`failureReason`). « Video unavailable » veut dire supprimée, mais aussi « réessayez plus tard » ou
+« pas dans votre pays » : les deux derniers sont reconnus d'abord, car le lecteur de YouTube peut encore marcher chez le spectateur.
+Une vidéo vraiment supprimée le dit tout de suite (`gone`), sans ouvrir un cadre YouTube vide.
+
+**Sécurité.** Le navigateur donne un titre, jamais une vidéo : une clé venue de lui ferait de la route un téléchargeur ouvert.
+`assertVisible` sur les deux routes ; un lien de partage n'a que son titre. Ce que dit yt-dlp n'est ni renvoyé ni journalisé (adresses
+signées) ; il tourne sans les secrets du serveur dans son environnement.
+
+**Porteurs.** `src/lib/trailers/` : `download.ts` (file, échecs), `files.ts` (rangement, plages), `tool.ts`, `analyse.ts`, `resolve.ts`,
+`useHeroTrailer.ts` (quel titre joue). `HeroTrailer.tsx`, `TrailerModal.tsx`, `TrailersCard.tsx` (Configuration → Bandes-annonces).
+
+**Différent exprès.** Pas de bande-annonce dans l'accueil du téléphone : sans survol, elle partirait au défilement, sur des données
+mobiles. La TV n'en joue pas encore.
+
+**Tests.** `trailers-analyse`, `trailers-files`, `trailers-download`, `trailers-tool`, `trailers-routes` (`.test.ts`),
+`HeroTrailer.test.tsx`, `TrailerModal.test.tsx`, `PlayerControls-bande-annonce.test.tsx`, `youtube-fenetre-seule.test.ts`.
 
 ## TV-212. La TV reçoit l'original, et suit les règles réseau du site (27/12/2026)
 
