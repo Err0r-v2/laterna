@@ -2027,6 +2027,17 @@ mêmes titres trois fois et mêlait deux intentions ; il reste une option.
   (`CAROUSEL_MS`) ; toucher l'affiche ouvre la fiche (pas le relâchement d'un balayage) ; la piste
   **boucle** — après le dernier, le premier, en continuant dans le même sens, sur
   une copie raccordée sans transition (`loop` de `useCarouselDrag`).
+- **Téléphone, un titre écrit une seule fois (30/12/2026)** : quand l'affiche montrée porte déjà son
+  titre (pas d'affiche sans texte chez TMDB, ou pas de logo), rien ne se pose dessus, ni logo, ni titre,
+  ni genres (`posterNamesTitle`) ; l'affiche reste entière et son `alt` dit le titre. Sans affiche du
+  tout, le logo ou le titre écrit revient. Couché, l'affiche est à côté du texte, et l'iPad montre
+  l'image de fond, sans titre : il y reste écrit.
+- **Téléphone et iPad, le bouton dit le geste seul (30/12/2026)** : « Reprendre » ou « À suivre », avec
+  l'épisode, le temps restant et la barre au-dessus (`heroContinueFacts`), sur la bannière « À la une »
+  comme sur celle des reprises — le libellé entier des fiches s'y coupait (« Reprendre · 1… »).
+  Cette ligne prend la place des genres, sans hauteur de plus. Les deux boutons passent l'un sous
+  l'autre quand leurs libellés ne tiennent pas entiers ; ils ne se coupent jamais. Hors d'un bouton, le
+  temps restant suit `formatDurationShort` (« 1 h 54 » en français).
 - **Bureau** : la rangée d'affiches qui pilotait la bannière a disparu. La bannière des nouveautés
   porte « Lire » et « Plus d'infos » et `‹ ——— ›` (`HeroBannerControls`) ; ← → y changent de titre, ↓
   redescend, ↑ va à la bascule. Le survol ou le focus d'une affiche y met son aperçu, **sans boutons**
@@ -2051,7 +2062,7 @@ en tête. Une copie du dépôt (une image `:alt`) aurait fait deux applications 
 
 **Appelants.** `CinemaClient` (bureau), `CinemaMobileClient` / `CinemaMobileHero` (téléphone).
 
-**Tests.** `home-layout.test.ts`, `heroCarousel.test.ts`, `cinema-next-up-route.test.ts`,
+**Tests.** `home-layout.test.ts`, `CinemaMobileHero-poster-title.test.tsx`, `heroCarousel.test.ts`, `cinema-next-up-route.test.ts`,
 `misc-simple-routes.test.ts`, `misc-routes-batch2.test.ts`, `persistentCache-schema.test.ts`,
 `discovery-rows-home.test.tsx` (ordre des deux accueils, bannière gardée, flèches, étiquette « D'après »
 en fr/en et ancien cache), `player-discover-route.test.ts` (`basedOn` : graines qui ont contribué) et

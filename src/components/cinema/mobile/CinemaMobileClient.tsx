@@ -777,12 +777,10 @@ export function CinemaMobileClient() {
               wide={wide}
               onPlay={playHero}
               onOpen={openHero}
-              // Pour que le bouton annonce « Reprendre — 40 min restantes » plutôt qu'un « Lire »
-              // qui ne dit pas où il emmène.
+              // Pour que le bouton annonce « Reprendre », avec ce qu'il reste au-dessus, plutôt qu'un
+              // « Lire » qui ne dit pas où il emmène.
               resumeFor={resumeFor}
               generation={continuing ? "continue" : "spotlight"}
-              // Bouton court, barre et légende au-dessus, vignettes à la place des tirets.
-              continueStyle={continuing}
             />
           </div>
         ))}
@@ -1217,6 +1215,7 @@ const ContinueRow = memo(function ContinueRow({
   onMovieMenu: (menu: { id: string; title: string; poster: string | null }) => void;
 }) {
   const t = useT();
+  const { locale } = useLocale();
   return (
     <MobileRow label={t("cinema.continueWatching")} trackRef={trackRef} containment={CONTINUE_CONTAINMENT}>
       {entries.map((row) => {
@@ -1242,7 +1241,7 @@ const ContinueRow = memo(function ContinueRow({
                 </div>
               </div>
               <p className="mt-1.5 truncate text-xs font-medium text-white">{entry.name}</p>
-              <p className="truncate text-xs text-subtle">{formatContinueCaption(t, entry.positionTicks, entry.runtimeTicks)}</p>
+              <p className="truncate text-xs text-subtle">{formatContinueCaption(t, locale, entry.positionTicks, entry.runtimeTicks)}</p>
             </LongPressButton>
           );
         }
@@ -1271,7 +1270,7 @@ const ContinueRow = memo(function ContinueRow({
             </div>
             <p className="mt-1.5 truncate text-xs font-medium text-white">{entry.title}</p>
             <p className="truncate text-xs text-subtle">
-              {formatContinueCaption(t, entry.resumeTicks, entry.runtimeTicks, entry.seasonNumber, entry.episodeNumber)}
+              {formatContinueCaption(t, locale, entry.resumeTicks, entry.runtimeTicks, entry.seasonNumber, entry.episodeNumber)}
             </p>
           </TapButton>
         );

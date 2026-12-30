@@ -7,10 +7,10 @@ import { BANNER_WIDTH, bannerImage } from "@/lib/optimizedImage";
 import { CinemaLogo } from "@/components/cinema/CinemaLogo";
 import { heroSignature, resolveHeroCarousel, upcomingImages, useDecodeAhead, useHeroOrder } from "@/lib/heroCarousel";
 import { useCarouselDrag, carouselTransform, CAROUSEL_MS, CAROUSEL_TRANSITION } from "@/lib/useCarouselDrag";
-import { useT } from "@/components/TranslationProvider";
+import { useLocale, useT } from "@/components/TranslationProvider";
 import { genreLabel } from "@/lib/top10Label";
 import { QualityBadges } from "@/components/cinema/QualityBadges";
-import { formatContinueLabel, heroContinueFacts } from "@/lib/cinemaContinueLabel";
+import { heroContinueFacts } from "@/lib/cinemaContinueLabel";
 import { HeroContinueProgress } from "@/components/cinema/HeroContinueProgress";
 import { useLiquidDelegation } from "@/lib/liquidGlass/useLiquidDelegation";
 import { useArrivalFade } from "@/lib/useArrivalFade";
@@ -38,14 +38,25 @@ type Item = CinemaMovie | CinemaSeries;
  * une fois dans l'image et une fois écrit par nous juste en dessous.
  *
  * Sans logo, en revanche, l'affiche est la seule chose qui nomme le titre : on garde alors celle
- * qui le porte. Et si TMDB n'a pas de version sans texte, l'affiche ordinaire fait l'affaire.
+ * qui le porte. Et si TMDB n'a pas de version sans texte, l'affiche ordinaire fait l'affaire — on ne
+ * pose alors rien dessus (`posterNamesTitle`).
  */
-function heroPoster(item: { posterUrl: string | null; posterTextlessUrl?: string | null; logoUrl: string | null }): string | null {
+type HeroArt = { posterUrl: string | null; posterTextlessUrl?: string | null; logoUrl: string | null };
+function heroPoster(item: HeroArt): string | null {
   // En WebP par l'optimiseur (27/10/2026, `bannerImage`) : 65 à 120 Ko en JPEG chez TMDB, et c'est
   // ce que la bannière attend sur un lien lent. Le fond du grand écran, lui, reste l'adresse de la
   // fiche (`keepSheetBanners` la garde décodée) : la convertir ici la ferait télécharger deux fois.
   return bannerImage(item.logoUrl ? item.posterTextlessUrl ?? item.posterUrl : item.posterUrl, BANNER_WIDTH);
 }
+
+/**
+ * L'affiche montrée porte déjà son titre : ni logo, ni titre écrit, ni genres par-dessus.
+ *
+ * Quand TMDB n'a pas d'affiche sans texte, le logo se posait sur le titre imprimé — le nom deux fois,
+ * illisible quand les deux se superposaient (30/12/2026). L'affiche reste entière ; son `alt` dit le
+ * titre au lecteur d'écran. Sans aucune affiche, rien ne nomme le titre : on l'écrit.
+ */
+const posterNamesTitle = (item: HeroArt) => !!item.posterUrl && !(item.logoUrl && item.posterTextlessUrl);
 
 // Hors du composant : stables, pour que la bannière ne relance rien à chaque rendu.
 const heroKey = (item: Item) => ("radarrId" in item ? `f${item.radarrId}` : `s${item.sonarrId}`);
@@ -68,7 +79,6 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
   onOpen,
   resumeFor,
   generation,
-  continueStyle = false,
 }: {
   items: Item[];
   /** La rotation s'arrête quand une fiche ou la recherche est ouverte par-dessus. */
@@ -103,13 +113,9 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
   } | null;
   /** La sorte de liste montrée — « À la une » ou Reprendre / À suivre (DECISIONS.md §52) ; voir `useHeroOrder`. */
   generation?: string;
-  /**
-   * La bannière Reprendre / À suivre (DECISIONS.md §52) : un bouton court avec la barre et ce qui
-   * reste au-dessus, une affiche moins haute, et des vignettes à la place des tirets.
-   */
-  continueStyle?: boolean;
 }) {
   const t = useT();
+  const { locale } = useLocale();
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   // L'ordre de cette session, réconcilié avec les données fraîches : le titre à l'écran y reste,
@@ -321,35 +327,35 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
 
   if (items.length === 0) return null;
 
-  const actions = (item: Item) => {
-    const resume = resumeFor?.(item) ?? null;
-    // Bannière Reprendre / À suivre : le geste seul sur le bouton, le reste au-dessus — le bouton
-    // long repoussait « Plus d'infos » hors de la carte (07/10/2026). Ailleurs, la formule d'origine.
-    const facts = continueStyle
-      ? resume
-        ? heroContinueFacts(t, resume.positionTicks, resume.runtimeTicks, resume.seasonNumber, resume.episodeNumber)
-        : { label: t("common.play"), caption: null, progress: null }
-      : null;
-    return (
-    <>
-    {facts && (facts.caption || facts.progress !== null) && (
-      <div className="mb-3">
-        <HeroContinueProgress caption={facts.caption} progress={facts.progress} centered={!short} />
-      </div>
-    )}
-    <div className="flex gap-2">
+  /**
+   * Où en est ce titre. Le geste seul ira sur le bouton ; l'épisode, le temps restant et la barre
+   * au-dessus, sur les deux bannières (30/12/2026) : le libellé entier des fiches ne tient pas dans une
+   * demi-affiche, il se coupait (« Reprendre · 1… ») en écrasant l'icône Lecture.
+   */
+  const factsOf = (item: Item) => {
+    const resume = resumeFor?.(item);
+    return resume ? heroContinueFacts(t, locale, resume.positionTicks, resume.runtimeTicks, resume.seasonNumber, resume.episodeNumber) : null;
+  };
+  /** La ligne sous le titre : ce qu'il reste d'un titre commencé, à la place de ses genres. */
+  const about = (item: Item, centered = false) => {
+    const facts = factsOf(item);
+    if (facts && (facts.caption || facts.progress !== null)) return <HeroContinueProgress caption={facts.caption} progress={facts.progress} centered={centered} />;
+    // Debout, les genres seraient posés sur le titre que l'affiche porte.
+    if (item.genres.length === 0 || (centered && posterNamesTitle(item))) return null;
+    return <p className={centered ? "text-center text-xs text-muted" : "truncate"}>{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</p>;
+  };
+  const actions = (item: Item) => (
+    // Deux moitiés égales ; l'un sous l'autre quand les deux libellés ne tiennent pas entiers
+    // (espagnol sur un petit téléphone) — un bouton ne se coupe jamais.
+    <div className="flex flex-wrap gap-2">
       <button
         type="button"
         onClick={() => onPlay(item)}
         data-liquid-pan="press"
-        className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-sm font-semibold text-ink"
+        className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-white px-2 py-2.5 text-sm font-semibold text-ink"
       >
-        <Play size={16} fill="currentColor" />
-        {/* La même formule que les fiches et les rangées : « Reprendre — 40 min restantes ». Un
-            libellé propre à la bannière aurait été un troisième vocabulaire pour un même geste. */}
-        <span className="truncate">
-          {facts ? facts.label : resume ? formatContinueLabel(t, resume.positionTicks, resume.runtimeTicks, resume.seasonNumber, resume.episodeNumber) : t("common.play")}
-        </span>
+        <Play size={16} fill="currentColor" className="shrink-0" />
+        {factsOf(item)?.label ?? t("common.play")}
       </button>
       <button
         type="button"
@@ -360,13 +366,11 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
         // Sur une ligne : l'affiche à 86 % le faisait passer sur deux sur un petit téléphone.
         className="nav-glass flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium text-white"
       >
-        <Info size={16} />
+        <Info size={16} className="shrink-0" />
         {t("cinema.moreInfo")}
       </button>
     </div>
-    </>
-    );
-  };
+  );
 
   return (
     // Fond en remplaçant son squelette, au lieu de surgir (23/09/2026) — au montage seulement.
@@ -450,7 +454,7 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
                     )}
                     <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted">
                       <QualityBadges banner quality={"quality" in item ? item.quality : undefined} />
-                      {item.genres.length > 0 && <span className="truncate">{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</span>}
+                      {about(item)}
                     </div>
                     {actions(item)}
                   </div>
@@ -482,9 +486,7 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
                         bannière du bureau. */}
                     <div className="mb-3 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
                       <QualityBadges banner quality={"quality" in item ? item.quality : undefined} />
-                      {item.genres.length > 0 && (
-                        <span className="truncate">{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</span>
-                      )}
+                      {about(item)}
                     </div>
                     {actions(item)}
                   </div>
@@ -493,7 +495,7 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
                 <div data-sheet-source="" className="relative cursor-pointer overflow-hidden rounded-2xl bg-surface shadow-xl shadow-black/50" onClick={(e) => openFromPoster(e, item)}>
                   <PosterImage src={heroPoster(item)} alt={item.title} subtle unoptimized priority={i === trackPos} eager sizes="100vw" />
                   <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink via-ink/70 to-transparent p-4 pt-16">
-                    {item.logoUrl ? (
+                    {posterNamesTitle(item) ? null : item.logoUrl ? (
                       <CinemaLogo
                         src={item.logoUrl}
                         alt={item.title}
@@ -506,9 +508,7 @@ export const CinemaMobileHero = memo(function CinemaMobileHero({
                     ) : (
                       <h1 className="mb-2 text-center text-2xl font-bold text-white drop-shadow-lg font-display">{item.title}</h1>
                     )}
-                    {item.genres.length > 0 && (
-                      <p className="mb-3 text-center text-xs text-muted">{item.genres.slice(0, 3).map((g) => genreLabel(g, t)).join(" · ")}</p>
-                    )}
+                    <div className="mb-3 empty:hidden">{about(item, true)}</div>
                     {actions(item)}
                   </div>
                 </div>

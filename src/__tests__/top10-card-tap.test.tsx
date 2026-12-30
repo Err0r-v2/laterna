@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { CinemaTop10Card } from "@/components/cinema/CinemaTop10Card";
 
 // Les cartes du Top 10 : servies au relâchement du doigt, comme les autres affiches (`useTap`).
@@ -40,5 +41,15 @@ describe("une carte du Top 10", () => {
     const { el, onSelectItem } = card();
     fireEvent.click(el);
     expect(onSelectItem).toHaveBeenCalledTimes(1);
+  });
+
+  // Le « 4 » de la police est fait de morceaux qui se chevauchent : sans le remplissage par-dessus le
+  // contour, leurs traits se croisaient à l'intérieur (30/12/2026).
+  it("peint le contour du chiffre sous son remplissage", () => {
+    // Rendu en texte : jsdom ignore `paint-order`.
+    const html = renderToStaticMarkup(
+      <CinemaTop10Card rank={4} title="Old Boy" posterUrl={null} addedAt={null} widthClassName="w-24" numberFontSize="6rem" onSelectItem={() => {}} />,
+    );
+    expect(html).toContain("paint-order:stroke fill");
   });
 });

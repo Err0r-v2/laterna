@@ -211,6 +211,7 @@ const ContinueCard = memo(function ContinueCard({
   onMenu?: (entry: ResumeEntry) => void;
 }) {
   const t = useT();
+  const { locale } = useLocale();
   const menu = useLongPress(onMenu ? () => onMenu(entry) : undefined);
   const { title, thumbnailUrl, progress, resumeTicks, runtimeTicks, seasonNumber, episodeNumber } = continueCardFacts(entry);
   const focus = () => onFocus(entry);
@@ -258,7 +259,7 @@ const ContinueCard = memo(function ContinueCard({
           into this project's production CSS bundle (see CinemaClient's z-index note for the same
           pitfall hit before). */}
       <span className="mt-1 block w-fit max-w-full truncate rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-muted">
-        {formatContinueCaption(t, resumeTicks, runtimeTicks, seasonNumber, episodeNumber)}
+        {formatContinueCaption(t, locale, resumeTicks, runtimeTicks, seasonNumber, episodeNumber)}
       </span>
     </button>
   );
@@ -710,7 +711,7 @@ export function CinemaClient() {
   const heroResume = movieHero.continuing && heroItem ? heroTargets.movies.get(heroItem.radarrId) : undefined;
   const movieHeroAction = heroResume
     ? {
-        ...heroContinueFacts(t, heroResume.positionTicks, heroResume.runtimeTicks),
+        ...heroContinueFacts(t, locale, heroResume.positionTicks, heroResume.runtimeTicks),
         // Retenu jusqu'à la réponse fraîche, puis lancé avec ce qu'elle dit — jamais la position
         // du cache (`playWhenFresh`).
         onPlay: () => playWhenFresh((feeds) => playback.play(movieStartFrom(feeds, heroResume.id, heroResume.name))),
@@ -719,7 +720,7 @@ export function CinemaClient() {
   const heroEpisode = seriesHero.continuing && seriesHeroItem ? heroTargets.series.get(seriesHeroItem.sonarrId) : undefined;
   const seriesHeroAction = heroEpisode
     ? {
-        ...heroContinueFacts(t, heroEpisode.resumeTicks, heroEpisode.runtimeTicks, heroEpisode.seasonNumber, heroEpisode.episodeNumber),
+        ...heroContinueFacts(t, locale, heroEpisode.resumeTicks, heroEpisode.runtimeTicks, heroEpisode.seasonNumber, heroEpisode.episodeNumber),
         onPlay: () => playWhenFresh((feeds) => playback.play(episodeStartFrom(feeds, heroEpisode))),
       }
     : null;

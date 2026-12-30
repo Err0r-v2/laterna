@@ -69,16 +69,16 @@ describe("heroSource — les reprises d'abord, « À la une » complète jusqu'�
 describe("heroContinueFacts — le bouton court et ce qu'il reste au-dessus", () => {
   const t = (k: string, v?: Record<string, string | number>) => (v ? `${k}(${Object.values(v).join(",")})` : k);
   it("un épisode commencé : « Reprendre », l'épisode et le temps restant, la progression", () => {
-    const f = heroContinueFacts(t, 3_000_000_000, 12_000_000_000, 1, 3);
+    const f = heroContinueFacts(t, "fr", 3_000_000_000, 12_000_000_000, 1, 3);
     expect(f.label).toBe("common.resume");
-    expect(f.caption).toBe("cinema.episodeShort(3,1) · cinema.timeRemaining(15 min)");
+    expect(f.caption).toBe("cinema.episodeShort(3,1) · cinema.timeRemaining(15\u00a0min)");
     expect(f.progress).toBe(0.25);
   });
   it("un épisode jamais ouvert : « À suivre » et l'épisode, sans barre", () => {
-    expect(heroContinueFacts(t, null, 12_000_000_000, 2, 1)).toEqual({ label: "cinema.upNext", caption: "cinema.episodeShort(1,2)", progress: null });
+    expect(heroContinueFacts(t, "fr", null, 12_000_000_000, 2, 1)).toEqual({ label: "cinema.upNext", caption: "cinema.episodeShort(1,2)", progress: null });
   });
   it("un film commencé : « Reprendre » et le temps restant", () => {
-    expect(heroContinueFacts(t, 6_000_000_000, 72_000_000_000).caption).toBe("cinema.timeRemaining(1h50)");
+    expect(heroContinueFacts(t, "fr", 6_000_000_000, 72_000_000_000).caption).toBe("cinema.timeRemaining(1\u00a0h\u00a050)");
   });
 });
 
