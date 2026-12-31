@@ -32,31 +32,42 @@ describe("quels sous-titres de YouTube", () => {
 describe("la réponse de l'IA", () => {
   const fragments = ["[MUSIQUE]", "I have a", "purpose.", "JOE: Okay."].map((text, i) => ({ start: i * 2, end: i * 2 + 1.5, text }));
   it("reprend l'heure des morceaux qu'elle cite, et ignore ce qui n'est pas une ligne", () => {
-    expect(readReply("Voici :\n1-2|J'ai un but.\n3-3|D'accord.", fragments)).toEqual([
+    expect(readReply("Voici :\n1-2|J'ai un but.\n3-3|D'accord.", fragments).cues).toEqual([
       { start: 2, end: 5.5, text: "J'ai un but." }, { start: 6, end: 7.5, text: "D'accord." },
     ]);
   });
-  it("se refuse en entier : en désordre, hors du texte, ou à moitié oubliée", () => {
-    for (const reply of ["3-3|a\n1-2|b", "1-9|a", "", "Je ne peux pas."]) expect(readReply(reply, fragments), reply).toBeNull();
+  it("dit la part du texte qu'elle reprend : rien d'une réponse qui n'en cite aucun", () => {
+    expect(readReply("1-2|a", fragments).share).toBeCloseTo(2 / 3);
+    for (const reply of ["", "Je ne peux pas.", "1-9|a"]) expect(readReply(reply, fragments), reply).toEqual({ cues: [], share: 0 });
+  });
+  it("une ligne mal numérotée ne coûte pas les autres", () => {
+    const talk = [0, 2, 4, 6].map((start) => ({ start, end: start + 1.5, text: "mot" }));
+    const texts = (reply: string) => readReply(reply, talk).cues.map(({ start, text }) => [start, text]);
+    // Deux personnes dans le même morceau, cité deux fois : une réplique, deux lignes.
+    expect(texts("0-0|Ça va ?\n1-1|D'accord.\n1-1|Merci.\n2-3|On y va.")).toEqual([[0, "Ça va ?"], [2, "D'accord.\nMerci."], [4, "On y va."]]);
+    // Elle empiète sur celle d'avant : raccourcie.
+    expect(texts("0-1|Ça va ?\n1-2|Merci.")).toEqual([[0, "Ça va ?"], [4, "Merci."]]);
+    // Elle revient en arrière, ou n'existe pas : écartée.
+    expect(texts("1-2|Merci.\n0-0|Ça va ?\n3-9|Fin.\n3-3|On y va.")).toEqual([[2, "Merci."], [6, "On y va."]]);
   });
   it("à cheval sur un silence, se coupe à la fin de phrase : la suite se montrerait des secondes trop tôt", () => {
     const apart = [{ start: 6.6, end: 8.4, text: "When that light hits the sky," }, { start: 9, end: 10.3, text: "it's not just a call." }, { start: 12.8, end: 13.7, text: "It's a warning." }];
-    expect(readReply("0-2|When that light hits the sky, / it's not just a call. It's a warning.", apart)).toEqual([
+    expect(readReply("0-2|When that light hits the sky, / it's not just a call. It's a warning.", apart).cues).toEqual([
       { start: 6.6, end: 10.3, text: "When that light hits the sky,\nit's not just a call." }, { start: 12.8, end: 13.8, text: "It's a warning." },
     ]);
     // Traduite, la coupe reste au même endroit ; une seule phrase dite en deux fois reste entière.
-    expect(readReply("0-2|Cette lumière dans le ciel n'est pas qu'un appel. / C'est un avertissement.", apart)).toMatchObject([{ start: 6.6 }, { start: 12.8, text: "C'est un avertissement." }]);
-    expect(readReply("0-2|Cette lumière n'est pas un appel mais un avertissement.", apart)).toHaveLength(1);
+    expect(readReply("0-2|Cette lumière dans le ciel n'est pas qu'un appel. / C'est un avertissement.", apart).cues).toMatchObject([{ start: 6.6 }, { start: 12.8, text: "C'est un avertissement." }]);
+    expect(readReply("0-2|Cette lumière n'est pas un appel mais un avertissement.", apart).cues).toHaveLength(1);
   });
   it("trop longue pour l'écran, se montre en deux temps, coupée après une phrase", () => {
     const long = [{ start: 10, end: 16, text: "x y" }];
-    const cues = readReply("0-0|You're my older brother and I love you. But don't ever take sides with anyone against the family again. Ever.", long)!;
+    const cues = readReply("0-0|You're my older brother and I love you. But don't ever take sides with anyone against the family again. Ever.", long).cues;
     expect(cues.map(({ text }) => text.replace("\n", " "))).toEqual(["You're my older brother and I love you.", "But don't ever take sides with anyone against the family again. Ever."]);
     expect(cues[0].end).toBe(cues[1].start);
     expect(cues[1].end).toBeCloseTo(16, 5);
   });
   it("tient en deux lignes", () => {
-    const [{ text }] = readReply("1-3|Une phrase bien trop longue pour tenir sur une seule ligne au bas de l'écran.", fragments)!;
+    const [{ text }] = readReply("1-3|Une phrase bien trop longue pour tenir sur une seule ligne au bas de l'écran.", fragments).cues;
     expect(text.split("\n")).toHaveLength(2);
   });
 });

@@ -59,6 +59,12 @@ beforeEach(() => {
 });
 
 describe("les sous-titres d'une bande-annonce", () => {
+  it("gardent la meilleure des deux réponses quand aucune ne reprend presque tout", async () => {
+    lab.captions = { ...captions, fragments: [1, 3, 5].map((start) => ({ start, end: start + 1.5, text: "mot" })) };
+    lab.replies = ["0-1|Un et deux.", "0-0|Un."];
+    expect((await ask()).cues).toEqual([{ start: 1, end: 4.5, text: "Un et deux." }]);
+    expect(lab.calls).toHaveLength(2);
+  });
   it("se traduisent dans la langue de sous-titres du compte, une fois pour tout le monde", async () => {
     const expected = { language: "fr", cues: [{ start: 1, end: 3, text: "La peur est un outil." }] };
     expect(await Promise.all([ask(), ask()])).toEqual([expected, expected]);
@@ -93,13 +99,27 @@ describe("les sous-titres d'une bande-annonce", () => {
     expect(lab.stored.get(`${key}.fr`)).toEqual([]);
   });
   it("une réponse illisible se redemande une fois ; un échec se tait dix minutes sans rien garder", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     lab.replies = ["Désolé.", "0-0|La peur est un outil."];
     expect((await ask()).cues).toHaveLength(1);
+    // Illisible deux fois : une minute de silence, pas dix.
+    key = `cle${String(++n).padStart(8, "0")}`;
+    lab.calls = [];
+    lab.replies = ["Désolé.", "Désolé.", "0-0|La peur est un outil."];
+    expect((await ask()).cues).toEqual([]);
+    expect((await ask()).cues).toEqual([]);
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await ask()).cues).toHaveLength(1);
+    expect(lab.calls).toHaveLength(3);
+    lab.calls = [];
     key = `cle${String(++n).padStart(8, "0")}`;
     lab.replies = [new ProviderError("network", "coupé"), "0-0|Trop tard."];
     expect((await ask()).cues).toEqual([]);
     expect((await ask()).cues).toEqual([]);
-    expect(lab.calls).toHaveLength(3);
-    expect(lab.stored.size).toBe(1);
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await ask()).cues).toEqual([]);
+    expect(lab.calls).toHaveLength(1);
+    expect(lab.stored.size).toBe(2);
+    vi.useRealTimers();
   });
 });

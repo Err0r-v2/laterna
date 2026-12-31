@@ -18,6 +18,11 @@ import { readCues, TRAILER_KEY, writeCues, type TrailerCue } from "@/lib/trailer
  */
 const MAX_ACTIVE = 4;
 const RETRY_MS = 10 * 60_000;
+/** Une réponse mal formée l'est rarement deux fois de suite : inutile d'en priver longtemps qui regarde. */
+const RETRY_UNREADABLE_MS = 60_000;
+
+/** L'IA a répondu, mais trop peu de lignes se rattachent au texte. Le message ne dit que des nombres. */
+class Unreadable extends Error {}
 
 interface Shared {
   jobs: Map<string, Promise<TrailerCue[]>>;
@@ -43,8 +48,8 @@ export async function trailerSubtitles(key: string, language: string, allowed: (
   if (shared.failures.has(id) || shared.jobs.size >= MAX_ACTIVE || !featureProviderReady() || aiBudgetReached()) return [];
   const job = prepare(key, language, allowed)
     .catch((error: unknown) => {
-      shared.failures.set(id, Date.now() + RETRY_MS);
-      const reason = error instanceof TrailerFailure ? error.reason : error instanceof ProviderError ? error.kind : "failed";
+      shared.failures.set(id, Date.now() + (error instanceof Unreadable ? RETRY_UNREADABLE_MS : RETRY_MS));
+      const reason = error instanceof Unreadable ? error.message : error instanceof TrailerFailure ? error.reason : error instanceof ProviderError ? error.kind : "failed";
       taskError("trailers", "sous-titres impossibles", { clé: key, langue: language, raison: reason });
       return [];
     })
@@ -70,7 +75,10 @@ async function prepare(key: string, language: string, allowed: () => boolean): P
   return cues;
 }
 
-/** Deux essais : une réponse illisible l'est rarement deux fois de suite. */
+/**
+ * Deux essais au plus. Presque tout le texte, et la première réponse suffit ; sinon la seconde, puis la moins
+ * mauvaise des deux si elle en garde la moitié.
+ */
 async function rewrite(captions: Captions, language: string): Promise<TrailerCue[]> {
   const call = {
     system: rewriteSystem(captions, language),
@@ -81,10 +89,13 @@ async function rewrite(captions: Captions, language: string): Promise<TrailerCue
     // La réflexion que certains modèles gardent même au plus bas compte dedans.
     maxOutputTokens: 12_000,
   };
-  const first = readReply((await featureComplete(call, "trailers")).text, captions.fragments);
-  const cues = first ?? readReply((await featureComplete(call, "trailers")).text, captions.fragments);
-  if (!cues) throw new ProviderError("invalid", "sous-titres illisibles");
-  return cues;
+  let best: Reading = { cues: [], share: 0 };
+  for (let attempt = 0; attempt < 2 && best.share < GOOD_SHARE; attempt++) {
+    const reading = readReply((await featureComplete(call, "trailers")).text, captions.fragments);
+    if (reading.share > best.share) best = reading;
+  }
+  if (best.share < LEAST_SHARE) throw new Unreadable(`illisible, ${Math.round(best.share * 100)} % du texte`);
+  return best.cues;
 }
 
 export function rewriteSystem({ automatic, language: source }: Captions, language: string): string {
@@ -122,23 +133,43 @@ const MIN_SECONDS = 1;
 const MAX_SECONDS = 7;
 const MAX_CHARS = 90;
 
+/** La part du texte dit qu'une réponse reprend : de quoi s'en contenter, et de quoi la montrer faute de mieux. */
+const GOOD_SHARE = 0.8;
+const LEAST_SHARE = 0.5;
+interface Reading {
+  cues: TrailerCue[];
+  share: number;
+}
+
 /**
- * La réponse, remise à l'heure par les morceaux qu'elle cite ; `null` si elle ne tient pas debout. Une réplique
- * mal placée se verrait à l'écran : des numéros en désordre, ou la moitié du texte oubliée, refusent le tout.
+ * Les lignes d'une réponse, rattachées aux morceaux qu'elles citent. Une ligne mal numérotée ne coûte plus toute la
+ * réponse (31/12/2026) : l'IA cite deux fois un morceau où deux personnes parlent, ou reprend la fin de la ligne
+ * d'avant. Citer le même morceau continue la réplique, empiéter la raccourcit ; revenir en arrière, ou citer un
+ * morceau qui n'existe pas, l'écarte — mal placée, elle se verrait à l'écran.
  */
-export function readReply(reply: string, fragments: readonly Fragment[]): TrailerCue[] | null {
-  const cues: TrailerCue[] = [];
-  const covered = new Set<number>();
-  let previous = -1;
+function placedLines(reply: string, count: number): { first: number; last: number; text: string }[] {
+  const lines: { first: number; last: number; text: string }[] = [];
   for (const raw of reply.split("\n")) {
     const match = LINE.exec(raw);
-    if (!match) continue;
+    const text = match?.[3].trim();
+    if (!match || !text) continue;
     const first = Number(match[1]);
     const last = Number(match[2] ?? match[1]);
-    if (first <= previous || last < first || last >= fragments.length) return null;
-    previous = last;
+    const before = lines.at(-1);
+    if (last < first || last >= count || (before && first < before.first)) continue;
+    if (before && last <= before.last) before.text += ` ${LINE_BREAK} ${text}`;
+    else lines.push({ first: Math.max(first, (before?.last ?? -1) + 1), last, text });
+  }
+  return lines;
+}
+
+/** La réponse, remise à l'heure par les morceaux qu'elle cite, et la part du texte qu'elle reprend. */
+export function readReply(reply: string, fragments: readonly Fragment[]): Reading {
+  const cues: TrailerCue[] = [];
+  const covered = new Set<number>();
+  for (const { first, last, text } of placedLines(reply, fragments.length)) {
     for (let i = first; i <= last; i++) covered.add(i);
-    for (const part of atSilences(match[3], fragments.slice(first, last + 1))) {
+    for (const part of atSilences(text, fragments.slice(first, last + 1))) {
       const pieces = split(part.text.split(/\s+\/\s+/).join(" ").trim());
       const letters = pieces.join("").length;
       const seconds = Math.min(part.end - part.start, MAX_SECONDS * pieces.length);
@@ -151,12 +182,14 @@ export function readReply(reply: string, fragments: readonly Fragment[]): Traile
     }
   }
   const spoken = spokenIds(fragments);
-  if (spoken.filter((i) => covered.has(i)).length < spoken.length / 2) return null;
-  return cues.map((cue, i) => ({
-    ...cue,
-    // Le temps d'être lue, jamais par-dessus la suivante.
-    end: Math.min(Math.max(cue.end, cue.start + MIN_SECONDS), cue.start + MAX_SECONDS, cues[i + 1]?.start ?? Infinity),
-  }));
+  return {
+    share: spoken.length === 0 ? 0 : spoken.filter((i) => covered.has(i)).length / spoken.length,
+    cues: cues.map((cue, i) => ({
+      ...cue,
+      // Le temps d'être lue, jamais par-dessus la suivante.
+      end: Math.min(Math.max(cue.end, cue.start + MIN_SECONDS), cue.start + MAX_SECONDS, cues[i + 1]?.start ?? Infinity),
+    })),
+  };
 }
 
 /**

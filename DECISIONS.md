@@ -12580,7 +12580,9 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
 - *D'où* (`captions.ts`) : écrits à la main dans la langue voulue, sinon dans celle de la vidéo, sinon ce que YouTube a entendu. Jamais ses
   traductions automatiques, qu'il refuse à un serveur (429). Sur neuf bandes-annonces : six écrites à la main, une entendue, deux sans rien.
 - *Un seul appel* (`subtitles.ts`) : l'IA rend des répliques qui citent les numéros des morceaux d'origine, et l'heure vient d'eux, jamais
-  d'elle. Des numéros en désordre ou la moitié du texte oubliée refusent le tout ; deux essais, puis dix minutes de silence.
+  d'elle. Une ligne mal numérotée se rattache à la précédente ou s'écarte (`placedLines`) : elle refusait d'abord toute la réponse, et un titre
+  passait dix minutes sans sous-titres (31/12/2026). Moins de 80 % du texte repris : un second essai, et le meilleur des deux ; moins de la
+  moitié : une minute de silence.
 - *Ce qui est sûr se fait sans elle* (30/12/2026, sur les premiers vrais) : elle gardait les noms (« BATMAN: ») et collait des répliques
   séparées par un silence, dont la fin s'affichait six secondes trop tôt. Bruits et noms s'ôtent donc avant, les silences lui sont marqués, et
   une réplique qui en enjambe un quand même est coupée par le serveur, à la fin de phrase la plus proche (`atSilences`). Au-delà de 90 caractères, elle se montre en deux temps. `CUES_VERSION` refait les anciens.
