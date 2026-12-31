@@ -1355,6 +1355,8 @@
         if (!focus.classList.contains("selected") || focus.querySelector(".logo")) return;
         focus.querySelector("label").hidden = true;
         focus.appendChild(logo);
+        // Arrivé pendant la bande-annonce : à la place du titre écrit, déjà monté.
+        if (clip && clip.card === focus && focus.hasAttribute("data-clip")) raiseName(clip, true);
       };
       logo.onerror = () => { current.logoMissing = true; focus.querySelector("label").hidden = false; };
       logo.src = current.logoUrl;
@@ -1446,7 +1448,8 @@
     return request;
   }
 
-  // Le logo, ou le titre écrit, glisse en haut à gauche en rétrécissant, et laisse le bas aux sous-titres. Une
+  // Le logo, ou le titre écrit, glisse en haut à gauche en rétrécissant dès que la vidéo se montre, avec ou sans
+  // sous-titres (31/12/2026) : l'image reste dégagée, et le mouvement est le même partout. Une
   // transformation, seule chose que ces TV animent sans à-coups ; la distance dépend de chaque logo.
   function raiseName(mine, up) {
     up ? mine.card.setAttribute("data-captioned", "") : mine.card.removeAttribute("data-captioned");
@@ -1457,12 +1460,10 @@
     });
   }
 
-  // Les sous-titres du compte, écrits au bas de l'affiche. Le logo monte dès qu'elle se lance, sans
-  // attendre la première réplique, et pour toute la durée ; sans sous-titres, il ne bouge jamais.
+  // Les sous-titres du compte, écrits au bas de l'affiche, sous le logo déjà monté.
   function captionClip(mine) {
     const film = mine.video;
     if (!film || !mine.card.hasAttribute("data-clip") || !mine.cues || mine.text) return;
-    raiseName(mine, true);
     const text = mine.text = element(mine.card, "p"), track = film.addTextTrack("metadata");
     track.mode = "hidden";
     mine.cues.forEach(cue => track.addCue(new VTTCue(cue.start, cue.end, cue.text)));
@@ -1489,7 +1490,7 @@
       film.setAttribute("playsinline", "");
       film.muted = !clipSound();
       film.onloadedmetadata = () => { if (mine.ready.start) film.currentTime = mine.ready.start; };
-      film.onplaying = () => { card.setAttribute("data-clip", ""); captionClip(mine); };
+      film.onplaying = () => { card.setAttribute("data-clip", ""); raiseName(mine, true); captionClip(mine); };
       // Finie ou illisible : l'image revient, et rien ne repart avant une autre affiche.
       film.onended = film.onerror = over;
       film.ontimeupdate = () => { if (!clipAllowed()) stopClip(); };

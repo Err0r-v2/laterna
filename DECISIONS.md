@@ -12593,7 +12593,7 @@ du compte (son réglage Jellyfin ; celle de l'application s'il n'en a pas ; aucu
 - *Dessinés comme ceux des films.* Dans la bannière, seulement les rangées descendues, calés à droite contre le
   bouton du son : au centre ils touchaient le titre, centrés à côté de lui ils flottaient. Sur la TV, le logo
   glisse en petit en haut à gauche dès qu'elle se lance, sans attendre la première réplique (`raiseName`), et y reste jusqu'à la
-  fin. Sans sous-titres, il ne bouge jamais ; la toute première fois, l'IA les préparant encore, il monte à leur arrivée.
+  fin. Avec ou sans sous-titres (31/12/2026, demandé) : il ne bougeait d'abord que s'il y en avait.
 - *Chacun les coupe* : bouton du popup, Compte → sous « Affichage des sous-titres », profil sur la TV. Le réglage n'existe que si
   les bandes-annonces et leurs sous-titres sont allumés, clé comprise. Retenu sur l'appareil (`cine:trailer-subtitles`).
 

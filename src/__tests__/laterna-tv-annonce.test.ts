@@ -147,12 +147,13 @@ it("coupés dans le profil, ils ne se demandent plus", async () => {
   expect(subtitles()).toHaveLength(1);
 });
 
-it("sans sous-titres, le logo ne bouge jamais ; préparés en cours de route, il monte à leur arrivée", async () => {
+it("le logo monte dès que la vidéo se montre, même sans sous-titres ; préparés en cours de route, ils s'ajoutent", async () => {
   await key("ArrowRight");
   await wait(1100);
   clip()!.onplaying!(new Event("playing"));
+  expect(document.querySelector(".selected[data-captioned]")).not.toBeNull();
   await wait(6000);
-  expect(document.querySelector("[data-captioned]")).toBeNull();
+  expect(document.querySelector("[data-captioned] p")).toBeNull();
   late = 3000;
   captions = [{ start: 3, end: 5, text: "Bonjour." }];
   Object.assign(HTMLMediaElement.prototype, { addTextTrack: () => ({ addCue() {} }) });
@@ -161,7 +162,7 @@ it("sans sous-titres, le logo ne bouge jamais ; préparés en cours de route, il
   await wait(1100);
   clip()!.onplaying!(new Event("playing"));
   await wait(1500);
-  expect(document.querySelector("[data-captioned]")).toBeNull();
+  expect(document.querySelector("[data-captioned] p")).toBeNull();
   await wait(1500);
-  expect(document.querySelector(".selected[data-captioned]")).not.toBeNull();
+  expect(document.querySelector(".selected[data-captioned] p")).not.toBeNull();
 });
