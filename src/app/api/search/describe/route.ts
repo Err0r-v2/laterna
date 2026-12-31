@@ -12,7 +12,7 @@ import { logError } from "@/lib/logger";
 import { logDescribeSearch } from "@/lib/eventLogs";
 import { requestDeviceLabel } from "@/lib/deviceLabel";
 import { makeEntry, searchLibraryIndex } from "@/lib/searchLibraryIndex";
-import { describedTitles, describeSearchAvailable, findOnTmdb } from "@/lib/describeSearch";
+import { describedTitles, describeSearchAvailable, findOnTmdb, nearTitles } from "@/lib/describeSearch";
 import { looksLikeDescription } from "@/lib/describeQuery";
 import type { UnifiedSearchResult } from "@/app/api/search/route";
 
@@ -65,7 +65,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ available, results: [] }, { status: 429 });
   }
 
-  let titles;
+  // Les titres dont la phrase est presque le nom : TMDB seul, pendant que le modèle répond.
+  const nearby = nearTitles(q, client, tmdbLocale);
+  let titles: Awaited<ReturnType<typeof describedTitles>> = [];
+  let failed = false;
   let modelMs: number | undefined;
   try {
     titles = await describedTitles(q, (ms) => {
@@ -74,14 +77,19 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     // Une panne n'est pas rendue à la borne du jour : l'appel a pu être facturé.
     logError("describe-search", error);
-    logDescribeSearch({ ...who, status: "erreur", ms: Date.now() - started });
-    return NextResponse.json({ available, results: [] }, { status: 502 });
+    // Le modèle absent n'efface pas ce que TMDB a trouvé sans lui.
+    if ((await nearby).length === 0) {
+      logDescribeSearch({ ...who, status: "erreur", ms: Date.now() - started });
+      return NextResponse.json({ available, results: [] }, { status: 502 });
+    }
+    failed = true;
   }
 
   // Servie par le cache, sans le modèle : rien n'a coûté, la place du jour est rendue.
-  if (modelMs === undefined) aiDailyRefund(account);
+  if (modelMs === undefined && !failed) aiDailyRefund(account);
 
-  const [hits, movies, series, members] = await Promise.all([
+  const [near, hits, movies, series, members] = await Promise.all([
+    nearby,
     Promise.all(titles.map((t) => findOnTmdb(t, client, tmdbLocale).catch(() => null))),
     cachedMovies().catch(() => []),
     cachedSeries().catch(() => []),
@@ -92,17 +100,20 @@ export async function GET(req: NextRequest) {
 
   const seen = new Set<string>();
   const results: UnifiedSearchResult[] = [];
-  hits.forEach((hit, i) => {
-    if (!hit) return;
-    const type = titles[i].type;
+  const add = (hit: Parameters<typeof makeEntry>[0], type: "movie" | "series") => {
     const key = `${type}:${hit.id}`;
     if (seen.has(key) || hidden.has(key)) return;
     seen.add(key);
     results.push(makeEntry(hit, type, index.radarrByTmdb, index.sonarrByTmdb, "tmdb", index.playable));
+  };
+  // D'abord ce que la phrase nomme presque, puis ce que le modèle a reconnu ; le même titre ne compte qu'une fois.
+  for (const hit of near) add(hit, hit.media_type === "tv" ? "series" : "movie");
+  hits.forEach((hit, i) => {
+    if (hit) add(hit, titles[i].type);
   });
   logDescribeSearch({
     ...who,
-    status: "ok",
+    status: failed ? "erreur" : "ok",
     ms: Date.now() - started,
     ...(modelMs === undefined ? {} : { modelMs }),
     titles: titles.length,

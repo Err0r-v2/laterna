@@ -15,7 +15,7 @@ export interface SonarrSeason {
   seasonNumber: number;
   monitored: boolean;
   /** `totalEpisodeCount` : tous les épisodes connus de la saison, diffusés ou non — vérifié en direct. */
-  statistics?: { episodeFileCount: number; episodeCount: number; totalEpisodeCount?: number };
+  statistics?: { episodeFileCount: number; episodeCount: number; totalEpisodeCount?: number; sizeOnDisk?: number };
 }
 
 export interface SonarrSeries {
@@ -98,6 +98,7 @@ export interface SonarrRelease {
 export interface SonarrQueueItem {
   seriesId?: number;
   episodeId?: number;
+  seasonNumber?: number;
   title?: string;
   status?: string;
   trackedDownloadStatus?: string;
@@ -119,6 +120,13 @@ export const sonarr = {
   // Une série par appel : Sonarr refuse une liste de `seriesId` (n'en lit que le premier).
   getEpisodeFiles: (seriesId: number) =>
     fetchJson<SonarrEpisodeFile[]>(`${cfg.url}/api/v3/episodefile?seriesId=${seriesId}`, { headers }),
+  /** Des fichiers d'épisodes, effacés du disque par Sonarr (le tri par saison, §198). 60 s : une saison entière d'un coup. */
+  deleteEpisodeFiles: (episodeFileIds: number[]) =>
+    fetchJson<void>(`${cfg.url}/api/v3/episodefile/bulk`, {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ episodeFileIds }),
+    }, 60_000),
   getEpisodes: (seriesId: number) =>
     fetchJson<SonarrEpisode[]>(`${cfg.url}/api/v3/episode?seriesId=${seriesId}`, { headers }),
   updateEpisode: (id: number, payload: Record<string, unknown>) =>
@@ -127,12 +135,12 @@ export const sonarr = {
       headers,
       body: JSON.stringify(payload),
     }),
-  /** Suivre des épisodes un par un — ce que Sonarr ne fait pas quand leur saison l'est déjà (§215). */
-  monitorEpisodes: (episodeIds: number[]) =>
+  /** Suivre (ou ne plus suivre) des épisodes un par un — ce que Sonarr ne fait pas quand leur saison est déjà dans cet état (§215). */
+  monitorEpisodes: (episodeIds: number[], monitored = true) =>
     fetchJson<void>(`${cfg.url}/api/v3/episode/monitor`, {
       method: "PUT",
       headers,
-      body: JSON.stringify({ episodeIds, monitored: true }),
+      body: JSON.stringify({ episodeIds, monitored }),
     }),
   getQueue: () =>
     fetchJson<{ records: any[]; totalRecords: number }>(

@@ -83,7 +83,11 @@ export function CinemaTop10Card({
           lineHeight: 1,
           // Hollow numeral — the fill matches the page so only the outline reads, exactly like
           // Netflix's. A solid digit at this size would fight the poster next to it.
-          WebkitTextStroke: "2px rgba(255,255,255,0.45)",
+          // Le contour d'abord, le chiffre par-dessus : la police dessine le « 4 » en morceaux qui se
+          // chevauchent, et leurs traits se croisaient à l'intérieur (30/12/2026). Le remplissage
+          // couvre la moitié intérieure du trait : 4 px en laissent voir 2, comme avant.
+          paintOrder: "stroke fill",
+          WebkitTextStroke: "4px rgba(255,255,255,0.45)",
         }}
       >
         {rank}

@@ -12,6 +12,7 @@ import { usePlayback, usePlaybackMode } from "@/components/PlaybackProvider";
 import { CinemaDetailPages, CinemaDetailTitle, PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { CinemaOverview, COLUMN_GAP, COLUMN_STYLE, HORIZONTAL_VEIL, MENU_STYLE, VERTICAL_VEIL } from "@/components/cinema/CinemaDetailLayout";
 import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
+import { PhoneEpisodeRow } from "@/components/cinema/PhoneEpisodeRow";
 import { MENU_BADGE, MENU_ROW, MENU_ROW_INACTIVE, detailMenuArrowNav, focusFirstAction } from "@/components/cinema/detailMenu";
 import { formatDurationShort, formatFileSize, formatMinutes } from "@/lib/format";
 import { genreLabel } from "@/lib/top10Label";
@@ -175,7 +176,7 @@ export function OfflineTitleSheet({
       {series.seasons.map((season) => (
         <section key={season.season} className="mb-5">
           <h3 className="mb-2 text-sm font-semibold text-white">{seasonName(season.season, t)}</h3>
-          <div className="flex flex-col gap-1">
+          <div className={`flex flex-col ${isMobile ? "gap-4" : "gap-1"}`}>
             {season.episodes.map((d) => (
               <EpisodeRow key={d.id} download={d} size={isMobile ? "phone" : "desktop"} />
             ))}
@@ -451,7 +452,29 @@ function EpisodeRow({ download: d, size }: { download: OfflineDownload; size: "p
   const remaining = offlineRemainingSeconds(d);
   const title = `${d.episode?.episodeNumber ?? "–"}. ${d.episode?.episodeTitle || d.title}`;
   const play = () => playable && playback.play({ itemId: d.itemId, title: d.title, resumeAt: d.watchedToEnd ? 0 : d.positionSeconds, offline: { id: d.id } });
-  const phone = size === "phone";
+  if (size === "phone") {
+    return (
+      <PhoneEpisodeRow
+        name={title}
+        thumbnailUrl={thumbnail}
+        thumbnailFallback={
+          <div className="flex aspect-video items-center justify-center rounded-lg bg-white/8 text-subtle">
+            <Tv size={18} />
+          </div>
+        }
+        playable={playable}
+        onPlay={play}
+        navItem
+        watched={d.watchedToEnd === true}
+        resumeTicks={remaining !== null ? d.positionSeconds * 1e7 : null}
+        runtimeTicks={d.runtimeSeconds ? d.runtimeSeconds * 1e7 : null}
+        remaining={d.state === "done" && remaining !== null && !d.watchedToEnd ? formatDurationShort(remaining * 1e7, locale) : null}
+        detail={d.state !== "done" ? offlineStatusLabel(d, t) : d.runtimeSeconds > 0 ? formatMinutes(Math.round(d.runtimeSeconds / 60), locale) : null}
+        overview={d.artwork?.overview}
+        actions={<DownloadStateButton download={d} name={title} poster={thumbnail} size="phone" />}
+      />
+    );
+  }
   return (
     <div className="flex items-start gap-1">
       <button
@@ -459,9 +482,9 @@ function EpisodeRow({ download: d, size }: { download: OfflineDownload; size: "p
         data-nav-item
         aria-disabled={!playable || undefined}
         onClick={play}
-        className={`flex min-w-0 flex-1 gap-3 rounded-lg text-left transition-colors active:transform-none active:bg-white/10 active:delay-75 ${phone ? "" : "items-start gap-4 p-3 hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"}`}
+        className="flex min-w-0 flex-1 items-start gap-4 rounded-lg p-3 text-left transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none active:transform-none active:bg-white/10 active:delay-75"
       >
-        <div className={`relative shrink-0 ${phone ? "w-32" : "w-40 sm:w-48"}`}>
+        <div className="relative w-40 shrink-0 sm:w-48">
           {thumbnail ? (
             <PosterImage src={thumbnail} alt={title} aspectRatio="aspect-video" unoptimized subtle />
           ) : (
@@ -496,10 +519,10 @@ function EpisodeRow({ download: d, size }: { download: OfflineDownload; size: "p
           ) : (
             d.runtimeSeconds > 0 && <p className="mt-0.5 text-xs text-subtle">{formatMinutes(Math.round(d.runtimeSeconds / 60), locale)}</p>
           )}
-          {d.artwork?.overview && <p className={`mt-1 text-xs leading-5 text-muted ${phone ? "line-clamp-3" : "line-clamp-2"}`}>{d.artwork.overview}</p>}
+          {d.artwork?.overview && <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted">{d.artwork.overview}</p>}
         </div>
       </button>
-      <DownloadStateButton download={d} name={title} poster={thumbnail} size={size} className={phone ? "mt-4" : "mt-3"} />
+      <DownloadStateButton download={d} name={title} poster={thumbnail} size="desktop" className="mt-3" />
     </div>
   );
 }

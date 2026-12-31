@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import useSWR from "swr";
-import { Check, ListVideo, Play, Video } from "lucide-react";
+import { ListVideo, Play, Video } from "lucide-react";
 import { fetcher } from "@/lib/swr";
 import { ImdbBadge } from "@/components/ImdbBadge";
 import { QualityBadges } from "@/components/cinema/QualityBadges";
@@ -20,7 +20,8 @@ import { COLUMN_STYLE, MENU_STYLE, COLUMN_GAP, CAST_CLASS, CAST_SHOWN, CinemaOve
 import { CinemaDetailPages, CinemaDetailTitle, PhoneSheetTitle } from "@/components/cinema/CinemaDetailPages";
 import { DesktopSheetBackdrop, DetailTrailerRow } from "@/components/cinema/DesktopSheetShell";
 import { CinemaEpisodeBrowser } from "@/components/cinema/CinemaEpisodeBrowser";
-import { CinemaEpisodeProgress } from "@/components/cinema/CinemaEpisodeProgress";
+import { PhoneEpisodeRow } from "@/components/cinema/PhoneEpisodeRow";
+import { SheetTrack } from "@/components/cinema/SheetTrack";
 import { CinemaTagline, ReservedLine, useLateArrival, useRuntimeLabel } from "@/components/cinema/CinemaDetailExtras";
 import { useSheetPlay } from "@/lib/useSheetPlay";
 import { episodeNumberLabel, episodeTitles } from "@/lib/episodeDisplay";
@@ -28,7 +29,6 @@ import { episodeRowFacts, playEpisodeFrom } from "@/lib/episodeRow";
 import { openingSeason, orderSeasons, seasonName } from "@/lib/seasonOrder";
 import { sheetOverview, sheetRuntimeMinutes, sheetEpisodeRuntime, sheetLeadFacts } from "@/lib/sheetFacts";
 import { FadeInImg } from "@/components/FadeInImg";
-import { PosterImage } from "@/components/PosterImage";
 import type { CinemaMovie } from "@/app/api/cinema/movies/route";
 import type { CinemaSeries } from "@/app/api/cinema/series/route";
 import type { CinemaEpisode, CinemaSeason } from "@/app/api/cinema/series/[jellyfinId]/episodes/route";
@@ -352,6 +352,8 @@ function DesktopLayout({ payload, facts }: { payload: ShareTitlePayload; facts: 
 // ─── Téléphone ───────────────────────────────────────────────────────────────
 
 /** Le bouton blanc pleine largeur de la fiche du téléphone. */
+/** La marge de la page partagée, dite une fois pour `SheetTrack` : la même à toutes les largeurs. */
+const SHARE_COLUMN = "px-(--sheet-gutter) [--sheet-gutter:1rem] [--sheet-safe-left:env(safe-area-inset-left,0px)] [--sheet-safe-right:env(safe-area-inset-right,0px)]";
 const PHONE_PRIMARY = "mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-base font-semibold text-ink";
 const PHONE_SECONDARY = "mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-3 text-sm font-medium text-white";
 
@@ -376,7 +378,7 @@ function PhoneLayout({ payload, facts }: { payload: ShareTitlePayload; facts: Fa
         <div data-sheet-veil="" className="absolute inset-0 bg-linear-to-t from-ink via-ink/20 to-transparent" />
       </div>
 
-      <div data-sheet-content="" className="relative -mt-6 px-4 pb-16" style={{ paddingBottom: "max(4rem, calc(env(safe-area-inset-bottom, 0px) + 2rem))" }}>
+      <div data-sheet-content="" className={`relative -mt-6 pb-16 ${SHARE_COLUMN}`} style={{ paddingBottom: "max(4rem, calc(env(safe-area-inset-bottom, 0px) + 2rem))" }}>
         <PhoneSheetTitle title={item.title} logoUrl={item.logoUrl} />
 
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -494,7 +496,7 @@ function PhoneEpisodes({
   return (
     <div data-share-episodes="">
       {seasonNumbers.length > 1 && (
-        <div className="scrollbar-thin -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+        <SheetTrack className="mb-3 gap-2">
           {seasonNumbers.map((n) => (
             <button
               key={n}
@@ -505,55 +507,27 @@ function PhoneEpisodes({
               {seasonName(n, t)}
             </button>
           ))}
-        </div>
+        </SheetTrack>
       )}
       <div className="space-y-4">
         {episodes.map((episode) => {
           // Le temps restant ou la durée, et « À suivre » : la règle des trois listes (`episodeRowFacts`).
           const row = episodeRowFacts(episode, nextEpisodeId, locale);
           return (
-          <button
+          <PhoneEpisodeRow
             key={episode.jellyfinItemId}
-            type="button"
-            aria-disabled={!playable || undefined}
-            onClick={() => {
-              if (playable) onPlay(episode);
-            }}
-            className="flex w-full min-w-0 gap-3 rounded-lg text-left transition-colors active:transform-none active:bg-white/10 active:delay-75"
-          >
-            <div className="relative w-32 shrink-0">
-              <PosterImage src={episode.thumbnailUrl} alt={episode.title} aspectRatio="aspect-video" unoptimized subtle />
-              {playable && (
-                <span className="absolute inset-0 flex items-center justify-center">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white">
-                    <Play size={14} fill="currentColor" />
-                  </span>
-                </span>
-              )}
-              {episode.watched && (
-                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand">
-                  <Check size={10} className="text-ink" />
-                </span>
-              )}
-              <CinemaEpisodeProgress resumeTicks={episode.resumeTicks} runtimeTicks={episode.runtimeTicks} watched={episode.watched} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white">
-                {episodeNumberLabel(episode)}. {episodeTitles(episode).join(" · ")}
-                {row.isNext && (
-                  <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-accent-600/25 px-2 py-0.5 text-xs font-medium text-accent-400">
-                    {t("cinema.nextUpBadge")}
-                  </span>
-                )}
-              </p>
-              {row.remaining !== null ? (
-                <p className="mt-0.5 text-xs text-accent-400">{t("cinema.timeRemaining", { time: row.remaining })}</p>
-              ) : (
-                row.runtime !== null && <p className="mt-0.5 text-xs text-subtle">{row.runtime}</p>
-              )}
-              {episode.overview && <p className="mt-1 line-clamp-3 text-xs leading-5 text-muted">{episode.overview}</p>}
-            </div>
-          </button>
+            name={`${episodeNumberLabel(episode)}. ${episodeTitles(episode).join(" · ")}`}
+            thumbnailUrl={episode.thumbnailUrl}
+            playable={playable}
+            onPlay={() => onPlay(episode)}
+            watched={episode.watched}
+            resumeTicks={episode.resumeTicks}
+            runtimeTicks={episode.runtimeTicks}
+            isNext={row.isNext}
+            remaining={row.remaining}
+            detail={row.runtime}
+            overview={episode.overview}
+          />
           );
         })}
       </div>

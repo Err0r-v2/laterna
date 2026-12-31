@@ -118,7 +118,7 @@ closing it animates back to exactly the row you left.
 - **Series** — the same, plus a season and episode browser with per-episode progress, thumbnails,
   next-up, and what is still missing from a season.
 - **A title not in the library** — reached from a Discover row or from search, identified by its
-  TMDB id. Same layout, different verb: **Request**. A series is requested season by season: each one shows whether it is here, partly here, on the way or still to ask for. On a series that is already here, an admin can also search again for a season's missing episodes from its episode list.
+  TMDB id. Same layout, different verb: **Request**. Its rating is IMDb's when an OMDb key is set, TMDB's otherwise, labelled as such. A series is requested season by season: each one shows whether it is here, partly here, on the way or still to ask for. On a series that is already here, an admin can also search again for a season's missing episodes from its episode list.
 - **A person** — filmography, how much of it is here, photos. Opens from any cast carousel.
 
 Sheets stack: a person opened from a film's cast sits above the film, and closing it puts the film
@@ -143,7 +143,7 @@ people at once, and separates the answers afterwards. A title already here plays
 not can be requested from the same result card. Recent searches are kept and can be cleared.
 
 Natural-language queries work — `film de guerre de Christopher Nolan`, `série avec Pedro Pascal`,
-`comédie avec Ryan Gosling`.
+`comédie avec Ryan Gosling` — and so does a title you half remember, with a word or two wrong.
 
 <img src="screenshots/search.webp" alt="A search by description" width="100%">
 
@@ -426,6 +426,8 @@ not by asking the person who was watching. Nothing leaves the server; it reads t
   a confirmation: qBittorrent with its files, Radarr/Sonarr with theirs, Jellyseerr, a Jellyfin
   refresh, and the space measured on the disk. The server refuses a plan that changed since the
   preview, and keeps a torrent that also serves another title.
+  A series can also lose only some seasons: each shows its size and who watched it, Sonarr stops
+  monitoring them, and the series and its other seasons stay.
 
   <img src="screenshots/gestion-tri.webp" alt="Cleanup: a title's details and the reasons for its score" width="100%">
 

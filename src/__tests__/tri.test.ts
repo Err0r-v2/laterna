@@ -184,4 +184,10 @@ describe("requêtes", () => {
     expect(parseTarget({ kind: "series", id: -1 })).toBeNull();
     expect(parseTarget(null)).toBeNull();
   });
+
+  it("une liste de saisons illisible refuse la requête, au lieu de viser la série entière", () => {
+    expect(parseTarget({ kind: "series", id: 3, seasons: [2, 1, 2, 0] })).toEqual({ kind: "series", id: 3, seasons: [0, 1, 2] });
+    for (const seasons of [[], null, "1", [1.5], [-1], ["1"]]) expect(parseTarget({ kind: "series", id: 3, seasons })).toBeNull();
+    expect(parseTarget({ kind: "movie", id: 3, seasons: [1] })).toBeNull();
+  });
 });

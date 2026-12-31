@@ -7,6 +7,9 @@
 //  1. qBittorrent : chaque torrent du plan, cross-seeds compris, **avec ses fichiers** ;
 //  2. Radarr ou Sonarr : le titre et ses fichiers (sans exclusion : il pourra être redemandé) ;
 //  3. Jellyseerr : le média, et avec lui toutes ses demandes ;
+//     (pour des saisons seules : Sonarr cesse d'abord de les suivre — un refus arrête tout, sinon il
+//     reprendrait ce qu'on efface —, puis leurs torrents, leurs fichiers, et les demandes qui ne portaient
+//     que sur elles ; la série et ses autres saisons restent) ;
 //  4. Jellyfin : une actualisation de la bibliothèque ;
 //  5. les caches de Laterna ;
 //  6. l'espace rendu, mesuré au disque (qBittorrent efface en arrière-plan : on attend qu'il bouge).
@@ -21,6 +24,7 @@ import { jellyfin } from "@/lib/clients/jellyfin";
 import { invalidateByPrefix, invalidateJellyfinLibrary, invalidateLibrary } from "@/lib/server-cache";
 import { taskLog } from "@/lib/taskLog";
 import { logError } from "@/lib/logger";
+import { unfollowSeasons } from "@/lib/seriesRequest";
 import { planRemoval, forgetDiskIndex } from "./plan";
 import { forgetTriPayload } from "./collect";
 import { recordRemoval } from "./removals";
@@ -36,6 +40,8 @@ let busy = false;
 export async function executeRemoval(input: {
   kind: TriKind;
   id: number;
+  /** Seulement ces saisons d'une série. */
+  seasons?: number[];
   fingerprint: string;
   jellyseerrMediaId: number | null;
   requests: number;
@@ -47,8 +53,9 @@ export async function executeRemoval(input: {
   if (busy) throw new Error("une suppression est déjà en cours");
   busy = true;
   try {
-    const plan = await planRemoval(input.kind, input.id, { jellyseerrMediaId: input.jellyseerrMediaId, requests: input.requests }, true);
+    const plan = await planRemoval(input.kind, input.id, { jellyseerrMediaId: input.jellyseerrMediaId, requests: input.requests }, true, input.seasons);
     if (plan.fingerprint !== input.fingerprint) throw new PlanChangedError("le titre a changé depuis l'aperçu");
+    if (plan.downloading.length) throw new Error("un téléchargement de ces saisons est en cours : il les ramènerait");
 
     const steps: TriRemoval["steps"] = [];
     const step = async (name: string, fn: () => Promise<string | void>) => {
@@ -62,6 +69,16 @@ export async function executeRemoval(input: {
     };
     const before = await dfStatsAsync(input.kind === "movie" ? MOVIES_PATH : TV_PATH);
 
+    if (plan.seasons) {
+      const chosen = new Set(plan.seasons);
+      await unfollowSeasons(input.id, chosen);
+      // Un épisode suivi seul dans une saison déjà décochée le resterait : Sonarr ne descend aux épisodes que
+      // si la saison change d'état.
+      const followed = (await sonarr.getEpisodes(input.id)).filter((e) => chosen.has(e.seasonNumber) && e.monitored);
+      if (followed.length) await sonarr.monitorEpisodes(followed.map((e) => e.id), false);
+      steps.push({ step: "sonarr", ok: true, detail: "suivi arrêté" });
+    }
+
     if (plan.torrents.length) {
       await step("qbittorrent", async () => {
         await qbittorrent.remove(
@@ -72,6 +89,10 @@ export async function executeRemoval(input: {
       });
     }
     await step(input.kind === "movie" ? "radarr" : "sonarr", async () => {
+      if (plan.seasons) {
+        await sonarr.deleteEpisodeFiles(plan.episodeFileIds);
+        return `${plan.episodeFileIds.length} fichier(s)`;
+      }
       if (input.kind === "movie") await radarr.deleteMovieWithFiles(input.id);
       else await sonarr.deleteSeriesWithFiles(input.id);
     });
@@ -79,6 +100,12 @@ export async function executeRemoval(input: {
       const mediaId = plan.jellyseerrMediaId;
       await step("jellyseerr", async () => {
         await jellyseerr.deleteMedia(mediaId);
+      });
+    }
+    if (plan.jellyseerrRequestIds.length) {
+      await step("jellyseerr", async () => {
+        for (const id of plan.jellyseerrRequestIds) await jellyseerr.deleteRequest(id);
+        return `${plan.jellyseerrRequestIds.length} demande(s)`;
       });
     }
     await step("jellyfin", async () => {
@@ -111,8 +138,9 @@ export async function executeRemoval(input: {
       kind: input.kind,
       title: plan.title,
       year: input.year,
+      ...(plan.seasons ? { seasons: plan.seasons } : {}),
       requestedBy: input.requestedBy,
-      sizeBytes: input.sizeBytes,
+      sizeBytes: plan.seasons ? plan.libraryFiles.reduce((n, f) => n + f.sizeBytes, 0) : input.sizeBytes,
       freedBytes: freed,
       torrents: plan.torrents.length,
       steps,
@@ -122,6 +150,7 @@ export async function executeRemoval(input: {
     forgetTriPayload();
     taskLog("tri", `supprimé « ${plan.title} »`, {
       par: input.by,
+      ...(plan.seasons ? { saisons: plan.seasons.join(",") } : {}),
       torrents: plan.torrents.length,
       rendu: freed === null ? "?" : `${(freed / 1e9).toFixed(1)} Go`,
       échecs: steps.filter((s) => !s.ok).map((s) => s.step).join(",") || "aucun",

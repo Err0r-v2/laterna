@@ -134,10 +134,29 @@ export interface PlanInput {
   index: { files: readonly DiskFile[]; byInode: ReadonlyMap<string, DiskFile[]> };
   jellyseerrMediaId: number | null;
   requests: number;
+  /** Seulement ces saisons, et non le titre entier. */
+  only?: SeasonScope;
+}
+
+/** Ce que Sonarr et Jellyseerr disent des saisons choisies. */
+export interface SeasonScope {
+  seasons: number[];
+  /** Leurs fichiers, vus d'ici. */
+  files: { id: number; path: string; size: number }[];
+  /** Les téléchargements qui ont aussi servi une autre saison (minuscules). */
+  otherHashes: ReadonlySet<string>;
+  jellyseerrRequestIds: number[];
+  downloading: number[];
+}
+
+/** « S01E01.fr.srt » ou « S01E01-thumb.jpg » suit « S01E01.mkv ». Jamais une vidéo : ce serait un autre épisode. */
+function follows(file: string, episode: string): boolean {
+  const stem = episode.slice(0, episode.length - path.extname(episode).length);
+  return (file.startsWith(`${stem}.`) || file.startsWith(`${stem}-`)) && !/\.(mkv|mp4|m4v|avi|ts|m2ts|mov|wmv|webm|mpg|mpeg|iso)$/i.test(file);
 }
 
 /** Le plan, à partir de ce qui est déjà lu — pur, donc testable sur un faux disque. */
-export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string; name: string; reason: string }[] } {
+export function buildPlan(input: PlanInput): TriPlan {
   const libraryRoots = [MOVIES_PATH, TV_PATH];
   // Les fichiers triés par chemin : « tout ce qui est sous ce dossier » devient une plage, trouvée par
   // dichotomie — 4 000 torrents × des dizaines de milliers de fichiers, sinon.
@@ -155,8 +174,20 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     for (let i = lo; i < sorted.length && sorted[i].path.startsWith(root); i++) if (under(sorted[i].path, root)) out.push(sorted[i]);
     return out;
   };
-  const libraryFiles = filesUnder(input.folder);
-  const titleInodes = new Set(libraryFiles.map((f) => f.inode));
+  const only = input.only;
+  // Un fichier que Sonarr annonce et que le disque ne montre pas reste au plan, sans lien connu : il ne
+  // compte pas dans l'espace rendu.
+  const libraryFiles: DiskFile[] = only
+    ? only.files.map((f) => byPath.get(f.path) ?? { path: f.path, inode: `?:${f.path}`, links: 0, size: f.size }).sort((a, b) => (a.path < b.path ? -1 : 1))
+    : filesUnder(input.folder);
+  // Par saison, ce qui part se reconnaît au fichier d'épisode, et non au dossier : une série peut avoir
+  // toutes ses saisons dans le même. Ses sous-titres et son .nfo le suivent.
+  const gone = new Set(libraryFiles.map((f) => f.path));
+  if (only) {
+    for (const f of libraryFiles) for (const x of filesUnder(path.dirname(f.path))) if (follows(x.path, f.path)) gone.add(x.path);
+  }
+  const leaves = (p: string) => (only ? gone.has(p) : under(p, input.folder));
+  const titleInodes = new Set([...gone].map((p) => byPath.get(p)?.inode).filter((i) => i !== undefined));
 
   // Sans `content_path` propre (métadonnées pas encore reçues), le dossier d'enregistrement serait celui
   // de toute la catégorie : tous les torrents passeraient pour les fichiers de celui-ci. Rien, alors.
@@ -175,20 +206,26 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     return filesUnder(local);
   };
 
-  // Un fichier de ce torrent lié dans la bibliothèque ailleurs que sous ce titre : on n'y touche pas.
-  const sharedElsewhere = (files: readonly DiskFile[]) =>
-    files.some((f) =>
-      (input.index.byInode.get(f.inode) ?? []).some((link) => libraryRoots.some((r) => under(link.path, r)) && !under(link.path, input.folder))
-    );
+  // Un fichier de ce torrent sert encore dans la bibliothèque — sous un autre titre, ou dans une saison qui
+  // reste : on n'y touche pas.
+  type Kept = TriPlan["skipped"][number]["reason"];
+  const stillServes = (t: QbTorrent, files: readonly DiskFile[]): Kept | null => {
+    const kept = files
+      .flatMap((f) => input.index.byInode.get(f.inode) ?? [])
+      .filter((link) => libraryRoots.some((r) => under(link.path, r)) && !leaves(link.path));
+    if (kept.some((link) => !under(link.path, input.folder))) return "autre titre";
+    return kept.length > 0 || only?.otherHashes.has(t.hash.toLowerCase()) ? "autre saison" : null;
+  };
   const chosen = new Map<string, { t: QbTorrent; why: TriPlan["torrents"][number]["why"] }>();
-  const skipped: { hash: string; name: string; reason: string }[] = [];
+  const skipped: TriPlan["skipped"] = [];
   for (const t of input.torrents) {
     const files = filesOfTorrent(t);
     const shares = files.some((f) => titleInodes.has(f.inode));
     const fromHistory = input.historyHashes.has(t.hash.toLowerCase());
     if (!shares && !fromHistory) continue;
-    if (sharedElsewhere(files)) {
-      skipped.push({ hash: t.hash, name: t.name, reason: "fichier partagé avec un autre titre" });
+    const reason = stillServes(t, files);
+    if (reason) {
+      skipped.push({ hash: t.hash, name: t.name, reason });
       continue;
     }
     chosen.set(t.hash, { t, why: shares ? "fichier commun" : "historique" });
@@ -198,8 +235,10 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
   for (const t of input.torrents) {
     if (chosen.has(t.hash)) continue;
     if (![...chosen.values()].some((c) => c.t.name === t.name && c.t.size === t.size)) continue;
-    if (sharedElsewhere(filesOfTorrent(t))) skipped.push({ hash: t.hash, name: t.name, reason: "fichier partagé avec un autre titre" });
-    else chosen.set(t.hash, { t, why: "même contenu" });
+    const reason = stillServes(t, filesOfTorrent(t));
+    if (reason) {
+      if (!skipped.some((s) => s.hash === t.hash)) skipped.push({ hash: t.hash, name: t.name, reason });
+    } else chosen.set(t.hash, { t, why: "même contenu" });
   }
 
   // Ce que le disque récupère : un inode dont tous les liens partent avec la suppression.
@@ -222,30 +261,68 @@ export function buildPlan(input: PlanInput): TriPlan & { skipped: { hash: string
     .map(({ t, why }) => ({ hash: t.hash, name: t.name, category: t.category, sizeBytes: t.size, why }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size, f.links]), torrents.map((t) => t.hash)]))
+    .update(JSON.stringify([input.kind, input.id, libraryFiles.map((f) => [f.path, f.size, f.links]), torrents.map((t) => t.hash), ...(only ? [only.seasons, only.downloading] : [])]))
     .digest("hex")
     .slice(0, 16);
   return {
     kind: input.kind,
     id: input.id,
     title: input.title,
+    seasons: only?.seasons ?? null,
     libraryFiles: libraryFiles.map((f) => ({ path: f.path.slice(MEDIA_ROOT.length + 1), sizeBytes: f.size })),
     torrents,
     freedBytesEstimate: freed,
     retainedBytes,
     jellyseerrMediaId: input.jellyseerrMediaId,
-    requests: input.requests,
-    fingerprint,
+    requests: only ? only.jellyseerrRequestIds.length : input.requests,
+    jellyseerrRequestIds: only?.jellyseerrRequestIds ?? [],
+    episodeFileIds: only?.files.map((f) => f.id) ?? [],
+    downloading: only?.downloading ?? [],
     skipped,
+    fingerprint,
   };
 }
 
-/** Le plan d'un titre, lu en vrai : Radarr ou Sonarr, qBittorrent, l'historique, le disque. */
+type HistoryLine = { downloadId?: string; episodeId?: number };
+
+/** Ce que Sonarr et Jellyseerr savent des saisons choisies, relu à l'instant. */
+async function seasonScope(seriesId: number, title: string, tmdbId: number | undefined, seasons: number[]): Promise<Omit<SeasonScope, "otherHashes"> & { seasonOf: ReadonlyMap<number, number>; present: ReadonlySet<number> }> {
+  const chosen = new Set(seasons);
+  const [files, episodes, queue] = await Promise.all([sonarr.getEpisodeFiles(seriesId), sonarr.getEpisodes(seriesId), sonarr.getQueueForSeries(seriesId)]);
+  const mine = files.filter((f) => chosen.has(f.seasonNumber));
+  if (mine.length === 0) throw new Error("aucun fichier dans ces saisons");
+  if (mine.some((f) => !f.path)) throw new Error("Sonarr ne dit pas où sont les fichiers de ces saisons");
+  const seasonOf = new Map(episodes.map((e) => [e.id, e.seasonNumber]));
+  const downloading = new Set(queue.map((q) => q.seasonNumber ?? (q.episodeId === undefined ? undefined : seasonOf.get(q.episodeId))).filter((n) => n !== undefined && chosen.has(n)) as number[]);
+  // Une demande qui porte aussi une autre saison reste : la retirer ferait oublier celle-là. Un échec
+  // n'empêche pas la suppression, comme pour le titre entier.
+  let jellyseerrRequestIds: number[] = [];
+  if (tmdbId) {
+    try {
+      const requests = (await jellyseerr.getTvMedia(tmdbId)).mediaInfo?.requests ?? [];
+      jellyseerrRequestIds = requests.filter((r) => r.seasons?.length && r.seasons.every((s) => chosen.has(s.seasonNumber))).map((r) => r.id);
+    } catch (e) {
+      logError("tri", e, { step: "jellyseerr-requests", title });
+    }
+  }
+  return {
+    seasons,
+    seasonOf,
+    present: new Set(files.map((f) => f.seasonNumber)),
+    files: mine.map((f) => ({ id: f.id, path: localPath(f.path!), size: f.size })),
+    downloading: [...downloading].sort((a, b) => a - b),
+    jellyseerrRequestIds,
+  };
+}
+
 /**
+ * Le plan d'un titre, lu en vrai : Radarr ou Sonarr, qBittorrent, l'historique, le disque.
+ * `seasons` : seulement ces saisons d'une série.
+ *
  * `freshDisk` : relire le disque plutôt que l'index des dix dernières minutes. L'aperçu et la confirmation l'exigent (un
  * parcours complet prend 15 à 25 s). La suppression refuse si le plan a changé depuis.
  */
-export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrMediaId: number | null; requests: number }, freshDisk = false) {
+export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrMediaId: number | null; requests: number }, freshDisk = false, seasons?: number[]): Promise<TriPlan> {
   // Le titre seul, relu à l'instant (pas la liste entière : 4,9 Mo chez Radarr).
   const item = await (kind === "movie" ? radarr.getMovie(id) : sonarr.getSeriesById(id)).catch(() => null);
   if (!item || !item.path) throw new Error("titre introuvable dans Radarr ou Sonarr");
@@ -254,6 +331,8 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   if (!(under(folder, MOVIES_PATH) || under(folder, TV_PATH)) || folder === MOVIES_PATH || folder === TV_PATH) {
     throw new Error(`dossier hors de la bibliothèque : ${item.path}`);
   }
+  const scope = seasons ? await seasonScope(id, item.title, item.tmdbId, seasons) : null;
+  if (scope?.files.some((f) => !under(f.path, folder))) throw new Error("un fichier de ces saisons est hors du dossier de la série");
   // Le disque d'abord, les services ensuite — jamais en même temps (voir `fsSlot`).
   const index = await diskIndex(freshDisk);
   // L'historique ne sert qu'à retrouver des torrents. Seule l'absence des deux réglages
@@ -264,12 +343,29 @@ export async function planRemoval(kind: TriKind, id: number, meta: { jellyseerrM
   const [torrents, history] = withTorrents
     ? await Promise.all([
         qbittorrent.getTorrents(),
-        (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch(() => [] as { downloadId?: string }[]),
+        (kind === "movie" ? radarr.getMovieHistory(id) : sonarr.getSeriesHistory(id)).catch((e) => {
+          // Pour des saisons, l'historique protège aussi les packs dont les fichiers ne sont pas liés : sans lui, rien ne part.
+          if (scope) throw e;
+          return [] as HistoryLine[];
+        }),
       ])
     : [[], []];
-  const historyHashes = new Set<string>(
-    (history as { downloadId?: string }[]).map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h))
-  );
+  const hashesOf = (lines: readonly HistoryLine[]) =>
+    new Set<string>(lines.map((h) => (h.downloadId ?? "").toLowerCase()).filter((h) => /^[0-9a-f]{40}$/.test(h)));
+  if (scope) {
+    // `history/series` ne rend que le numéro de l'épisode, même avec `includeEpisode` (Sonarr 4.0.20) : la saison
+    // se lit dans la liste des épisodes. Un épisode inconnu compte pour une autre : dans le doute, le torrent reste.
+    // Une saison qui n'a plus aucun fichier ne retient rien : supprimées l'une après l'autre, les saisons d'un même
+    // pack l'auraient sinon gardé pour toujours, chacune au nom de la précédente.
+    const { seasonOf, present, ...rest } = scope;
+    const chosen = new Set(scope.seasons);
+    const lines = (history as HistoryLine[]).map((h) => ({ ...h, season: h.episodeId === undefined ? undefined : seasonOf.get(h.episodeId) }));
+    const mine = lines.filter((h) => h.season !== undefined && chosen.has(h.season));
+    const others = lines.filter((h) => h.season === undefined || (!chosen.has(h.season) && present.has(h.season)));
+    const only: SeasonScope = { ...rest, otherHashes: hashesOf(others) };
+    return buildPlan({ kind, id, title: item.title, folder, torrents, historyHashes: hashesOf(mine), index, requests: 0, jellyseerrMediaId: null, only });
+  }
+  const historyHashes = hashesOf(history as HistoryLine[]);
   // La collecte ne connaît le média Jellyseerr que par une demande. Un titre ajouté directement dans Radarr
   // ou Sonarr n'en a pas, mais Jellyseerr le suit quand même (658 titres sur 1 292 le 29/12/2026) : l'étape
   // était sautée, et le titre y restait « disponible » après sa suppression. On le demande alors par TMDB,

@@ -54,3 +54,19 @@ export function ImdbBadge({
     </span>
   );
 }
+
+/**
+ * La note TMDB d'un titre que la bibliothèque n'a pas, là où le serveur n'a pas de clé OMDb pour demander celle
+ * d'IMDb (30/12/2026). Écrite
+ * nue, « 8.5 » se lisait comme une note IMDb. La forme du badge IMDb, avec le nom et la couleur que
+ * « TMDb » a déjà dans la ligne des notes de la gestion (`MediaRatings`).
+ */
+export function TmdbBadge({ rating }: { rating: number }) {
+  if (!rating) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-sm bg-sky-600/20 px-2 py-0.5 text-xs font-semibold leading-none text-sky-300">
+      <span className="font-bold opacity-80">TMDb</span>
+      <span className="tabular-nums">{rating.toFixed(1)}</span>
+    </span>
+  );
+}

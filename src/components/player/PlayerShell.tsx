@@ -24,47 +24,32 @@ import { preloadQuietly } from "@/lib/prefetch";
 import { useExitDelay } from "@/lib/useExitDelay";
 import { PlayerRail } from "./PlayerRail";
 import { PlayerBottomBar } from "./PlayerBottomBar";
+import { panelScreen } from "./panelScreen";
 import { scheduleWarmPanels } from "@/lib/warmPanels";
 
 // Chaque panneau est un écran entier qu'on n'ouvre pas forcément de la soirée : les charger à la
 // demande garde le premier rendu du lecteur à ce qu'il doit être — des affiches.
 //
-// Tant que le morceau n'est pas arrivé, le fond du panneau à sa place : il n'y avait rien, et
-// l'accueil se voyait le temps du chargement — entre deux onglets comme à la première ouverture
-// (23/09/2026). Au niveau d'un panneau, sous la barre du bas et le rail.
+// Par `panelScreen`, et non `next/dynamic` (30/12/2026) : une fois le code là, la première ouverture
+// est la même que les suivantes ; tant qu'il manque, un fond noir tient la place — sans lui, l'accueil
+// se voyait le temps du chargement, entre deux onglets comme à la première ouverture (23/09/2026).
 //
-// Sur téléphone seulement (26/09/2026). Sur grand écran, un panneau est une fenêtre posée sur
-// l'accueil : ce noir plein écran s'affichait le temps du premier chargement, puis la fenêtre
-// apparaissait au milieu — un éclair noir à chaque première ouverture. Là, l'accueil visible un
-// instant de plus est exactement ce qu'on doit voir.
-function PanelPlaceholder() {
-  const isMobile = useIsMobile();
-  if (!isMobile) return null;
-  return <div aria-hidden className="fixed inset-0 bg-ink" style={{ zIndex: 46 }} />;
-}
-// Les chargeurs nommés (15/10/2026, ROBUSTESSE-4) : `scheduleWarmPanels` appelle *ces* fonctions-là
-// pour garder le code des écrans sur l'appareil. Turbopack découpe un morceau par endroit d'import :
-// un `import()` du même fichier écrit ailleurs produisait un autre morceau, et hors ligne la Recherche
-// demandait encore le sien, jamais téléchargé (vérifié dans Chromium : « 1udtxr91seedu.js »).
-const loadPlayerListPanel = () => import("./PlayerListPanel").then((m) => m.PlayerListPanel);
-const PlayerListPanel = dynamic(loadPlayerListPanel, { ssr: false, loading: PanelPlaceholder });
-const loadPlayerAccountPanel = () => import("./PlayerAccountPanel").then((m) => m.PlayerAccountPanel);
-const PlayerAccountPanel = dynamic(loadPlayerAccountPanel, { ssr: false, loading: PanelPlaceholder });
+// Chaque écran porte son chargeur (`PlayerSearchPanel.load`), et `scheduleWarmPanels` appelle *celui-là*
+// pour garder le code sur l'appareil (15/10/2026, ROBUSTESSE-4). Turbopack découpe un morceau par endroit
+// d'import : un `import()` du même fichier écrit ailleurs produisait un autre morceau, et hors ligne la
+// Recherche demandait encore le sien, jamais téléchargé (vérifié dans Chromium : « 1udtxr91seedu.js »).
+const PlayerListPanel = panelScreen(() => import("./PlayerListPanel").then((m) => m.PlayerListPanel));
+const PlayerAccountPanel = panelScreen(() => import("./PlayerAccountPanel").then((m) => m.PlayerAccountPanel));
 // L'activité des comptes, pour l'administrateur seul : chargée à la première ouverture, jamais
 // avant — personne d'autre ne paie son code.
-const loadPlayerActivityPanel = () => import("./PlayerActivityPanel").then((m) => m.PlayerActivityPanel);
-const PlayerActivityPanel = dynamic(loadPlayerActivityPanel, { ssr: false, loading: PanelPlaceholder });
+const PlayerActivityPanel = panelScreen(() => import("./PlayerActivityPanel").then((m) => m.PlayerActivityPanel));
 // Compte → Nouveautés (DECISIONS.md §73), ouvert depuis le Compte ou par « Voir plus » de la fenêtre.
-const loadPlayerNewsPanel = () => import("./PlayerNewsPanel").then((m) => m.PlayerNewsPanel);
-const PlayerNewsPanel = dynamic(loadPlayerNewsPanel, { ssr: false, loading: PanelPlaceholder });
-const loadPlayerReportPanel = () => import("./PlayerReportPanel").then((m) => m.PlayerReportPanel);
-const PlayerReportPanel = dynamic(loadPlayerReportPanel, { ssr: false, loading: PanelPlaceholder });
+const PlayerNewsPanel = panelScreen(() => import("./PlayerNewsPanel").then((m) => m.PlayerNewsPanel));
+const PlayerReportPanel = panelScreen(() => import("./PlayerReportPanel").then((m) => m.PlayerReportPanel));
 // Les téléchargements de l'appareil (§109) : chargés avec les autres écrans (`scheduleWarmPanels`) —
 // c'est un écran qu'on ouvre justement quand le réseau manque.
-const loadPlayerDownloadsPanel = () => import("./PlayerDownloadsPanel").then((m) => m.PlayerDownloadsPanel);
-const PlayerDownloadsPanel = dynamic(loadPlayerDownloadsPanel, { ssr: false, loading: PanelPlaceholder });
-const loadPlayerSearchPanel = () => import("./PlayerSearchPanel").then((m) => m.PlayerSearchPanel);
-const PlayerSearchPanel = dynamic(loadPlayerSearchPanel, { ssr: false, loading: PanelPlaceholder });
+const PlayerDownloadsPanel = panelScreen(() => import("./PlayerDownloadsPanel").then((m) => m.PlayerDownloadsPanel));
+const PlayerSearchPanel = panelScreen(() => import("./PlayerSearchPanel").then((m) => m.PlayerSearchPanel));
 const loadPlayerDiscoverSheet = () => import("./PlayerDiscoverSheet").then((m) => m.PlayerDiscoverSheet);
 const PlayerDiscoverSheet = dynamic(loadPlayerDiscoverSheet, { ssr: false });
 const loadPlayerPersonSheet = () => import("./PlayerPersonSheet").then((m) => m.PlayerPersonSheet);
@@ -248,26 +233,18 @@ export function PlayerShell() {
     route.discover !== null ? discoverSheetKey(route.discoverType, route.discover, origins.discover) : null
   );
 
-  // Les trois panneaux arrivent en chargement différé (voir plus haut) : la toute première
-  // ouverture payait donc un aller-retour réseau, ce qui, sur données mobiles, se sent comme un
-  // écran qui met du temps à répondre. On va les chercher dès que le fil d'exécution est libre —
-  // après l'affichage des affiches, jamais pendant.
+  // Recherche et Ma liste, dès que le fil d'exécution est libre — après l'affichage des affiches, jamais
+  // pendant : ce sont les écrans qu'on ouvre le plus, souvent dans les premières secondes. Un `preload` sur
+  // les composants de `next/dynamic` le disait déjà, sans effet : ceux de l'App Router n'en ont pas, et leur
+  // code n'arrivait que dix secondes après le lancement (30/12/2026). Ces deux-là pèsent 49 Ko ; le Compte,
+  // quatre fois plus lourd, attend son tour avec les autres (`scheduleWarmPanels`).
   useEffect(() => {
-    type Preloadable = { preload?: () => void };
     const warm = () => {
-      // Les trois de la navigation d'abord : ce sont ceux qu'on ouvre, et souvent.
-      (PlayerSearchPanel as Preloadable).preload?.();
-      (PlayerListPanel as Preloadable).preload?.();
-      (PlayerAccountPanel as Preloadable).preload?.();
-      // Les téléchargements, dont le bouton est sur l'accueil : leur code n'arrivait qu'avec les
-      // autres écrans, dix secondes après le lancement, et une ouverture plus tôt montrait un écran
-      // noir (ou rien, au bureau) le temps de le charger (20/10/2026). Le chargeur nommé, lui, charge
-      // vraiment — voir plus bas.
-      void loadPlayerDownloadsPanel().catch(() => undefined);
-      // Puis les deux fiches, qui s'ouvrent depuis un résultat de recherche : leur première
-      // ouverture payait le même aller-retour, juste plus tard dans le parcours.
-      (PlayerDiscoverSheet as Preloadable).preload?.();
-      (PlayerPersonSheet as Preloadable).preload?.();
+      void PlayerSearchPanel.load().catch(() => undefined);
+      void PlayerListPanel.load().catch(() => undefined);
+      // Les téléchargements, dont le bouton est sur l'accueil : une ouverture dans les dix premières
+      // secondes montrait un écran noir le temps de les charger (20/10/2026).
+      void PlayerDownloadsPanel.load().catch(() => undefined);
       // Et la charge utile de « Ma liste », pour que l'écran arrive rempli plutôt que vide puis
       // rempli. Elle est petite, et c'est la seule des quatre destinations qui attend une réponse
       // avant d'avoir quoi que ce soit à montrer.
@@ -291,18 +268,17 @@ export function PlayerShell() {
    */
   useEffect(() => {
     if (!account.render || role !== "admin") return;
-    void loadPlayerActivityPanel().catch(() => undefined);
+    void PlayerActivityPanel.load().catch(() => undefined);
     void preloadQuietly("/api/admin/activity");
   }, [account.render, role]);
 
   // Et le code de tous les écrans chargés à la demande, gardé sur l'appareil pour qu'ils s'ouvrent
-  // hors ligne — voir `warmPanels.ts` (ROBUSTESSE-4). Le `preload` ci-dessus ne s'en charge pas :
-  // les composants de `next/dynamic` de l'App Router n'en exposent pas, et hors ligne la Recherche
+  // hors ligne — voir `warmPanels.ts` (ROBUSTESSE-4). Sans lui, hors ligne, un écran jamais ouvert
   // remplaçait l'application par la page « Pas de connexion ».
   useEffect(
     () =>
       scheduleWarmPanels({
-        loaders: [loadPlayerSearchPanel, loadPlayerListPanel, loadPlayerAccountPanel, loadPlayerReportPanel, loadPlayerNewsPanel, loadPlayerDownloadsPanel, loadPlayerDiscoverSheet, loadPlayerPersonSheet],
+        loaders: [PlayerSearchPanel.load, PlayerListPanel.load, PlayerAccountPanel.load, PlayerReportPanel.load, PlayerNewsPanel.load, PlayerDownloadsPanel.load, loadPlayerDiscoverSheet, loadPlayerPersonSheet],
       }),
     []
   );

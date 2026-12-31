@@ -14,7 +14,8 @@ import { SWRConfig } from "swr";
  * `CinemaDetailPages`, comme pour le film et la série.
  */
 vi.mock("@/components/TranslationProvider", () => ({
-  useT: () => (k: string) => k,
+  // Un genre se voit traduit : sinon son nom brut et sa traduction se confondraient.
+  useT: () => (k: string) => (k.startsWith("genres.") ? `traduit ${k.slice(7)}` : k),
   useLocale: () => ({ locale: "fr" }),
 }));
 vi.mock("@/lib/useIsMobile", () => ({ useIsMobile: () => false, useIsShortViewport: () => false, useIsTouch: () => false }));
@@ -154,6 +155,39 @@ describe("fiche découverte, ordinateur — la mise en page d'une fiche film", (
     const again = await screen.findByRole("alertdialog");
     fireEvent.click(Array.from(again.querySelectorAll("button")).find((b) => b.textContent === "player.discover.request")!);
     expect(requestSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // 30/12/2026 : genres dans la langue de TMDB, note nue et rien entre les faits, quand la fiche de
+  // bibliothèque d'à côté les sépare d'un « · », traduit ses genres et nomme sa note.
+  it("présente ses faits comme une fiche de bibliothèque : note nommée, « · », genres traduits dessous", async () => {
+    mount({ genres: ["Science Fiction", "Drama"], rating: 8.46 });
+    const rating = (await screen.findByText("TMDb")).parentElement!;
+    expect(rating.textContent).toBe("TMDb8.5");
+    const facts = rating.closest("div")!;
+    expect(facts.textContent).toMatch(/·TMDb8\.5/);
+    expect(facts.nextElementSibling?.textContent).toBe("traduit Science Fiction · traduit Drama");
+  });
+
+  it("la note est celle d'IMDb ; attendue, sa place est tenue ; sans note, rien", async () => {
+    const { unmount } = mount({ rating: 8.46, imdbRating: "8.7", ratingPending: false });
+    expect((await screen.findByLabelText("IMDb")).parentElement!.textContent).toContain("8.7");
+    expect(screen.queryByText("TMDb")).toBeNull();
+    unmount();
+    const waiting = mount({ rating: 8.46, imdbRating: null, ratingPending: true });
+    await vi.waitFor(() => expect(document.querySelector("[data-rating-wait]")).not.toBeNull());
+    waiting.unmount();
+    mount({ rating: 8.46, imdbRating: null, ratingPending: false });
+    await screen.findByRole("heading", { level: 1 });
+    expect(document.querySelector("[data-rating-wait]")).toBeNull();
+    expect(screen.queryByText("TMDb")).toBeNull();
+    expect(screen.queryByLabelText("IMDb")).toBeNull();
+  });
+
+  it("sans note, ni badge ni séparateur orphelin", async () => {
+    mount({ rating: 0, runtime: 0 });
+    const genre = await screen.findByText("traduit Animation");
+    expect(screen.queryByText("TMDb")).toBeNull();
+    expect(genre.previousElementSibling?.textContent).not.toContain("·");
   });
 
   it("sans distribution, une seule page", async () => {

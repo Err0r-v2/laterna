@@ -36,6 +36,7 @@ const tmdbMock = {
   isEnabled: () => true,
   searchMovies: vi.fn(),
   searchTv: vi.fn(),
+  searchMulti: vi.fn(),
 };
 vi.mock("@/lib/clients/tmdb", () => ({
   tmdb: tmdbMock,
@@ -57,7 +58,7 @@ vi.mock("@/lib/server-cache", () => ({
 }));
 
 import { looksLikeDescription, describeKey } from "@/lib/describeQuery";
-import { parseDescribed, pickTmdbMatch, setDescribeModelForTests, type DescribedTitle } from "@/lib/describeSearch";
+import { DESCRIBE_SYSTEM, nearTitles, parseDescribed, pickTmdbMatch, setDescribeModelForTests, foldTitle, type DescribedTitle } from "@/lib/describeSearch";
 import { AI_CALLS_PER_DAY, aiDailyTake, resetAiDailyForTests } from "@/lib/aiFeatures";
 
 const movie = (id: number, title: string, date: string, original = title) => ({
@@ -95,6 +96,8 @@ beforeEach(() => {
   tmdbMock.searchMovies.mockReset();
   tmdbMock.searchTv.mockReset();
   tmdbMock.searchTv.mockResolvedValue({ results: [] });
+  tmdbMock.searchMulti.mockReset();
+  tmdbMock.searchMulti.mockResolvedValue({ results: [] });
 });
 
 describe("looksLikeDescription — un appel payant ne part que pour une description", () => {
@@ -143,6 +146,11 @@ describe("parseDescribed — la réponse du modèle n'est pas crue sur parole", 
 });
 
 describe("pickTmdbMatch — le bon titre, ou rien", () => {
+  it("le titre exact passe devant un presque homonyme de la bonne année", () => {
+    const boys: DescribedTitle = { type: "movie", title: "The Boys", original: "The Boys", year: 2020 };
+    expect(pickTmdbMatch(boys, [movie(1, "Boys", "2020-01-01"), movie(2, "The Boys", "2019-07-25")])?.id).toBe(2);
+  });
+
   const wanted: DescribedTitle = { type: "movie", title: "Groundhog Day", original: "Groundhog Day", year: 1993 };
 
   it("le même titre à l'année près", () => {
@@ -159,6 +167,105 @@ describe("pickTmdbMatch — le bon titre, ou rien", () => {
   it("un homonyme d'une autre époque n'est pas ce titre", () => {
     expect(pickTmdbMatch(wanted, [movie(9, "Groundhog Day", "2015-01-01")])).toBeNull();
     expect(pickTmdbMatch(wanted, [movie(9, "Autre chose", "2015-01-01")])).toBeNull();
+    expect(pickTmdbMatch(wanted, [movie(9, "Groundhog Day", "1996-01-01")])).toBeNull();
+  });
+
+  // 30/12/2026 : à deux ans d'écart, un titre juste était écarté — aucun sur 126 ne passait.
+  it("une année mal retenue de deux ans ; parmi les homonymes, la plus proche, pas la première", () => {
+    expect(pickTmdbMatch({ ...wanted, year: 1995 }, [movie(137, "Un jour sans fin", "1993-02-11", "Groundhog Day")])?.id).toBe(137);
+    const hits = [movie(1, "Groundhog Day", "1991-01-01"), movie(137, "Groundhog Day", "1994-02-11")];
+    expect(pickTmdbMatch(wanted, hits)?.id).toBe(137);
+  });
+
+  it("une fiche sans date ne prend pas la place du titre, et ne se vérifie pas seule", () => {
+    const undated = movie(9, "Groundhog Day", "");
+    expect(pickTmdbMatch({ ...wanted, year: 1995 }, [undated, movie(137, "Groundhog Day", "1993-02-11")])?.id).toBe(137);
+    expect(pickTmdbMatch(wanted, [undated])).toBeNull();
+    // Le modèle n'a pas su l'année : le titre seul décide, comme avant.
+    expect(pickTmdbMatch({ ...wanted, year: 0 }, [undated])?.id).toBe(9);
+  });
+
+  it("l'article de tête, oublié ou ajouté, ne perd pas le titre — l'identique passe devant", () => {
+    const bell: DescribedTitle = { type: "movie", title: "Diving Bell and the Butterfly", original: "Scaphandre et le Papillon", year: 2008 };
+    expect(pickTmdbMatch(bell, [movie(5, "Making of", "2008-01-01"), movie(6, "Le Scaphandre et le Papillon", "2007-05-23")])?.id).toBe(6);
+    const oldboy: DescribedTitle = { type: "movie", title: "Oldboy", original: "Oldboy", year: 2003 };
+    expect(pickTmdbMatch(oldboy, [movie(3, "Oldboy", "2013-11-27"), movie(4, "Old Boy", "2003-11-21", "올드보이")])?.id).toBe(4);
+    const martian: DescribedTitle = { type: "movie", title: "The Martian", original: "The Martian", year: 2015 };
+    expect(pickTmdbMatch(martian, [movie(1, "Martian", "2015-01-01"), movie(2, "The Martian", "2015-09-30")])?.id).toBe(2);
+  });
+});
+
+/** TMDB comme il est : chaque mot cherché doit être dans le titre. */
+const tmdbHolds = (catalogue: { id?: number; title?: string; name?: string }[]) => async (q: string) => ({
+  results: catalogue.filter((h) => q.split(" ").every((w) => foldTitle(h.title ?? h.name ?? "").split(" ").includes(w))),
+});
+const RIVER = { ...movie(4271, "La vie est un long fleuve tranquille", "1988-02-03"), media_type: "movie" as const, popularity: 1 };
+
+describe("nearTitles — un titre à un ou deux mots près, sans le modèle (30/12/2026)", () => {
+  const ids = async (q: string, catalogue: { id: number; title?: string; name?: string }[]) => {
+    tmdbMock.searchMulti.mockImplementation(tmdbHolds(catalogue));
+    return (await nearTitles(q, tmdbMock, "fr-FR")).map((h) => h.id);
+  };
+
+  it("un mot faux, où qu'il soit ; un mot en trop", async () => {
+    expect(await ids("La vie est un long fleuve paisible", [RIVER])).toEqual([4271]);
+    expect(await ids("La vie est un grand fleuve tranquille", [RIVER])).toEqual([4271]);
+    expect(await ids("La vie est vraiment un long fleuve tranquille", [RIVER])).toEqual([4271]);
+  });
+
+  it("un titre qui ne partage qu'un bout de la phrase ne ressemble pas assez", async () => {
+    const other = { ...RIVER, id: 1, title: "La vie est un roman", original_title: "La vie est un roman" };
+    expect(await ids("La vie est un long fleuve paisible", [other])).toEqual([]);
+    expect(await ids("un homme qui vit sur un long fleuve", [RIVER])).toEqual([]);
+  });
+
+  it("le plus ressemblant d'abord ; ni personne, ni fiche sans date", async () => {
+    const close = { ...RIVER, id: 2, title: "La vie est un petit fleuve", original_title: "La vie est un petit fleuve", popularity: 90 };
+    const undated = { ...RIVER, id: 3, release_date: "" };
+    const person = { id: 4, media_type: "person", name: "La vie est un long fleuve" };
+    expect(await ids("La vie est un long fleuve paisible", [close, undated, person, RIVER])).toEqual([4271, 2]);
+  });
+
+  it("trop court ou trop long pour un titre mal retenu : TMDB n'est pas interrogé", async () => {
+    expect(await ids("le film avec dicaprio", [RIVER])).toEqual([]);
+    expect(await ids("c'est l'histoire d'un homme qui habite au bord d'un long fleuve très tranquille", [RIVER])).toEqual([]);
+    expect(tmdbMock.searchMulti).not.toHaveBeenCalled();
+  });
+
+  it("un morceau en échec ne coûte que lui", async () => {
+    const holds = tmdbHolds([RIVER]);
+    tmdbMock.searchMulti.mockImplementation((q: string) => (q.startsWith("la vie") ? Promise.reject(new Error("500")) : holds(q)));
+    expect((await nearTitles("La vie est un long fleuve bien paisible", tmdbMock, "fr-FR")).map((h) => h.id)).toEqual([4271]);
+  });
+
+  it("un morceau qui ne répond pas n'est pas attendu", async () => {
+    vi.useFakeTimers();
+    try {
+      const holds = tmdbHolds([RIVER]);
+      tmdbMock.searchMulti.mockImplementation((q: string) => (q.startsWith("la vie") ? new Promise(() => {}) : holds(q)));
+      const near = nearTitles("La vie est un long fleuve si paisible", tmdbMock, "fr-FR");
+      await vi.advanceTimersByTimeAsync(2500);
+      expect((await near).map((h) => h.id)).toEqual([4271]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("la consigne et le cache", () => {
+  it("dit au modèle qu'une phrase peut être un titre mal retenu, sans le recopier ni inventer", () => {
+    expect(DESCRIBE_SYSTEM).toMatch(/title they remember badly/);
+    expect(DESCRIBE_SYSTEM).toMatch(/Never give the viewer's wording back as a title/);
+    expect(DESCRIBE_SYSTEM).toMatch(/Never invent/);
+  });
+
+  it("une réponse vide gardée sous l'ancienne consigne n'est plus lue", async () => {
+    persist.on = true;
+    const q = "le film où un type revit la même journée";
+    persist.kept.set(`describe:v1:${describeKey(q)}`, []);
+    model.mockResolvedValue([]);
+    await call(q);
+    expect(model).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -208,6 +315,33 @@ describe("/api/search/describe", () => {
     expect(JSON.stringify(line)).not.toMatch(/journée|revit/);
   });
 
+  it("le modèle recopie un titre mal retenu : le vrai sort quand même, une seule fois et devant", async () => {
+    tmdbMock.searchMulti.mockImplementation(tmdbHolds([RIVER]));
+    tmdbMock.searchMovies.mockResolvedValue({ results: [] });
+    model.mockResolvedValue([{ type: "movie", title: "Life Is a Long Peaceful River", original: "La vie est un long fleuve paisible", year: 1988 }]);
+    const ids = async () => (await call("La vie est un long fleuve paisible")).body.results.map((r: { type: string; tmdbId: number }) => `${r.type}:${r.tmdbId}`);
+    expect(await ids()).toEqual(["movie:4271"]);
+    // Reconnu des deux côtés, et un second titre du modèle : le proche d'abord, sans doublon.
+    tmdbMock.searchMovies.mockImplementation(async (q: string) => ({ results: q === "Autre" ? [movie(8, "Autre", "2001-01-01")] : [RIVER] }));
+    model.mockResolvedValue([
+      { type: "movie", title: "Autre", original: "Autre", year: 2001 },
+      { type: "movie", title: "Life Is a Long Quiet River", original: "La vie est un long fleuve tranquille", year: 1988 },
+    ]);
+    expect(await ids()).toEqual(["movie:4271", "movie:8"]);
+  });
+
+  it("un titre proche caché au compte ne sort pas non plus (§54), et TMDB en panne ne gêne pas le modèle", async () => {
+    tmdbMock.searchMulti.mockImplementation(tmdbHolds([{ ...RIVER, id: 137 }]));
+    model.mockResolvedValue([]);
+    expect((await call("La vie est un long fleuve paisible", "bloque")).body.results).toEqual([]);
+    expect((await call("La vie est un long fleuve paisible", "libre")).body.results).toHaveLength(1);
+    tmdbMock.searchMulti.mockRejectedValue(new Error("TMDB 500"));
+    model.mockResolvedValue([{ type: "movie", title: "Groundhog Day", original: "Groundhog Day", year: 1993 }]);
+    tmdbMock.searchMovies.mockResolvedValue({ results: [movie(137, "Un jour sans fin", "1993-02-11", "Groundhog Day")] });
+    const { status, body } = await call("La vie est un long fleuve paisible");
+    expect([status, body.results.length]).toEqual([200, 1]);
+  });
+
   it("un titre caché au compte ne sort pas (§54)", async () => {
     model.mockResolvedValue([{ type: "movie", title: "Groundhog Day", original: "Groundhog Day", year: 1993 }]);
     tmdbMock.searchMovies.mockResolvedValue({ results: [movie(137, "Un jour sans fin", "1993-02-11", "Groundhog Day")] });
@@ -222,6 +356,16 @@ describe("/api/search/describe", () => {
     expect(body.results).toEqual([]);
     expect(logError).toHaveBeenCalledWith("describe-search", expect.any(Error));
     expect(searchLog).toHaveBeenCalledWith(expect.objectContaining({ status: "erreur", words: 9 }));
+  });
+
+  it("un échec du modèle garde les titres proches trouvés sans lui", async () => {
+    model.mockRejectedValue(new Error("529"));
+    tmdbMock.searchMulti.mockImplementation(tmdbHolds([RIVER]));
+    const { status, body } = await call("La vie est un tres long fleuve paisible");
+    expect(status).toBe(200);
+    expect(body.results).toHaveLength(1);
+    expect(searchLog).toHaveBeenCalledTimes(1);
+    expect(searchLog).toHaveBeenCalledWith(expect.objectContaining({ status: "erreur", results: 1 }));
   });
 });
 

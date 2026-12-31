@@ -44,7 +44,7 @@ vi.mock("@/lib/clients/radarr", () => ({ radarr: { deleteMovieWithFiles: async (
 vi.mock("@/lib/tri/plan", () => ({
   diskIndex: async () => ({}),
   forgetDiskIndex: () => {},
-  planRemoval: async () => ({ fingerprint: "f", title: "Film", torrents: [], jellyseerrMediaId: null, freedBytesEstimate: 1000 }),
+  planRemoval: async () => ({ fingerprint: "f", title: "Film", torrents: [], seasons: null, downloading: [], jellyseerrRequestIds: [], jellyseerrMediaId: null, freedBytesEstimate: 1000 }),
 }));
 vi.mock("@/lib/tri/removals", () => ({
   listRemovals: () => [...m.removed],
@@ -85,6 +85,20 @@ describe("à quel titre va une lecture", () => {
     const { titles } = await triPayload();
     expect(titles.find((t) => t.id === 1)?.viewers.map((v) => v.user)).toEqual(["marie"]);
     expect(titles.find((t) => t.id === 2)?.viewers).toEqual([]);
+  });
+
+  it("dit saison par saison qui l'a vue, d'après Jellyfin et le journal", async () => {
+    const saison = (seasonNumber: number, episodeFileCount: number) => ({ seasonNumber, monitored: true, statistics: { episodeFileCount, episodeCount: 8, totalEpisodeCount: 8, sizeOnDisk: 5 } });
+    m.series = [{ id: 5, title: "Dark", year: 2017, tvdbId: 9, path: "/media/tv/Dark", statistics: { episodeFileCount: 24, episodeCount: 24, sizeOnDisk: 15 }, seasons: [saison(3, 8), saison(1, 8), saison(2, 8), saison(4, 0)] }];
+    m.jfSeries = [{ Id: "dark", Name: "Dark", Type: "Series", Path: "/media/tv/Dark", ProviderIds: { Tvdb: "9" } }];
+    const vu = (Id: string, ParentIndexNumber?: number) => ({ Id, Type: "Episode", SeriesId: "dark", ParentIndexNumber, UserData: { LastPlayedDate: "2026-12-01T00:00:00Z" } });
+    m.watched = { marie: [vu("a", 1), vu("b", 1)] };
+    fs.writeFileSync(logs.player, JSON.stringify({ kind: "start", user: "Paul", device: "iPhone", timestamp: "2026-12-02T00:00:00Z", itemId: "z", session: "s", title: "Dark — S02E01 · X" }) + "\n");
+    const seasons = async () => (await triPayload(true)).titles[0].seasons.map((s) => [s.number, s.viewers?.map((v) => `${v.user} ${v.played}`)]);
+    expect(await seasons()).toEqual([[1, ["marie 2"]], [2, ["paul 0"]], [3, []]]);
+    // Un épisode vu sans saison connue : on ne dit plus d'aucune qu'elle n'a jamais été ouverte.
+    m.watched = { marie: [vu("a", 1), vu("b")] };
+    expect(await seasons()).toEqual([[1, undefined], [2, undefined], [3, undefined]]);
   });
 
   it("une série sans identifiant TVDB se retrouve par son dossier", async () => {

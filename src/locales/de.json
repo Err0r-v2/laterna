@@ -2991,12 +2991,14 @@
     "Music": "Musik",
     "Musical": "Musical",
     "Mystery": "Mystery",
+    "News": "Nachrichten",
     "Reality": "Reality",
     "Romance": "Romanze",
     "Science Fiction": "Science-Fiction",
     "Soap": "Seifenoper",
     "Sport": "Sport",
     "Suspense": "Spannung",
+    "Talk Show": "Talkshow",
     "TV Movie": "Fernsehfilm",
     "Thriller": "Thriller",
     "Travel": "Reisen",
@@ -4738,6 +4740,29 @@
       "failed": "Schritt fehlgeschlagen",
       "torrents": "{n} Torrent|{n} Torrents",
       "requestedBy": "angefragt von {who}"
+    },
+    "season": {
+      "whole": "Ganze Serie",
+      "wholeHint": "Entfernt sie auch aus Sonarr und Jellyseerr",
+      "name": "Staffel {n}",
+      "names": "Staffel {list}|Staffeln {list}",
+      "specials": "Specials",
+      "episodes": "{files} von {n} Folge|{files} von {n} Folgen",
+      "neverOpened": "nie geöffnet",
+      "seenBy": "gesehen von {who}",
+      "pick": "Wählen Sie aus, was gelöscht werden soll.",
+      "picked": "{n} Staffel · {size}|{n} Staffeln · {size}",
+      "pickedWhole": "Ganze Serie · {size}",
+      "planTitle": "Was von „{title}“ gelöscht wird: {seasons}",
+      "kept": "Die Serie und ihre anderen Staffeln bleiben.",
+      "step": {
+        "follow": "Sonarr: Diese Staffeln werden nicht mehr überwacht",
+        "files": "Sonarr: {n} Episodendatei|Sonarr: {n} Episodendateien",
+        "requests": "Jellyseerr: {n} Anfrage, die nur diese Staffeln betraf|Jellyseerr: {n} Anfragen, die nur diese Staffeln betrafen"
+      },
+      "skipped": "{n} Torrent behalten: Er enthält auch eine andere Staffel, sein Platz wird nicht frei|{n} Torrents behalten: Sie enthalten auch eine andere Staffel, ihr Platz wird nicht frei",
+      "downloading": "{seasons}: Ein laufender Download würde Folgen zurückbringen. Warten Sie, bis er fertig ist, oder brechen Sie ihn ab.",
+      "confirm": "Ja, diese Staffeln löschen"
     }
   },
   "lab": {

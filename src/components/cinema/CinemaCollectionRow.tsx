@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { cacheOnlyOptions, fetcher, MOVIES_CATALOGUE_KEY, playerBootstrapOptions } from "@/lib/swr";
 import { cinemaFetcher, catalogueTitles } from "@/lib/cinemaPayload";
 import { PosterImage } from "@/components/PosterImage";
+import { SheetTrack } from "@/components/cinema/SheetTrack";
 import type { CinemaMovie, CinemaMoviesPayload } from "@/app/api/cinema/movies/route";
 import { useT } from "@/components/TranslationProvider";
 import { cinemaNavigate, openLibraryTitle } from "@/lib/cinemaRoute";
@@ -191,7 +192,7 @@ export const CinemaCollectionRow = memo(function CinemaCollectionRow({
   return (
     <section className={`w-full ${className}`}>
       <h2 className="mb-2 text-base font-medium text-muted">{name || t("cinema.collection")}</h2>
-      <div className="scrollbar-thin flex gap-3 overflow-x-auto overflow-y-hidden py-4">
+      <SheetTrack className="gap-3 py-4">
         {parts.map((part) => (
           <button
             key={part.tmdbId}
@@ -210,7 +211,7 @@ export const CinemaCollectionRow = memo(function CinemaCollectionRow({
             )}
           </button>
         ))}
-      </div>
+      </SheetTrack>
     </section>
   );
 });
