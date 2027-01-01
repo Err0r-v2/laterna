@@ -3,17 +3,18 @@
 (function () {
   "use strict";
   const $ = selector => document.querySelector(selector);
-  // La langue de l'appareil, celle du site (`cine-lang`). Le français est écrit ici, l'anglais dans `en.js`.
-  const chosen = () => /(?:^|;\s*)cine-lang=en(?:;|$)/.test(document.cookie) ? "en" : "fr";
-  const english = chosen() === "en" && window.LaternaEnglish;
-  const T = text => english && english[text] || text;
-  if (english) {
-    document.documentElement.lang = "en";
+  const labels = { fr: "Français", en: "English", es: "Español", de: "Deutsch" };
+  const chosen = () => (/(?:^|;\s*)cine-lang=(fr|en|de|es)(?:;|$)/.exec(document.cookie) || [null, "fr"])[1];
+  const locale = chosen();
+  const dictionary = { en: window.LaternaEnglish, es: window.LaternaTV_es, de: window.LaternaTV_de }[locale];
+  const T = text => dictionary && dictionary[text] || text;
+  if (dictionary) {
+    document.documentElement.lang = locale;
     // Les mots déjà posés dans `tv.html`.
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const word = walker.currentNode.data.trim();
-      if (english[word]) walker.currentNode.data = english[word];
+      if (dictionary[word]) walker.currentNode.data = dictionary[word];
     }
     ["aria-label", "placeholder"].forEach(name => document.querySelectorAll("[" + name + "]").forEach(el => {
       el.setAttribute(name, T(el.getAttribute(name)));
@@ -142,7 +143,7 @@
     ], { duration: 190, easing: "cubic-bezier(.2,.7,.2,1)" });
   }
 
-  const plural = (n, word) => n + " " + T(word) + (n > 1 ? "s" : "");
+  const plural = (n, one, many) => n + " " + (n === 1 || (!n && locale === "fr") ? one : many);
 
   // ── Connexion, démarrage, erreurs ──────────────────────────────────────────
 
@@ -165,11 +166,15 @@
     main.hidden = account.hidden = nav.hidden = panel.hidden = scene.hidden = form.hidden = true;
   }
 
-  function login() {
+  function stopLibrary() {
     clearInterval(libraryTimer);
     clearTimeout(catchTimer);
     libraryTimer = libraryVersion = null;
     libraryGeneration++;
+  }
+
+  function login() {
+    stopLibrary();
     clear();
     document.body.className = "login";
     form.hidden = false;
@@ -434,7 +439,12 @@
   }
 
   function duration(minutes) {
-    if (english) return (minutes < 60 ? "" : Math.floor(minutes / 60) + "h ") + minutes % 60 + "m";
+    if (locale === "en") return (minutes < 60 ? "" : Math.floor(minutes / 60) + "h ") + minutes % 60 + "m";
+    if (locale === "de" || locale === "es") {
+      const hour = locale === "de" ? " Std." : " h";
+      const min = locale === "de" ? " Min." : " min";
+      return minutes < 60 ? minutes + min : Math.floor(minutes / 60) + hour + (minutes % 60 ? " " + minutes % 60 + min : "");
+    }
     return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
   }
 
@@ -472,7 +482,7 @@
 
   // Une série se mesure en saisons, un film en minutes.
   function length(item) {
-    return kindOf(item) === "series" ? item.seasons && plural(item.seasons, T("saison")) : item.runtimeMinutes && duration(item.runtimeMinutes);
+    return kindOf(item) === "series" ? item.seasons && plural(item.seasons, T("saison"), T("saisons")) : item.runtimeMinutes && duration(item.runtimeMinutes);
   }
 
   /**
@@ -885,7 +895,7 @@
     if (item.imdbRating) {
       const rating = element(meta, "b");
       element(rating, "i", "IMDb");
-      rating.appendChild(document.createTextNode(" " + (english ? String(item.imdbRating).replace(",", ".") : item.imdbRating)));
+      rating.appendChild(document.createTextNode(" " + String(item.imdbRating).replace(/[.,]/, locale === "en" ? "." : ",")));
     }
     const size = length(item);
     if (size) element(meta, "span", size);
@@ -1050,7 +1060,7 @@
   const seasonLeft = season => season.state === "requestable";
   function seasonLabel(season) {
     switch (season.state) {
-      case "requestable": return season.episodeCount ? plural(season.episodeCount, T("épisode")) : "";
+      case "requestable": return season.episodeCount ? plural(season.episodeCount, T("épisode"), T("épisodes")) : "";
       case "available": return T("Disponible");
       case "partial": return T("En partie disponible");
       case "requested": return T("Déjà demandée");
@@ -1110,7 +1120,7 @@
       hint.textContent = found.some(seasonLeft) ? T("Choisissez les saisons à demander") : T("Aucune saison à demander");
       send.hidden = !chosen.size;
       many.hidden = chosen.size < MANY_SEASONS;
-      send.textContent = T("Demander") + " " + plural(chosen.size, T("saison"));
+      send.textContent = T("Demander {}").replace("{}", plural(chosen.size, T("saison"), T("saisons")));
       leave.textContent = chosen.size ? T("Annuler") : T("Retour");
     }
     function draw() {
@@ -1580,7 +1590,8 @@
   }
 
   function back() {
-    if (mode === "request") leaveSeasons();
+    if (mode === "language" || mode === "trailers") returnToAccount();
+    else if (mode === "request") leaveSeasons();
     else if (mode) closePanel();
     else if (asking) sheet(detail);
     else if (detail) {
@@ -1670,7 +1681,7 @@
       logo.src = series.logoUrl;
     }
     const regular = seasons.filter(season => season.number).length;
-    element(about, "small", [series.year, regular && plural(regular, T("saison"))].filter(Boolean).join("   ·   "));
+    element(about, "small", [series.year, regular && plural(regular, T("saison"), T("saisons"))].filter(Boolean).join("   ·   "));
     element(about, "div").id = "seasons";
     element(side, "h2");
     element(side, "div").id = "results";
@@ -1696,7 +1707,7 @@
       seasons.slice(start, start + 9).forEach((season, i) => {
         const el = element(box, "button", season.label);
         el.onclick = () => drawEpisodes(true);
-        element(el, "small", plural(season.count, T("épisode")));
+        element(el, "small", plural(season.count, T("épisode"), T("épisodes")));
         if (start + i === current) el.className = "current";
       });
       $("#episodes h2").textContent = seasons[current].label;
@@ -1965,38 +1976,66 @@
     return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
 
-  // Retaper un mot de passe à la télécommande coûte cher : la déconnexion se demande en deux temps.
+  function languageMenu() {
+    overlay("account");
+    mode = "language";
+    element(panel, "h1", T("Langue"));
+    Object.keys(labels).forEach(code => {
+      const option = button(panel, labels[code], async () => {
+        if (code === locale) return returnToAccount();
+        await api("/api/user/preferences", { lang: code }, "PUT");
+        reloadProfile(currentId);
+      });
+      option.lang = code;
+      if (code === locale) {
+        option.setAttribute("aria-current", "true");
+        face(option, "check", labels[code]).focus();
+      }
+    });
+    button(panel, T("Retour"), returnToAccount);
+  }
+
+  function returnToAccount() {
+    const from = mode;
+    account.onclick();
+    $("#" + from).focus();
+  }
+
+  function trailerMenu() {
+    overlay("account");
+    mode = "trailers";
+    element(panel, "h1", T("Bandes-annonces"));
+    function toggle(key, icon, label) {
+      const control = face(button(panel, "", () => {
+        if (control.disabled) return;
+        try { clipOn(key) ? localStorage.setItem(key, "off") : localStorage.removeItem(key); } catch (_) { /* Stockage indisponible. */ }
+        control.setAttribute("aria-checked", String(clipOn(key)));
+      }), icon, label);
+      control.setAttribute("role", "switch");
+      control.setAttribute("aria-checked", String(clipOn(key)));
+      return control;
+    }
+    toggle(CLIP_SOUND, "sound", T("Son")).focus();
+    const captions = toggle(CLIP_TEXT, "captions", T("Sous-titres"));
+    const leave = button(panel, T("Retour"), returnToAccount);
+    api("/api/config/public").then(({ trailers }) => {
+      if (!panel.contains(captions) || !trailers || trailers.subtitles !== false) return;
+      if (document.activeElement === captions) leave.focus();
+      captions.disabled = true;
+      captions.setAttribute("aria-checked", "false");
+      element(panel, "small", T("Sous-titres indisponibles sur ce serveur."));
+    }).catch(() => { /* Garder le réglage local. */ });
+  }
+
   account.onclick = () => {
     overlay("account");
     avatar(panel, avatarIndex(currentId));
     element(panel, "h1", account.textContent);
     button(panel, T("Retour"), closePanel).focus();
     button(panel, T("Changer de profil"), chooseProfile);
-    // Comme sur le site : la langue est celle du compte, et le catalogue la suit. Le bouton porte l'autre.
-    face(button(panel, "", async () => {
-      await api("/api/user/preferences", { lang: english ? "fr" : "en" }, "PUT");
-      location.reload();
-    }), "globe", english ? "Français" : "English");
-    // Les bandes-annonces des affiches : le son se règle ici, pas pendant qu'une joue.
-    const sound = button(panel, "", () => {
-      const on = !clipSound();
-      try { on ? localStorage.removeItem(CLIP_SOUND) : localStorage.setItem(CLIP_SOUND, "off"); } catch (_) { /* Reste activé. */ }
-      face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
-    });
-    face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
+    face(button(panel, "", languageMenu), "globe", T("Langue") + " · " + labels[locale]).id = "language";
+    face(button(panel, "", trailerMenu), "play", T("Bandes-annonces")).id = "trailers";
     face(button(panel, "", async () => { await api("/api/auth/logout", {}); await chooseProfile(); }), "out", T("Se déconnecter"));
-    // Leurs sous-titres, seulement si le serveur en prépare.
-    const here = panel.firstChild;
-    api("/api/config/public").then(({ trailers }) => {
-      if (panel.firstChild !== here || !trailers || !trailers.subtitles) return;
-      const name = () => clipOn(CLIP_TEXT) ? T("Bandes-annonces sous-titrées") : T("Bandes-annonces sans sous-titres");
-      const text = button(panel, "", () => {
-        try { localStorage.setItem(CLIP_TEXT, clipOn(CLIP_TEXT) ? "off" : "on"); } catch (_) { /* Reste activé. */ }
-        face(text, "captions", name());
-      });
-      face(text, "captions", name());
-      panel.insertBefore(text, sound.nextSibling);
-    }).catch(() => { /* Sans réponse, le choix d'avant reste. */ });
   };
   [1, 2, 3, 4].forEach(i => { nav.children[i].onclick = () => run(() => openTab(i)); });
 
@@ -2655,7 +2694,7 @@
   }
 
   $("#options").onclick = () => {
-    openMenu("options", "Options");
+    openMenu("options", T("Options"));
     const item = playingItem;
     const options = [["again", T("Depuis le début"), () => {
       clearTimeout(seekTimer);
@@ -2786,7 +2825,7 @@
     fr: T("Français"), en: T("Anglais"), es: T("Espagnol"), de: T("Allemand"), it: T("Italien"), pt: T("Portugais"), ja: T("Japonais"), ko: T("Coréen"),
     zh: T("Chinois"), ru: T("Russe"), ar: T("Arabe"), nl: T("Néerlandais"), pl: T("Polonais"), sv: T("Suédois"), no: T("Norvégien"), da: T("Danois"),
     fi: T("Finnois"), tr: T("Turc"), el: T("Grec"), cs: T("Tchèque"), hu: T("Hongrois"), ro: T("Roumain"), he: T("Hébreu"), hi: "Hindi", uk: T("Ukrainien"),
-    th: T("Thaï"), vi: T("Vietnamien"), id: T("Indonésien"), ca: "Catalan"
+    th: T("Thaï"), vi: T("Vietnamien"), id: T("Indonésien"), ca: T("Catalan")
   };
   const named = [[/\b(vff|vfq|vfi|vf|vfb)\b|fran[çc]ais|french/i, "fr"], [/\benglish\b|anglais/i, "en"], [/espa[ñn]ol|spanish|espagnol/i, "es"],
     [/deutsch|german|allemand/i, "de"], [/italiano|italian|italien/i, "it"], [/portugu[êe]s|portuguese/i, "pt"], [/japanese|japonais/i, "ja"]];
@@ -3422,7 +3461,7 @@
       if (next) next.focus();
     }
     function move(container, delta) {
-      const nodes = Array.from(container.children).filter(el => el.tagName === "BUTTON" && !el.hidden);
+      const nodes = Array.from(container.children).filter(el => el.tagName === "BUTTON" && !el.hidden && !el.disabled);
       const next = nodes[nodes.indexOf(active) + delta];
       if (next) next.focus();
       return !!next;
@@ -3449,7 +3488,7 @@
       if (item && !item.remote && !item.absent) run(() => row && row.style === "wide" ? play(item) : launch(item));
       return;
     }
-    if (mode === "account" || mode === "offline") return move(panel, dy);
+    if (mode === "account" || mode === "language" || mode === "trailers" || mode === "offline") return move(panel, dy);
     if (mode === "story") { panel.scrollTop += dy * innerHeight * .2; return; }
     if (mode === "search") return moveSearch(active, dx, dy, event.repeat);
     if (mode === "similar") return moveGrid(dx, dy, event.repeat);
@@ -3607,8 +3646,7 @@
 
   async function chooseProfile() {
     adding = false;
-    if (libraryEvents) { libraryEvents.close(); libraryEvents = null; }
-    clearTimeout(catchTimer);
+    stopLibrary();
     clearTimeout(wallTimer);
     clear();
     form.reset();
@@ -3618,14 +3656,18 @@
     people(data, false);
   }
 
+  function reloadProfile(id) {
+    try { sessionStorage.setItem("tv:opening", id); } catch (_) { /* Le sélecteur reviendra. */ }
+    location.reload();
+  }
+
   async function connect(expected) {
     const user = await api("/api/auth/me");
     if (!user.jfId) return login();
     if (expected && expected !== user.jfId) return chooseProfile();
     // Nouvelle langue ou changement de compte : repartir sans les données de l'ancien profil.
-    if ((chosen() === "en") !== !!english || (currentId && currentId !== user.jfId)) {
-      try { sessionStorage.setItem("tv:opening", user.jfId); } catch (_) { /* Le sélecteur reviendra. */ }
-      return location.reload();
+    if (chosen() !== locale || (currentId && currentId !== user.jfId)) {
+      return reloadProfile(user.jfId);
     }
     currentId = user.jfId;
     readQuality(user.jfId);

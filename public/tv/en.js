@@ -1,6 +1,8 @@
 // L'interface TV en anglais. Le texte français est la clé, écrit une seule fois dans `app.js` et `tv.html` :
 // un mot absent d'ici reste en français, et `laterna-tv-langue.test.ts` le signale.
 window.LaternaEnglish = {
+  "Bandes-annonces": "Trailers", "Son": "Sound", "Sous-titres indisponibles sur ce serveur.": "Subtitles are unavailable on this server.",
+  "Langue": "Language", "saisons": "seasons", "épisodes": "episodes", "Catalan": "Catalan", "Demander {}": "Request {}", "Options": "Options",
   "Gérer les profils": "Manage profiles", "Qui regarde ?": "Who's watching?", "Ajouter un profil": "Add profile",
   "Terminé": "Done", "Choisir cet avatar": "Choose this avatar", "Retirer de cette TV": "Remove from this TV",
   "Retirer ce profil ?": "Remove this profile?", "Changer de profil": "Switch profile",
@@ -57,8 +59,6 @@ window.LaternaEnglish = {
   "Couleur": "Color", "Blanc": "White", "Jaune": "Yellow", "Fond": "Background", "Ombre": "Shadow", "Boîte": "Box", "Aucun": "None",
   "Cette piste est indisponible.": "This track is unavailable.", "Fermer": "Close", "Désactivés": "Off", "Piste ": "Track ",
   "Qualité": "Quality", "Automatique": "Automatic", "S’adapte si la connexion est trop lente": "Adapts if the connection is too slow",
-  "Bandes-annonces avec le son": "Trailers with sound", "Bandes-annonces sans le son": "Trailers without sound",
-  "Bandes-annonces sous-titrées": "Trailers with subtitles", "Bandes-annonces sans sous-titres": "Trailers without subtitles",
   "Originale": "Original", "Toujours le fichier d’origine": "Always the original file",
   "Version originale": "Original", "Audiodescription": "Audio description", "Commentaire": "Commentary", "Stéréo": "Stereo",
   "Forcés": "Forced", "Malentendants": "SDH", " (Amérique latine)": " (Latin America)",

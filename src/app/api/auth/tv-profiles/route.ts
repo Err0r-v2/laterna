@@ -3,7 +3,7 @@ import { SESSION_COOKIE } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { userPrefsDb } from "@/lib/db";
 import { closeSessionToken } from "@/lib/sessionRevocation";
-import { setSignedInCookies } from "@/lib/sessionCookies";
+import { setLocaleCookie, setSignedInCookies } from "@/lib/sessionCookies";
 import { storeProfiles, tvProfiles } from "@/lib/tvProfiles";
 
 export async function GET(req: NextRequest) {
@@ -28,7 +28,9 @@ export async function POST(req: NextRequest) {
     }
     if (target === active) res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
     storeProfiles(req, res, unique.filter(p => p !== active && p !== target));
-  } else if (target !== active) {
+  } else if (target === active) {
+    setLocaleCookie(res, userPrefsDb.getLang(target.id, config.app.language));
+  } else {
     storeProfiles(req, res, unique.filter(p => p !== target));
     setSignedInCookies(res, target.token, userPrefsDb.getLang(target.id, config.app.language));
   }

@@ -425,3 +425,8 @@ form small { margin-top: 1.2vw; color: #cecdd3; font-size: 1.15vw }
 .people > button { border: .1vw solid #ffffff50; padding: .8vw 2vw; margin: .4vw; font-size: 1.28vw }
 .people > button:not(:focus) { color: #cacbd5 }
 @media (prefers-reduced-motion: no-preference) { .peopleRow .portrait { transition: transform .16s ease } }
+#panel.profile button[role=switch] { justify-content: flex-start }
+.profile button[role=switch]:after { content: ""; margin-left: auto; width: 3vw; height: 1.7vw; border-radius: 1vw; background: radial-gradient(circle at .85vw 50%,white .58vw,transparent .63vw),#70707a }
+.profile button[aria-checked=true]:after { background: radial-gradient(circle at 2.15vw 50%,#241d10 .58vw,transparent .63vw),#ffcc65 }
+.profile button:disabled { opacity: .48 }
+.profile small { display: block; color: #b6b6bf; margin-top: 1vw }

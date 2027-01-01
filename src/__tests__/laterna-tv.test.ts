@@ -103,8 +103,8 @@ describe("Laterna TV", () => {
       expect(document.querySelector("#name h1")?.textContent).toBe("Film 17");
       press(10009);
       expect(document.activeElement?.textContent).toBe("Film 17");
-      // Changer de page ne redemande rien : compte, deux catalogues, reprises, suite, Ma liste, tendances. Plus la fiche et la version de la bibliothèque.
-      expect(fetcher).toHaveBeenCalledTimes(9);
+      // Changer de page ne redemande rien : liste et choix du profil, compte, deux catalogues, reprises, suite, Ma liste, tendances. Plus la fiche et la version de la bibliothèque.
+      expect(fetcher).toHaveBeenCalledTimes(11);
       const reads = (path: string) => fetcher.mock.calls.filter(([url]) => url === path).length;
       expect(reads("/api/maintenance")).toBe(1);
       expect(reads("/api/cinema/movies?view=tv")).toBe(1);

@@ -194,3 +194,22 @@ it("le logo monte dès que la vidéo se montre, même sans sous-titres ; prépar
   await wait(1500);
   expect(document.querySelector(".selected[data-captioned] p")).not.toBeNull();
 });
+
+it("regroupe les deux réglages et revient sur le bouton des bandes-annonces", async () => {
+  document.querySelector<HTMLButtonElement>("#account")!.click();
+  document.querySelector<HTMLButtonElement>("#trailers")!.click();
+  await wait(1);
+  const controls = document.querySelectorAll<HTMLButtonElement>('#panel [role="switch"]');
+  expect(controls).toHaveLength(2);
+  expect(document.activeElement).toBe(controls[0]);
+  controls[0].click();
+  await wait(1);
+  expect(localStorage.getItem("tv:trailer-sound")).toBe("off");
+  expect(controls[1].getAttribute("aria-checked")).toBe("true");
+  await key("ArrowDown");
+  controls[1].click();
+  await wait(1);
+  expect(localStorage.getItem("cine:trailer-subtitles")).toBe("off");
+  document.dispatchEvent(new KeyboardEvent("keydown", { keyCode: 10009 }));
+  expect(document.activeElement?.id).toBe("trailers");
+});
