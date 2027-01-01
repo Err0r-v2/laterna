@@ -16,6 +16,7 @@ const top10 = {
 async function open(discover: () => Promise<Response>) {
   vi.useFakeTimers();
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/auth/tv-profiles") return Response.json({ profiles: [{ id: "abc", name: "test", active: true }], canAdd: true });
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
     if (url === "/api/cinema/movies?view=tv") return Response.json({ items: [own], top10: [1] });
     if (url === "/api/player/discover?top10=1") return discover();
@@ -23,6 +24,8 @@ async function open(discover: () => Promise<Response>) {
   }));
   document.body.innerHTML = new DOMParser().parseFromString(readFileSync("public/tv.html", "utf8"), "text/html").body.innerHTML;
   window.eval(source);
+  await vi.advanceTimersByTimeAsync(30);
+  document.querySelector<HTMLButtonElement>(".peopleRow button")!.click();
   await vi.advanceTimersByTimeAsync(30);
   const titles = [...document.querySelectorAll("#rails h2")].map((h) => h.textContent);
   return { titles, ranked: [...document.querySelectorAll("#rails section.ranked label")].map((label) => label.textContent) };

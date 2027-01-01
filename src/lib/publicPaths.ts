@@ -19,6 +19,7 @@ export const PUBLIC_PATHS = [
   "/status",
   "/api/auth/login",
   "/api/auth/jellyfin",
+  "/api/auth/tv-profiles",
   "/api/status/public",
   "/api/config/public",
   "/api/push/vapid-key",

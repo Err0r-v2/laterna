@@ -21,6 +21,7 @@ it("cherche, confirme une demande, et partage l'apparence des sous-titres", asyn
   let requested = false;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push([init?.method ?? "GET", url, init?.body ? JSON.parse(String(init.body)) : null]);
+    if (url === "/api/auth/tv-profiles") return Response.json({ profiles: [{ id: "abc", name: "test", active: true }], canAdd: true });
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
     if (url === "/api/jellyfin/resume") return Response.json({ items: [] });
     if (url === "/api/watchlist") return Response.json({ items: [{ mediaType: "movie", tmdbId: 777, title: "Absent" }] });
@@ -45,6 +46,8 @@ it("cherche, confirme une demande, et partage l'apparence des sous-titres", asyn
   vi.spyOn(video, "load").mockImplementation(() => {});
   document.body.innerHTML = new DOMParser().parseFromString(readFileSync("public/tv.html", "utf8"), "text/html").body.innerHTML;
   window.eval(source);
+  await settle();
+  document.querySelector<HTMLButtonElement>(".peopleRow button")!.click();
   await settle();
 
   // « Ma liste » porte aussi les titres absents de la bibliothèque.

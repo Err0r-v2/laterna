@@ -1,6 +1,11 @@
 // L'interface TV en anglais. Le texte français est la clé, écrit une seule fois dans `app.js` et `tv.html` :
 // un mot absent d'ici reste en français, et `laterna-tv-langue.test.ts` le signale.
 window.LaternaEnglish = {
+  "Gérer les profils": "Manage profiles", "Qui regarde ?": "Who's watching?", "Ajouter un profil": "Add profile",
+  "Terminé": "Done", "Choisir cet avatar": "Choose this avatar", "Retirer de cette TV": "Remove from this TV",
+  "Retirer ce profil ?": "Remove this profile?", "Changer de profil": "Switch profile",
+  "Le compte Jellyfin et son historique seront conservés.": "The Jellyfin account and watch history will be kept.",
+  "Ce profil sera accessible sans mot de passe sur cette TV.": "Anyone using this TV can open this profile without a password.",
   // Menu et connexion
   "Compte": "Account", "Rechercher": "Search", "Accueil": "Home", "Films": "Movies", "Séries": "Shows", "Mon Laterna": "My Laterna",
   "Votre compte Jellyfin": "Your Jellyfin account", "Identifiant": "Username", "Mot de passe": "Password",

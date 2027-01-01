@@ -9,6 +9,7 @@ import { expect, it, vi } from "vitest";
 it("demande la vignette d'un épisode avec l'empreinte de son image", async () => {
   const thumbnailUrl = "/api/jellyfin/image?itemId=e1&tag=nouvelle";
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/auth/tv-profiles") return Response.json({ profiles: [{ id: "abc", name: "test", active: true }], canAdd: true });
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
     if (url === "/api/cinema/series?view=tv") return Response.json({ items: [{ title: "Série", jellyfinItemId: "s", sonarrId: 1 }] });
     if (url === "/api/cinema/series/s/episodes") return Response.json({
@@ -24,6 +25,8 @@ it("demande la vignette d'un épisode avec l'empreinte de son image", async () =
   try {
     document.body.innerHTML = new DOMParser().parseFromString(readFileSync("public/tv.html", "utf8"), "text/html").body.innerHTML;
     window.eval(readFileSync("public/tv/app.js", "utf8"));
+    await vi.advanceTimersByTimeAsync(500);
+    document.querySelector<HTMLButtonElement>(".peopleRow button")!.click();
     await vi.advanceTimersByTimeAsync(500);
     const click = async (text: string) => {
       const button = [...document.querySelectorAll<HTMLElement>("button")].find((b) => !b.hidden && (b.getAttribute("aria-label") || b.textContent || "").startsWith(text));

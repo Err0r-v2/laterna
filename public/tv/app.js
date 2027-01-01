@@ -173,6 +173,7 @@
     clear();
     document.body.className = "login";
     form.hidden = false;
+    $("#cancelProfile").hidden = !adding;
     form.reset();
     reveal(false);
     $("#note").textContent = "";
@@ -261,7 +262,7 @@
     panel.hidden = false;
     element(panel, "h1", T("Laterna ne répond pas"));
     element(panel, "p", message === T("Le serveur ne répond pas.") ? T("Vérifiez la connexion de la TV et que le serveur est allumé.") : message);
-    button(panel, T("Réessayer"), () => { splash(); return connect(); }).focus();
+    button(panel, T("Réessayer"), () => { splash(); return chooseProfile(); }).focus();
   }
 
   function splash() {
@@ -1967,9 +1968,10 @@
   // Retaper un mot de passe à la télécommande coûte cher : la déconnexion se demande en deux temps.
   account.onclick = () => {
     overlay("account");
-    element(panel, "i", account.textContent.slice(0, 1).toUpperCase());
+    avatar(panel, avatarIndex(currentId));
     element(panel, "h1", account.textContent);
     button(panel, T("Retour"), closePanel).focus();
+    button(panel, T("Changer de profil"), chooseProfile);
     // Comme sur le site : la langue est celle du compte, et le catalogue la suit. Le bouton porte l'autre.
     face(button(panel, "", async () => {
       await api("/api/user/preferences", { lang: english ? "fr" : "en" }, "PUT");
@@ -1982,7 +1984,7 @@
       face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
     });
     face(sound, "sound", clipSound() ? T("Bandes-annonces avec le son") : T("Bandes-annonces sans le son"));
-    face(button(panel, "", async () => { await api("/api/auth/logout", {}); login(); }), "out", T("Se déconnecter"));
+    face(button(panel, "", async () => { await api("/api/auth/logout", {}); await chooseProfile(); }), "out", T("Se déconnecter"));
     // Leurs sous-titres, seulement si le serveur en prépare.
     const here = panel.firstChild;
     api("/api/config/public").then(({ trailers }) => {
@@ -3297,6 +3299,33 @@
       }
     }
     const isBack = key === 10009 || key === 27 || key === 8;
+    if (adding && !form.hidden && (key === 10009 || key === 27)) {
+      event.preventDefault();
+      return run(chooseProfile);
+    }
+    if (mode === "profiles") {
+      if (isBack && !profileBack && !packaged) return;
+      event.preventDefault();
+      if (busy) return;
+      if (isBack) return profileBack ? profileBack() : history.go(-2);
+      const active = document.activeElement;
+      const row = $(".peopleRow");
+      const cards = Array.from(row.querySelectorAll("button"));
+      const tools = Array.from(panel.children).filter(el => el.tagName === "BUTTON");
+      if (key === 13 && !event.repeat && panel.contains(active)) return active.click();
+      const left = key === 37, up = key === 38;
+      if (!left && !up && key !== 39 && key !== 40) return;
+      const index = cards.indexOf(active);
+      if (index >= 0) {
+        if (key === 40) { row.last = active; tools[0].focus(); }
+        else if (!up && cards[index + (left ? -1 : 1)]) cards[index + (left ? -1 : 1)].focus();
+      } else {
+        const next = tools[tools.indexOf(active) + (left || up ? -1 : 1)];
+        if (next) next.focus();
+        else if (up && cards.length) (row.last || cards[0]).focus();
+      }
+      return;
+    }
     keepTurning();
     if (!form.hidden && (key === 8 || key === 37 || key === 39 || key === 13)) return;
     if (!isBack && ![13, 37, 38, 39, 40, 415, 19, 10252, 413].includes(key)) return;
@@ -3399,7 +3428,8 @@
       return !!next;
     }
     if (!form.hidden) {
-      const next = form.elements[Array.from(form.elements).indexOf(active) + dy];
+      const fields = Array.from(form.elements).filter(el => !el.hidden);
+      const next = fields[fields.indexOf(active) + dy];
       if (next) next.focus();
       return;
     }
@@ -3476,12 +3506,132 @@
     else if (rows.length) { rowIndex = column = 0; drawRows(); }
   }
 
-  async function connect() {
+  // Profils de cette TV. Les préférences graphiques restent locales, les sessions côté serveur.
+  const profilePath = "/api/auth/tv-profiles";
+  let adding = false, profileBack, currentId;
+  const avatarKey = id => "tv:avatar:" + id;
+  const colors = ["#ffbd55", "#86d9f9", "#ff8e88", "#9ae4b7", "#beabff", "#ffadd9"];
+  function avatarIndex(id) {
+    try {
+      const n = localStorage.getItem(avatarKey(id));
+      if (n !== null && colors[+n]) return +n;
+    } catch (_) { /* Stockage indisponible. */ }
+    return Array.from(id).reduce((n, c) => n + c.charCodeAt(0), 0) % colors.length;
+  }
+
+  // Six silhouettes dessinées au format de l'affiche et reprises dans le menu du compte.
+  function avatar(parent, n) {
+    const node = element(parent, "span");
+    node.className = "portrait";
+    node.style.backgroundColor = colors[n];
+    const faces = [
+      '<path d="M7 32L8 9Q30 12 38 25H62Q70 12 92 9L93 32 82 72 50 91 18 72Z" fill="#ca572d"/><path d="M9 49Q41 44 50 72Q59 44 91 49Q92 90 50 94Q8 90 9 49" fill="#fff3d4"/>',
+      '<circle cx="23" cy="27" r="15"/><circle cx="77" cy="27" r="15"/><rect x="10" y="19" width="80" height="73" rx="35" fill="#fff"/><ellipse cx="30" cy="53" rx="13" ry="16"/><ellipse cx="70" cy="53" rx="13" ry="16"/>',
+      '<path d="M10 55L13 9 39 28H61L87 9 90 55Q94 91 50 91Q6 91 10 55" fill="#452447"/><path d="M10 62l15 3M90 62L75 65M8 73l17-2M92 73l-17-2" stroke="#fff4dd" stroke-width="2"/>',
+      '<circle cx="28" cy="37" r="19" fill="#167457"/><circle cx="72" cy="37" r="19" fill="#167457"/><rect x="7" y="33" width="86" height="57" rx="27" fill="#25996b"/><path d="M14 68Q50 56 86 68Q74 91 50 91Q25 91 14 68" fill="#d6f5a2"/>',
+      '<path d="M19 48Q7 -9 30 7Q42 18 41 39H59Q58 18 70 7Q93 -9 81 48Q108 94 50 94Q-8 94 19 48" fill="#fff1ee"/>',
+      '<circle cx="22" cy="31" r="17" fill="#85442e"/><circle cx="78" cy="31" r="17" fill="#85442e"/><rect x="10" y="20" width="80" height="73" rx="34" fill="#aa5a39"/><ellipse cx="50" cy="71" rx="23" ry="17" fill="#ffe1b3"/>'
+    ];
+    const y = [43, 51, 52, 37, 58, 50][n];
+    node.innerHTML = '<svg aria-hidden="true" viewBox="0 0 100 100"><g fill="#211c30">' + faces[n] +
+      [31, 69].map(x => '<circle cx="' + x + '" cy="' + y + '" r="8" fill="white"/><circle cx="' + x + '" cy="' + y + '" r="5"/>').join("") +
+      (n === 3 ? "" : '<ellipse cx="50" cy="66" rx="6" ry="4"/>') +
+      '<path d="M42 74Q50 81 58 74" fill="none" stroke="#211c30" stroke-width="3" stroke-linecap="round"/></g></svg>';
+  }
+
+  function profileScreen(title, backTo) {
+    stopClip();
+    clear();
+    endSlides();
+    mode = "profiles";
+    profileBack = backTo;
+    document.body.className = "overlay";
+    panel.className = "people";
+    panel.hidden = false;
+    const brand = element(panel, "div", "Laterna");
+    brand.className = "brand";
+    element(panel, "h1", title);
+    const row = element(panel, "div");
+    row.className = "peopleRow";
+    return row;
+  }
+
+  function people(data, manage, focusId) {
+    const show = () => people(data, false, focusId);
+    const row = profileScreen(manage ? T("Gérer les profils") : T("Qui regarde ?"), manage ? show : null);
+    let focus;
+    data.profiles.forEach(person => {
+      const card = button(row, "", async () => {
+        if (manage) return editPerson(data, person);
+        await api(profilePath, { action: "select", id: person.id });
+        splash();
+        await connect(person.id);
+      });
+      avatar(card, avatarIndex(person.id));
+      element(card, "b", person.name);
+      if (focusId === person.id) focus = card;
+    });
+    if (!manage && data.canAdd) {
+      const add = button(row, "", () => { adding = true; login(); });
+      element(add, "span", "+").className = "portrait plus";
+      element(add, "b", T("Ajouter un profil"));
+    }
+    button(panel, manage ? T("Terminé") : T("Gérer les profils"), () => people(data, !manage, focusId));
+    (focus || row.firstChild).focus();
+  }
+
+  function editPerson(data, person) {
+    const backTo = () => people(data, true, person.id);
+    const row = profileScreen(person.name, backTo);
+    colors.forEach((color, i) => {
+      const tile = button(row, "", () => {
+        localStorage.setItem(avatarKey(person.id), String(i));
+        backTo();
+      });
+      tile.setAttribute("aria-label", T("Choisir cet avatar") + " " + (i + 1));
+      avatar(tile, i);
+    });
+    button(panel, T("Retirer de cette TV"), () => {
+      const choices = profileScreen(T("Retirer ce profil ?"), () => editPerson(data, person));
+      element(choices, "p", person.name + " · " + T("Le compte Jellyfin et son historique seront conservés."));
+      button(panel, T("Annuler"), profileBack).focus();
+      button(panel, T("Retirer de cette TV"), async () => {
+        await api(profilePath, { action: "remove", id: person.id });
+        try { localStorage.removeItem(avatarKey(person.id)); } catch (_) { /* Facultatif. */ }
+        await chooseProfile();
+      });
+    });
+    button(panel, T("Retour"), backTo);
+    row.children[avatarIndex(person.id)].focus();
+  }
+
+  async function chooseProfile() {
+    adding = false;
+    if (libraryEvents) { libraryEvents.close(); libraryEvents = null; }
+    clearTimeout(catchTimer);
+    clearTimeout(wallTimer);
+    clear();
+    form.reset();
+    splash();
+    const data = await api(profilePath);
+    if (!data.profiles.length) return login();
+    people(data, false);
+  }
+
+  async function connect(expected) {
     const user = await api("/api/auth/me");
     if (!user.jfId) return login();
+    if (expected && expected !== user.jfId) return chooseProfile();
+    // Nouvelle langue ou changement de compte : repartir sans les données de l'ancien profil.
+    if ((chosen() === "en") !== !!english || (currentId && currentId !== user.jfId)) {
+      try { sessionStorage.setItem("tv:opening", user.jfId); } catch (_) { /* Le sélecteur reviendra. */ }
+      return location.reload();
+    }
+    currentId = user.jfId;
     readQuality(user.jfId);
     await load();
     account.textContent = user.jfUser || user.username;
+    avatar(account, avatarIndex(currentId));
     openTab(1);
   }
 
@@ -3493,20 +3643,20 @@
   }
   $("#address").hidden = !packaged;
   $("#address").onclick = () => history.go(-1);
+  $("#cancelProfile").onclick = () => run(chooseProfile);
   eye.onclick = () => reveal(secret.type === "password");
 
   form.onsubmit = event => {
     event.preventDefault();
     run(async () => {
-      await api("/api/auth/jellyfin", { username: form.elements[0].value, password: secret.value }).catch(error => {
+      await api("/api/auth/jellyfin?tv=1", { username: form.elements[0].value, password: secret.value }).catch(error => {
         // Prêt à retaper, au bon endroit.
         secret.value = "";
         secret.focus();
         throw error;
       });
       form.reset();
-      // La connexion pose la langue du compte : la page la reprend depuis le début.
-      if ((chosen() === "en") !== !!english) { location.reload(); return; }
+      adding = false;
       splash();
       await connect();
     });
@@ -3516,6 +3666,12 @@
   const lettering = document.fonts && Promise.all([400, 500, 600, 700].map(weight => document.fonts.load(weight + " 1em Outfit")));
   run(async () => {
     await Promise.race([lettering, new Promise(done => setTimeout(done, 1000))]).catch(() => {});
-    await connect();
+    let selectedId;
+    try {
+      selectedId = sessionStorage.getItem("tv:opening");
+      sessionStorage.removeItem("tv:opening");
+    } catch (_) { /* La sélection reste disponible. */ }
+    if (selectedId) await connect(selectedId);
+    else await chooseProfile();
   });
 })();

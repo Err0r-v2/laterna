@@ -183,11 +183,13 @@ export async function POST(req: NextRequest) {
   const expired = sessionDb.create(jti, userId, device, deviceId);
   // Les sessions expirées que ce passage vient d'effacer : leurs jetons ne serviront plus.
   void revokeJellyfinDevices(expired, "session expirée");
-  await closeReplacedSession(req, "remplacée par une connexion");
   logAuthEvent("login", { user: jellyfinUsername, ip, device, role });
   if (expired.length) logAuthEvent("expired", { user: jellyfinUsername, count: expired.length });
   const lang = userPrefsDb.getLang(userId, config.app.language);
   const res = NextResponse.json({ ok: true, role });
+  const remembered = jellyfinId && req.nextUrl?.searchParams.get("tv") === "1" &&
+    await (await import("@/lib/tvProfiles")).rememberTvLogin(req, res, jellyfinId);
+  if (!remembered) await closeReplacedSession(req, "remplacée par une connexion");
   setSignedInCookies(res, token, lang);
   return res;
 }

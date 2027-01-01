@@ -59,8 +59,12 @@ export function closeRevokedSession(session: SessionPayload): void {
  * Gardée : l'entrée a déjà réussi, un ménage qui lève ne doit pas la transformer en échec.
  */
 export async function closeReplacedSession(req: NextRequest, why: string): Promise<void> {
+  return closeSessionToken(req.cookies.get(SESSION_COOKIE)?.value, why);
+}
+
+export async function closeSessionToken(token: string | undefined, why: string): Promise<void> {
   try {
-    const previous = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
+    const previous = await verifySessionToken(token);
     if (!previous?.jti) return;
     forgetBeat(previous.jti);
     void revokeJellyfinDevices([sessionDb.delete(previous.jti)], why);

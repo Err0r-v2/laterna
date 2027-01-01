@@ -37,6 +37,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal("XMLHttpRequest", Request);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/auth/tv-profiles") return Response.json({ profiles: [{ id: "abc", name: "test", active: true }], canAdd: true });
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
     if (url === "/api/cinema/movies?view=tv") return Response.json({ items: [1, 2, 3].map(film), recentlyAdded: [1, 2, 3], spotlight: [1], top10: [] });
     return Response.json({ items: [] });
@@ -52,6 +53,8 @@ beforeEach(async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   document.body.innerHTML = new DOMParser().parseFromString(readFileSync("public/tv.html", "utf8"), "text/html").body.innerHTML;
   window.eval(readFileSync("public/tv/app.js", "utf8"));
+  await wait(1500);
+  document.querySelector<HTMLButtonElement>(".peopleRow button")!.click();
   await wait(1500);
   await key("ArrowDown");
   expect(document.querySelector("#rails .selected")).not.toBeNull();

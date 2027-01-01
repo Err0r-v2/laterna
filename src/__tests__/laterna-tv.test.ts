@@ -25,6 +25,7 @@ describe("Laterna TV", () => {
     let version = "v1";
     const fetcher = vi.fn(async (url: string) => {
       if (url === "/api/maintenance") return Response.json({ library: version });
+      if (url === "/api/auth/tv-profiles") return Response.json({ profiles: [{ id: "abc", name: "test", active: true }], canAdd: true });
       if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
       if (url === "/api/jellyfin/resume") return Response.json({ items: items.slice(0, 3).map((item, index) => ({ id: item.jellyfinItemId, name: item.title, type: "Movie", positionTicks: 1e7 * index })) });
       if (url === "/api/cinema/movies?view=tv") return Response.json({ items });
@@ -54,6 +55,8 @@ describe("Laterna TV", () => {
       const html = readFileSync("public/tv.html", "utf8");
       document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
       window.eval(readFileSync("public/tv/app.js", "utf8"));
+      await vi.advanceTimersByTimeAsync(500);
+      document.querySelector<HTMLButtonElement>(".peopleRow button")!.click();
       await vi.advanceTimersByTimeAsync(500);
       const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent("keydown", { keyCode }));
       expect(document.activeElement?.textContent).toContain("Lecture");
@@ -105,6 +108,7 @@ describe("Laterna TV", () => {
       const reads = (path: string) => fetcher.mock.calls.filter(([url]) => url === path).length;
       expect(reads("/api/maintenance")).toBe(1);
       expect(reads("/api/cinema/movies?view=tv")).toBe(1);
+      expect(reads("/api/auth/tv-profiles")).toBe(2);
       const video = document.querySelector("video")!;
       const play = vi.spyOn(video, "play").mockResolvedValue();
       vi.spyOn(video, "load").mockImplementation(() => {});

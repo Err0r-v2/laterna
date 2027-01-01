@@ -20,6 +20,7 @@ it("demande les saisons cochées, et rien d'autre", async () => {
   };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const at = new URL(url, "http://tv");
+    if (url === "/api/auth/tv-profiles") return Response.json({ profiles: [{ id: "abc", name: "test", active: true }], canAdd: true });
     if (url === "/api/auth/me") return Response.json({ jfId: "abc", username: "test" });
     if (url === "/api/watchlist") return Response.json({ items: [{ mediaType: "series", tmdbId: 777, title: "Absente" }] });
     if (url === "/api/cinema/movies?view=tv") return Response.json({ items: [] });
@@ -45,6 +46,8 @@ it("demande les saisons cochées, et rien d'autre", async () => {
   }));
   document.body.innerHTML = new DOMParser().parseFromString(readFileSync("public/tv.html", "utf8"), "text/html").body.innerHTML;
   window.eval(source);
+  await settle();
+  document.querySelector<HTMLButtonElement>(".peopleRow button")!.click();
   await settle();
 
   document.querySelector<HTMLElement>("#saved")!.click();
