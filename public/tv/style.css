@@ -225,7 +225,7 @@ form button { height: 4vw; border-radius: .6vw; font-size: 1.55vw; font-weight: 
 #panel.notice button { display: inline-flex }
 /* Toujours plus clair que le fond : un gris fixe disparaissait sur un bandeau gris-bleu. */
 #actions button { margin-right: .9vw; background: rgba(255,255,255,.18) }
-#actions svg,#panel.profile svg { width: 1.6vw; margin-right: .85vw; flex: none }
+#actions svg,#panel.profile button svg { width: 1.6vw; margin-right: .85vw; flex: none }
 #actions .round { padding: 0; width: 3.5vw; justify-content: center; border-radius: 50% }
 #actions .round svg { margin: 0 }
 #actions button:focus,#panel.notice button:focus,#panel.profile button:focus { background: white; color: #111217 }

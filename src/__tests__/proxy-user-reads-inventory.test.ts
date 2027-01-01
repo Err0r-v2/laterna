@@ -80,6 +80,7 @@ const OUVERTES_AUX_COMPTES: string[] = [
   "/api/admin/streamdeck/tokens",
   "/api/auth/me",
   "/api/auth/sessions",
+  "/api/auth/tv-profiles", // Seulement les sessions valides présentées par cet appareil.
   "/api/books",
   "/api/books/[id]",
   "/api/books/[id]/bookmarks",

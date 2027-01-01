@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 
 // Un service qui accepte la connexion sans jamais répondre n'était borné que par undici — 300 s
 // pour les en-têtes. La connexion à cine-app attendait ainsi Jellyseerr, que son propre
@@ -46,7 +46,9 @@ const jellyfinOk = () =>
   });
 
 function fakeReq(body: unknown): NextRequest {
-  return { json: async () => body, headers: new Headers({ "user-agent": "test" }) } as unknown as NextRequest;
+  return new NextRequest("https://tv.test/api/auth/jellyfin", {
+    method: "POST", body: JSON.stringify(body), headers: { "user-agent": "test" },
+  });
 }
 
 /** L'issue d'une promesse au bout de `ms` de temps simulé : réglée, ou encore pendante. */

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 
 /**
  * Le compteur des connexions, le vrai, derrière la vraie route (15/10/2026, passe de nuit, BUREAU-2).
@@ -25,10 +25,10 @@ vi.mock("@/lib/api-helpers", () => ({ getClientIp: () => "192.0.2.77" }));
 vi.mock("@/lib/eventLogs", () => ({ logAuthEvent: () => {} }));
 
 function fakeReq(): NextRequest {
-  return {
-    json: async () => ({ username: "victor", password: "x" }),
+  return new NextRequest("https://tv.test/api/auth/jellyfin", {
+    method: "POST", body: JSON.stringify({ username: "victor", password: "x" }),
     headers: new Headers({ "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0" }),
-  } as unknown as NextRequest;
+  });
 }
 
 const originalFetch = global.fetch;
