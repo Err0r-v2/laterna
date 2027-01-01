@@ -1407,7 +1407,11 @@
   let clip;
   const clipOn = name => { try { return localStorage.getItem(name) !== "off"; } catch (_) { return true; } };
   const clipSound = () => clipOn(CLIP_SOUND);
-  const clipAllowed = () => !!library && rowIndex >= 0 && !main.hidden && !session && !busy && !mode && !detail && !document.hidden;
+  // Une affiche reste agrandie quand on remonte au menu. Seul le focus autorise la lecture.
+  rails.addEventListener("focusout", event => {
+    if (clip && event.target === clip.card) stopClip();
+  });
+  const clipAllowed = () => clip && document.activeElement === clip.card && !!library && rowIndex >= 0 && !main.hidden && !session && !busy && !mode && !detail && !document.hidden;
 
   function releaseClip(old) {
     old.card.removeAttribute("data-clip");
@@ -1481,7 +1485,7 @@
     const id = !item.remote && !item.absent && (item.seriesId || playId(item));
     if (clip && clip.card === card && clip.id === id) return;
     stopClip();
-    if (!id || still) return;
+    if (!id || still || document.activeElement !== card) return;
     const mine = clip = { card, id, due: false, ready: null };
     const start = () => {
       if (mine !== clip || !mine.due || !mine.ready) return;

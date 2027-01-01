@@ -63,6 +63,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("annule la préparation et coupe la lecture dès le retour au menu Films", async () => {
+  const movies = document.querySelectorAll("nav button")[2] as HTMLButtonElement;
+  movies.click();
+  await wait(450);
+  const pending = asked[asked.length - 1];
+  await key("ArrowUp");
+  expect(document.activeElement).toBe(movies);
+  expect(pending.aborted).toBe(true);
+  await wait(1500);
+  expect(play).not.toHaveBeenCalled();
+  await key("ArrowDown");
+  await wait(950);
+  expect(clip()).toBeNull();
+  await wait(150);
+  const video = clip()!;
+  video.onplaying!(new Event("playing"));
+  await key("ArrowUp");
+  expect(document.activeElement).toBe(movies);
+  expect(video.hasAttribute("src")).toBe(false);
+  expect(clip()).toBeNull();
+  await key("ArrowRight");
+  await wait(1500);
+  expect(play).toHaveBeenCalledTimes(1);
+});
+
 it("part après une seconde sur l'affiche, avec le son, et ne se montre qu'en mouvement", async () => {
   await wait(950);
   expect(clip()).toBeNull();
